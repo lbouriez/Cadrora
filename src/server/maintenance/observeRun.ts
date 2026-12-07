@@ -1,7 +1,12 @@
 import { recordAppLog } from '../services/appLog';
 
 /** Telemetry failure never prevents cleanup; each invocation has its own row. */
-export async function observeMaintenanceRun(db: D1Database, work: () => Promise<number>, now = () => new Date()): Promise<void> {
+export async function observeMaintenanceRun(
+  db: D1Database,
+  runJobs: () => Promise<number>,
+  purgeHistory: () => Promise<void>,
+  now = () => new Date(),
+): Promise<void> {
   const id = crypto.randomUUID();
   const save = async (statement: D1PreparedStatement) => {
     try { await statement.run(); } catch { console.warn('cadrora_maintenance_status_unavailable'); }
@@ -13,7 +18,10 @@ export async function observeMaintenanceRun(db: D1Database, work: () => Promise<
   let processed = 0;
   let state: 'completed' | 'failed' = 'failed';
   try {
-    processed = await work();
+    const [jobs, history] = await Promise.allSettled([runJobs(), purgeHistory()]);
+    if (jobs.status === 'rejected') throw jobs.reason;
+    processed = jobs.value;
+    if (history.status === 'rejected') throw history.reason;
     state = 'completed';
   } finally {
     try {
