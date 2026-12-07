@@ -10,6 +10,7 @@ import {
   EmptyState,
   IconButton,
   InfoTooltip,
+  InfiniteLoadMore,
   MultiSelect,
   Pagination,
   Select,
@@ -131,6 +132,40 @@ describe('shared components', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
     expect(screen.getByText('Settings panel')).toBeTruthy();
+  });
+
+  it('keeps the load-more button focused and blocks a second activation while loading', () => {
+    const onLoadMore = vi.fn();
+    const props = {
+      errorLabel: 'Could not load more galleries',
+      hasMore: true,
+      loadLabel: 'Load more galleries',
+      loadingLabel: 'Loading galleries',
+      onLoadMore,
+    };
+    const { rerender } = render(<InfiniteLoadMore {...props} loading={false} />);
+    const trigger = screen.getByRole('button', { name: props.loadLabel });
+
+    trigger.focus();
+    fireEvent.click(trigger);
+    rerender(<InfiniteLoadMore {...props} loading />);
+
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('status', { name: props.loadingLabel })).toBeTruthy();
+    fireEvent.click(trigger);
+    expect(onLoadMore).toHaveBeenCalledOnce();
+
+    rerender(<InfiniteLoadMore {...props} error loading={false} />);
+
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.getAttribute('aria-disabled')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe(props.errorLabel);
+    fireEvent.click(trigger);
+    expect(onLoadMore).toHaveBeenCalledTimes(2);
+
+    rerender(<InfiniteLoadMore {...props} hasMore={false} loading={false} />);
+    expect(screen.queryByRole('button', { name: props.loadLabel })).toBeNull();
   });
 
   it('supports multiple selections while preserving at least one choice', () => {

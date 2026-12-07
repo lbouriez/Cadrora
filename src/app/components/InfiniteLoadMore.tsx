@@ -13,7 +13,7 @@ export interface InfiniteLoadMoreProps {
   onLoadMore: () => void;
 }
 
-/** Load a cursor page near the viewport and retain a manual, keyboard accessible fallback. */
+/** Load a cursor page near the viewport and preserve keyboard focus during loading. */
 export function InfiniteLoadMore({ error = false, errorLabel, hasMore, loadLabel, loading, loadingLabel, onLoadMore }: InfiniteLoadMoreProps) {
   const sentinel = useRef<HTMLDivElement>(null);
 
@@ -34,6 +34,7 @@ export function InfiniteLoadMore({ error = false, errorLabel, hasMore, loadLabel
   return <>
     <div aria-hidden="true" className="gallery-load-sentinel" ref={sentinel} />
     {error && errorLabel ? <p role="alert">{errorLabel}</p> : null}
-    {loading ? <Spinner label={loadingLabel} /> : <Button onClick={onLoadMore} type="button">{loadLabel}</Button>}
+    <Button aria-disabled={loading || undefined} onClick={loading ? undefined : onLoadMore} type="button">{loadLabel}</Button>
+    {loading ? <Spinner label={loadingLabel} /> : null}
   </>;
 }

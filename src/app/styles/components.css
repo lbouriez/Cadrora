@@ -14,16 +14,17 @@
   transition: transform var(--motion-fast) var(--motion-spring), box-shadow var(--motion-standard) var(--motion-spring), background-color var(--motion-fast) ease, border-color var(--motion-fast) ease;
 }
 
-.button:not(:disabled):hover {
+.button:not(:disabled, [aria-disabled='true']):hover {
   box-shadow: var(--shadow-sm);
   transform: translateY(-0.0625rem);
 }
 
-.button:not(:disabled):active {
+.button:not(:disabled, [aria-disabled='true']):active {
   transform: scale(0.98);
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled='true'] {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -33,7 +34,7 @@
   color: var(--color-primary-contrast);
 }
 
-.button--primary:hover {
+.button--primary:not([aria-disabled='true']):hover {
   background: var(--color-primary-hover);
   color: var(--color-primary-contrast);
 }
