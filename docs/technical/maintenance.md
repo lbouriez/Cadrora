@@ -12,7 +12,7 @@ The owner reaches `/admin/maintenance` from the shared admin navigation. All pro
 
 ## Evidence and retention
 
-A completed run means the scheduled invocation finished, not that every claimed job succeeded. Inspect failed jobs and retry times separately. A running job's expired 15-minute lease can be reclaimed by a future invocation. The overview warns when no success has been recorded in the last 30 minutes; this is an observation threshold, not a claim about Cloudflare's cause or availability.
+A completed run means the scheduled invocation finished, not that every claimed job succeeded. If the runner reports a count and the history purge fails, the invocation records a failure and retains the number of job attempts reported by the runner. Inspect failed jobs and retry times separately. A running job's expired 15-minute lease can be reclaimed by a future invocation. The overview warns when no success has been recorded in the last 30 minutes; this is an observation threshold, not a claim about Cloudflare's cause or availability.
 
 Logs and run history are retained for 90 days; physical purge processes at most 1,000 expired rows from each table per invocation. The scheduler must be active and D1 writable for cleanup to progress. Completed jobs are not log rows and remain durable. The compatibility HTTP-error endpoint uses the same 90-day cutoff but only returns HTTP errors. Existing data removed under the former policy is gone.
 

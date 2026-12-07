@@ -123,17 +123,14 @@ app.notFound(async (context) => {
 const worker: ExportedHandler<CloudflareBindings> = {
   fetch: (request, bindings, executionContext) => app.fetch(request, bindings, executionContext),
   scheduled: (_controller, bindings, executionContext) => {
-    executionContext.waitUntil(observeMaintenanceRun(bindings.DB, async () => {
-      const results = await Promise.allSettled([
-        (async () => {
-          await enqueueExpiredFacePurges(bindings.DB, new Date().toISOString());
-          return runMaintenance(bindings, 25, executionContext);
-        })(),
-        purgeAppHistory(bindings.DB),
-      ]);
-      for (const result of results) if (result.status === 'rejected') throw result.reason;
-      return results[0].status === 'fulfilled' ? results[0].value : 0;
-    }));
+    executionContext.waitUntil(observeMaintenanceRun(
+      bindings.DB,
+      async () => {
+        await enqueueExpiredFacePurges(bindings.DB, new Date().toISOString());
+        return runMaintenance(bindings, 25, executionContext);
+      },
+      () => purgeAppHistory(bindings.DB),
+    ));
   },
 };
 

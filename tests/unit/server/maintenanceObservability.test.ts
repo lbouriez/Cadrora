@@ -3,6 +3,7 @@ import type { SQLInputValue } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import worker from '../../../src/server/app';
 import { recordAppLog, listAppLogs, purgeAppHistory } from '../../../src/server/services/appLog';
 import { listMaintenanceJobs, maintenanceOverview } from '../../../src/server/services/maintenanceStatus';
 import { observeMaintenanceRun } from '../../../src/server/maintenance/observeRun';
@@ -112,21 +113,50 @@ describe('maintenance observability', () => {
   });
 
   it('records separate successful and failed runs, without persisting provider exceptions', async () => {
-    await observeMaintenanceRun(db, () => Promise.resolve(7), () => now);
+    const successfulRetention = () => Promise.resolve();
+    await observeMaintenanceRun(db, () => Promise.resolve(7), successfulRetention, () => now);
+    expect((await maintenanceOverview(db, now)).lastRun).toMatchObject({ state: 'completed', processed: 7 });
     const failureTime = new Date(now.getTime() + 15 * 60_000);
-    await expect(observeMaintenanceRun(db, () => Promise.reject(new Error('secret provider key')), () => failureTime)).rejects.toThrow('secret provider key');
+    const failJobs = () => Promise.reject(new Error('secret provider key'));
+    await expect(observeMaintenanceRun(db, failJobs, successfulRetention, () => failureTime)).rejects.toThrow('secret provider key');
     const summary = await maintenanceOverview(db, failureTime);
-    expect(summary.lastRun?.state).toBe('failed');
+    expect(summary.lastRun).toMatchObject({ state: 'failed', processed: 0 });
     expect(summary.lastSuccessAt).toBe(now.toISOString());
     const history = await listAppLogs(db, { source: 'scheduler' }, failureTime);
     expect(history.logs.map((row) => row.code)).toEqual(['MAINTENANCE_RUN_FAILED', 'MAINTENANCE_RUN_COMPLETED']);
     expect(JSON.stringify(history)).not.toContain('secret');
   });
 
+  it('retains the completed job count when scheduled history retention fails', async () => {
+    addJob('reconcile', 'pending');
+    sqlite.exec(`
+      UPDATE maintenance_jobs SET kind = 'reconcile_usage', available_at = '2000-01-01T00:00:00.000Z'
+        WHERE id = 'reconcile';
+      INSERT INTO worker_errors (occurred_at, request_id, method, route_group, code, category)
+        VALUES ('2000-01-01T00:00:00.000Z', 'old', 'GET', 'other', 'INTERNAL_ERROR', 'unexpected');
+      CREATE TRIGGER fail_history_retention BEFORE DELETE ON worker_errors
+        BEGIN SELECT RAISE(ABORT, 'history retention unavailable'); END;
+    `);
+    const tasks: Promise<unknown>[] = [];
+    const context = {
+      waitUntil(task: Promise<unknown>) { tasks.push(task); },
+    } as ExecutionContext;
+    await worker.scheduled?.({ cron: '*/15 * * * *', scheduledTime: Date.now(), noRetry() {} },
+      { DB: db } as CloudflareBindings, context);
+    expect(tasks).toHaveLength(1);
+    await expect(tasks[0]).rejects.toThrow('history retention unavailable');
+    expect(sqlite.prepare('SELECT state FROM maintenance_jobs WHERE id = ?').get('reconcile')?.state).toBe('completed');
+    const summary = await maintenanceOverview(db);
+    expect(summary.lastRun).toMatchObject({ state: 'failed', processed: 1 });
+    expect(summary.lastSuccessAt).toBeNull();
+    const history = await listAppLogs(db, { source: 'scheduler' });
+    expect(history.logs.map((row) => row.code)).toEqual(['MAINTENANCE_RUN_FAILED']);
+  });
+
   it('continues the maintenance work and preserves original errors when telemetry storage is unavailable', async () => {
     const unavailable = { prepare: () => { throw new Error('private D1 details'); } } as unknown as D1Database;
     const work = vi.fn(() => Promise.resolve(1));
-    await observeMaintenanceRun(unavailable, work, () => now);
+    await observeMaintenanceRun(unavailable, work, () => Promise.resolve(), () => now);
     expect(work).toHaveBeenCalledOnce();
     await expect(recordAppLog(unavailable, event, now)).resolves.toBeUndefined();
     expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain('private D1');
