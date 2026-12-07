@@ -40,13 +40,26 @@ Sur Atelier Giulia, elle retarde separement le JavaScript et le CSS du slider, l
 ```powershell
 $env:CADRORA_SITE = 'atelier-giulia'
 $env:VITE_APP_NAME = 'Atelier Giulia'
+$env:CADRORA_SEED_DEMO = 'false'
 npm run build
 $env:CADRORA_E2E_BUILD = 'true'
 npx playwright test startup-build.spec.ts --workers=2
-Remove-Item Env:CADRORA_E2E_BUILD
+Remove-Item Env:CADRORA_E2E_BUILD, Env:CADRORA_SEED_DEMO
 ```
 
-Repeter avec `CADRORA_SITE=cadrora` et `VITE_APP_NAME=Cadrora`. Le profil choisi doit correspondre au build sur disque. Ces tests sont ignores en mode developpement. Ils ne valident pas un deploiement distant.
+Pour Cadrora, activer la démo avant le build. Le scénario du premier affichage vérifie la présence de la section démo compilée.
+
+```powershell
+$env:CADRORA_SITE = 'cadrora'
+$env:VITE_APP_NAME = 'Cadrora'
+$env:CADRORA_SEED_DEMO = 'true'
+npm run build
+$env:CADRORA_E2E_BUILD = 'true'
+npx playwright test startup-build.spec.ts --workers=2
+Remove-Item Env:CADRORA_E2E_BUILD, Env:CADRORA_SEED_DEMO
+```
+
+Le profil choisi doit correspondre au build sur disque. Ces tests d’aperçu local sont ignorés en mode développement.
 
 ### Parcours applicatifs
 
