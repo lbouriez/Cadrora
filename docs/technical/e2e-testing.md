@@ -6,12 +6,20 @@ Last reviewed: 2026-09-21.
 
 La suite `tests/e2e/` valide les parcours visibles qui peuvent rester deterministes sur un poste de developpement sans compte Cloudflare. Elle demarre le serveur Vite/Worker local sur `127.0.0.1:4178` et execute Chromium avec deux projets : bureau (1440 x 900) et mobile Pixel 7 pour le site vitrine.
 
-## Commandes
+## Préparer et lancer la suite
+
+Dans un checkout neuf, exécuter ces commandes depuis la racine du dépôt avec la version de Node.js indiquée dans le [guide de contribution](../../CONTRIBUTING.md).
 
 ```powershell
+npm ci
 npm run test:e2e:install
+npx wrangler d1 migrations apply cadrora --local
 npm run test:e2e
 ```
+
+Les serveurs de développement et d’aperçu du build utilisent la base D1 locale du checkout. Réappliquer les migrations après une mise à jour du schéma. Le [workflow de publication](../../.github/workflows/publish-site.yml) prépare cette même base locale avant les tests navigateur.
+
+Pour `/services`, `/fr/services` et `/en/services`, le Worker lit l’état de la page Séances dans D1 avant de servir le HTML. Sur une base sans schéma, il renvoie une page HTTP 503 même si Playwright simule les réponses de `/api/v1/site` et de `/api/v1/services`. Voir [ADR-046](../decisions/ADR-046-optional-sessions-page.md).
 
 `npm run test:e2e:headed` ouvre Chromium pour une inspection locale. En cas d'echec, Playwright conserve une capture, une trace et une video sous `test-results/`; le rapport HTML est produit en CI sous `playwright-report/`. Ces dossiers ne sont pas versionnes.
 
@@ -24,6 +32,8 @@ La suite `compact-header-site-profile.spec.ts` couvre le header compact sur les 
 ### Premier rendu du build de production
 
 Le serveur de developpement ne contient pas le HTML localise genere apres le build. La suite ciblee `startup-build.spec.ts` utilise donc `vite preview` pour verifier le premier affichage : JavaScript retarde puis libere, couleurs du profil, FR/EN, bureau/mobile, API indisponible et navigation au clavier sans JavaScript.
+
+Appliquer les migrations D1 locales selon les commandes ci-dessus avant de lancer l’aperçu du build.
 
 Sur Atelier Giulia, elle retarde separement le JavaScript et le CSS du slider, les parametres, la grande photo et la police. Des mesures a chaque frame verifient que la photo conserve le meme noeud DOM et que sa premiere apparition comprend le texte et les points de navigation. Elle couvre aussi les echecs de photos et de chargement du slider. Les seuls etats finaux et captures apres stabilisation ne suffisent pas a detecter un remontage du premier slide.
 
@@ -64,6 +74,6 @@ Le test unitaire `tests/unit/app/importPipeline.test.ts` complete cette couvertu
 - ne pas inclure de secret, de portrait reel ou de donnee biometrique dans les fixtures;
 - ajouter un projet ou un test cible plutot que ralentir toute la matrice pour une seule capacite optionnelle.
 
-Session HTML is now Worker-gated by the D1 page-availability flag. Before starting browser tests on a fresh checkout, run `npx wrangler d1 migrations apply cadrora --local`. Browser API mocks do not initialize or bypass that Worker-side D1 read. The Atelier production verification job applies these local migrations before its desktop/phone suite and includes the public-page visibility regressions. During a mocked settings outage, optional page links must remain hidden; restore an enabled response before testing menu navigation.
+Pendant une panne simulée des paramètres, les liens vers les pages facultatives restent masqués. Rétablir une réponse qui les active avant de tester la navigation dans le menu.
 
 The Sessions route and shared public shell disable automatic retry-on-mount for a failed settings query. Mounting the compiled fallback must not restart the same failed query and cycle back to the loading shell; explicit query invalidation still permits a refresh. The profile outage test covers this fallback on desktop and phone.
