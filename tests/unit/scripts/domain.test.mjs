@@ -111,6 +111,21 @@ describe('non-replacing Custom Domain publication', () => {
     expect(api.writes()).toEqual([]);
   });
   it.each([
+    { errors: {} }, { errors: null }, { errors: '' }, { errors: ['failure'] }, { result_info: [] },
+    ...[{ total_count: 1, total_pages: 1 }, { total_count: '0' }, { page: false }, { per_page: '1' },
+      { cursors: [] }, { cursor: false }, { cursors: { after: 'another' } }, { cursors: { before: {} } },
+    ].map((result_info) => ({ result_info })),
+  ])('rejects contradictory or malformed list metadata %j', async (details) => {
+    const api = provider({ dnsFailure: () => Response.json({ success: true, result: [], ...details }) });
+    await expect(api.read()).rejects.toThrow(/^DNS check/u);
+    expect(api.writes()).toEqual([]);
+  });
+  it('accepts empty page and cursor responses', async () => {
+    const api = provider({ dnsFailure: () => Response.json({ success: true, errors: [], result: [],
+      result_info: { total_count: 0, page: 1, total_pages: 0, per_page: 100, count: 0, cursor: null, cursors: { after: '' } } }) });
+    await expect(api.read()).resolves.toEqual(free);
+  });
+  it.each([
     { planFailure: true }, { plan: {} }, { plan: { ...plan, conflicting: [{ hostname }] } },
     { plan: { ...plan, updated: [{ hostname }] } }, { plan: { ...plan, removed: [{ hostname }] } },
     { plan: { ...plan, added: [{ hostname: 'wrong.example.org' }] } },
