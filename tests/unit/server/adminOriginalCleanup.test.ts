@@ -33,7 +33,7 @@ function app() {
 function resources(activeImports = 0, overrides: Partial<typeof eventRow> = {}, initialJobState: string | null = null) {
   const statements: Array<{ sql: string; values: unknown[] }> = [];
   let jobState: string | null = initialJobState;
-  const batch = vi.fn().mockResolvedValue([]);
+  const batch = vi.fn((items: { run: () => Promise<unknown> }[]) => Promise.all(items.map((item) => item.run())));
   const prepare = vi.fn((sql: string) => {
     const record = { sql, values: [] as unknown[] };
     statements.push(record);

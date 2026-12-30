@@ -29,6 +29,7 @@ import { ApiException } from '../../../shared/errors/ApiError';
 import { requireAdmin } from '../../middleware';
 import { effectiveQuotaLimits, storedMediaBytes } from '../../services/quotas';
 import { contentTypeWithoutParameters, putVerifiedImage } from '../../services/imageUpload';
+import { cancelImports, finalizeImportPhoto } from '../../repositories/importLifecycle';
 import type { AppEnv } from '../../types';
 
 interface ImportRow {
@@ -161,7 +162,7 @@ adminImportRoutes.post('/galleries/:eventId/imports', async (context) => {
       await importReplacementPhotoId(context.env.DB, payload.id) !== (payload.replacementPhotoId ?? null)) {
       throw new ApiException('IMPORT_ID_CONFLICT', 'errors.importIdConflict', 409);
     }
-    if (existing.state !== 'completed') await assertStorageAvailable(context.env);
+    if (existing.state !== 'completed' && existing.state !== 'cancelled') await assertStorageAvailable(context.env);
     return context.json(ImportCreateResponseSchema.parse({ import: existing }));
   }
 
@@ -204,27 +205,7 @@ adminImportRoutes.post('/imports/:importId/cancel', async (context) => {
   if (!imported) throw new ApiException('IMPORT_NOT_FOUND', 'errors.importNotFound', 404);
   await assertGalleryWritable(context.env.DB, imported.eventId);
   if (imported.state !== 'completed') {
-    const now = new Date().toISOString();
-    // Fence the import and its declared photos in one D1 transaction. The
-    // existing photo-media maintenance job then removes D1-derived R2/vector
-    // objects in retryable steps, without leaving unready photos that block
-    // publication or consume the gallery's photo quota.
-    await context.env.DB.batch([
-      context.env.DB.prepare(
-        "UPDATE imports SET state = 'cancelled', updated_at = ?2 WHERE id = ?1 AND state != 'completed'",
-      ).bind(importId, now),
-      context.env.DB.prepare(
-        "UPDATE photos SET state = 'deleting', face_state = 'deleting', updated_at = ?2 WHERE import_id = ?1 AND state IN ('pending', 'variants_ready')",
-      ).bind(importId, now),
-      context.env.DB.prepare(
-        `INSERT OR IGNORE INTO maintenance_jobs
-           (id, kind, state, payload_json, idempotency_key, attempts, available_at, created_at, updated_at)
-         SELECT lower(hex(randomblob(16))), 'delete_photo_media', 'pending',
-                json_object('eventId', event_id, 'photoId', id), 'delete-photo:' || id,
-                0, ?2, ?2, ?2
-           FROM photos WHERE import_id = ?1 AND state = 'deleting'`,
-      ).bind(importId, now),
-    ]);
+    await cancelImports(context.env.DB, { importId }, new Date().toISOString());
   }
   const updated = await getImport(context.env.DB, importId);
   return context.json(ImportCreateResponseSchema.parse({ import: updated }));
@@ -301,6 +282,7 @@ adminImportRoutes.post('/imports/:importId/photos', async (context) => {
 
   const refreshed = await getImport(context.env.DB, importId);
   if (!refreshed) throw new ApiException('IMPORT_NOT_FOUND', 'errors.importNotFound', 404);
+  if (refreshed.state === 'cancelled') throw new ApiException('IMPORT_NOT_WRITABLE', 'errors.importNotWritable', 409);
   return context.json(
     ImportDeclarePhotosResponseSchema.parse({ import: refreshed, photoIds: payload.photos.map((photo) => photo.id) }),
   );
@@ -419,29 +401,13 @@ adminImportRoutes.post('/photos/:photoId/finalize', async (context) => {
     throw new ApiException('VARIANTS_INCOMPLETE', 'errors.variantsIncomplete', 409);
   }
 
-  const now = new Date().toISOString();
-  await context.env.DB
-    .prepare("UPDATE photos SET state = 'variants_ready', updated_at = ? WHERE id = ? AND state IN ('pending', 'variants_ready')")
-    .bind(now, photoId)
-    .run();
-  const completed = await context.env.DB
-    .prepare("SELECT COUNT(*) AS value FROM photos WHERE import_id = ? AND state IN ('variants_ready', 'published')")
-    .bind(photo.importId)
-    .first<CountRow>();
-  const imported = await getImport(context.env.DB, photo.importId);
-  if (!imported) throw new ApiException('IMPORT_NOT_FOUND', 'errors.importNotFound', 404);
-  const completedPhotos = Math.min(completed?.value ?? 0, imported.totalPhotos);
-  const state = completedPhotos >= imported.totalPhotos ? 'completed' : 'processing';
-  const updatedImport = await context.env.DB
-    .prepare("UPDATE imports SET completed_photos = ?, state = ?, updated_at = ? WHERE id = ? AND state != 'cancelled'")
-    .bind(completedPhotos, state, now, imported.id)
-    .run();
-  if ((updatedImport.meta.changes ?? 0) === 0) {
-    throw new ApiException('IMPORT_NOT_WRITABLE', 'errors.importNotWritable', 409);
-  }
+  await finalizeImportPhoto(context.env.DB, photoId, photo.importId, new Date().toISOString());
   const finalized = await getPhoto(context.env.DB, photoId);
   const refreshedImport = await getImport(context.env.DB, photo.importId);
   if (!finalized || !refreshedImport) throw new ApiException('FINALIZE_FAILED', 'errors.finalizeFailed', 500);
+  if (refreshedImport.state === 'cancelled' || (finalized.state !== 'variants_ready' && finalized.state !== 'published')) {
+    throw new ApiException('IMPORT_NOT_WRITABLE', 'errors.importNotWritable', 409);
+  }
   return context.json(FinalizePhotoResponseSchema.parse({ import: refreshedImport, photo: finalized }));
 });
 
@@ -537,7 +503,8 @@ function insertPhoto(
       `INSERT INTO photos (
         id, event_id, import_id, filename, content_type, width, height, captured_at, moment_id, sort_key,
         revision, state, face_state, source_sha256, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'pending', 'disabled', ?, ?, ?)`,
+      ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'pending', 'disabled', ?, ?, ?
+      WHERE EXISTS (SELECT 1 FROM imports WHERE id = ? AND state NOT IN ('cancelled', 'completed'))`,
     )
     .bind(
       photo.id,
@@ -553,6 +520,7 @@ function insertPhoto(
       replacementStaging ? null : (photo.sourceSha256 ?? null),
       now,
       now,
+      importId,
     );
 }
 

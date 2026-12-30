@@ -1,3 +1,4 @@
+import { cancelImports } from '../../repositories/importLifecycle';
 import { Hono } from 'hono';
 
 import { ApiException } from '../../../shared/errors/ApiError';
@@ -238,10 +239,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     const event = await findEvent(context.env.DB, eventId.data);
     if (!event || event.deletingAt) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
     if (event.allowDownloads && event.keepOriginals) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 409);
-    await context.env.DB.prepare(
-      `UPDATE imports SET state = 'cancelled', updated_at = ?2
-       WHERE event_id = ?1 AND keep_originals = 1 AND state NOT IN ('completed', 'cancelled')`,
-    ).bind(event.id, new Date().toISOString()).run();
+    await cancelImports(context.env.DB, { originalEventId: event.id }, new Date().toISOString());
     return context.json(AdminOriginalsStatusSchema.parse(await originalStatus(context.env.DB, event.id)));
   });
 
