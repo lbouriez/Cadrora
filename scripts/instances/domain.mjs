@@ -1,0 +1,86 @@
+import { verifyAccountZone } from './accountPreflight.mjs';
+import { cloudflareJson, completeList } from './cloudflare.mjs';
+
+// HTTPS and HTTP conflicts count, even if they only cover one path. A Worker
+// Route can intercept traffic before a matching Custom Domain is invoked.
+function routeCoversHost(pattern, hostname) {
+  if (typeof pattern !== 'string') throw new Error('Invalid Worker Route.');
+  const host = pattern.replace(/^https?:\/\//iu, '').split('/')[0].toLowerCase();
+  if (!/^\*?[a-z0-9.-]*$/u.test(host) || !host) throw new Error('Unknown Worker Route pattern.');
+  return host === hostname || (host.startsWith('*') && hostname.endsWith(host.slice(1)));
+}
+
+async function requireUnusedDNS(auth, zone, hostname) {
+  const labels = hostname.split('.');
+  const candidates = [hostname];
+  // A new exact name can silently eclipse a wildcard site. Refuse this as
+  // well, even though the wildcard DNS record itself would not be deleted.
+  while (labels.length > zone.zoneName.split('.').length) {
+    labels.shift();
+    candidates.push('*.' + labels.join('.'));
+  }
+  for (const name of candidates) {
+    const query = new URLSearchParams({ name, per_page: '100' });
+    const records = await completeList(auth, 'zones/' + zone.zoneId + '/dns_records?' + query, 'DNS check');
+    for (const record of records) {
+      // Mail and verification records can coexist with an apex website.
+      // Refuse unknown record types rather than guessing about their purpose.
+      if (record?.name !== name || !['TXT', 'MX', 'CAA'].includes(record.type)) {
+        throw new Error('Existing or unknown DNS record for ' + name + '. Choose a verified unused hostname.');
+      }
+    }
+  }
+}
+
+export async function inspectHostname(auth, hostname, worker) {
+  const zone = await verifyAccountZone({ ...auth, hostname });
+  const query = new URLSearchParams({ hostname });
+  const domains = await completeList(auth, 'accounts/' + auth.accountId + '/workers/domains?' + query, 'Custom Domain check');
+  const current = domains[0];
+  if (domains.length && (domains.length !== 1 || current?.hostname !== hostname
+    || current.zone_id !== zone.zoneId || current.service !== worker || current.enabled !== true
+    || (current.environment !== undefined && current.environment !== 'production')
+    || typeof current.id !== 'string' || !current.id.trim())) {
+    throw new Error('Custom Domain conflict or unknown assignment for ' + hostname + '. No reassignment is allowed.');
+  }
+  const routes = await completeList(auth, 'zones/' + zone.zoneId + '/workers/routes', 'Worker Route check');
+  if (routes.some((route) => routeCoversHost(route?.pattern, hostname))) {
+    throw new Error('An existing Worker Route covers ' + hostname + '. Review the routing before continuing.');
+  }
+  // Bound Custom Domains have Cloudflare-managed DNS. They require no PUT.
+  if (!current) await requireUnusedDNS(auth, zone, hostname);
+  return { ...zone, hostname, worker, domainId: current?.id ?? null };
+}
+
+export async function revalidateHostname(auth, expected) {
+  const actual = await inspectHostname(auth, expected.hostname, expected.worker);
+  if (actual.zoneId !== expected.zoneId || actual.domainId !== expected.domainId) {
+    throw new Error('Hostname routing changed during publication. Check the target before retrying.');
+  }
+}
+
+export async function attachHostname(auth, expected) {
+  await revalidateHostname(auth, expected);
+  if (expected.domainId) return expected;
+
+  // Use the pinned Wrangler Custom Domain protocol directly. Its unattended
+  // helper enables both overrides, including after an unreadable changeset.
+  const prefix = 'accounts/' + auth.accountId + '/workers/scripts/' + expected.worker + '/domains/';
+  const origins = [{ hostname: expected.hostname, zone_id: expected.zoneId, enabled: true, previews_enabled: false }];
+  const { result: plan } = await cloudflareJson(auth, prefix + 'changeset?replace_state=false',
+    'Custom Domain plan', { method: 'POST', body: origins });
+  if (!Array.isArray(plan?.added) || plan.added.length !== 1 || plan.added[0]?.hostname !== expected.hostname
+    || (plan.added[0].zone_id !== undefined && plan.added[0].zone_id !== expected.zoneId)
+    || ['removed', 'updated', 'conflicting'].some((key) => !Array.isArray(plan[key]) || plan[key].length)) {
+    throw new Error('Unsafe or incomplete Custom Domain plan. Existing routing must be preserved.');
+  }
+  await cloudflareJson(auth, prefix + 'records', 'Custom Domain attachment', {
+    method: 'PUT',
+    body: { origins, override_scope: false, override_existing_origin: false, override_existing_dns_record: false },
+  });
+  const result = await inspectHostname(auth, expected.hostname, expected.worker);
+  if (!result.domainId || result.zoneId !== expected.zoneId) {
+    throw new Error('Custom Domain attachment could not be verified. Check Cloudflare before retrying.');
+  }
+  return result;
+}

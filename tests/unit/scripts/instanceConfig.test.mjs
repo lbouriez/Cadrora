@@ -23,7 +23,7 @@ describe('isolated instance deployment configuration', () => {
     ])).toThrow('Hostname');
   });
 
-  it('derives isolated resource names and an exact custom-domain route', () => {
+  it('derives isolated resources and leaves all hostname changes outside unattended Wrangler', () => {
     const names = instanceResourceNames('alice');
     const base = {
       $schema: './node_modules/wrangler/config-schema.json',
@@ -31,6 +31,8 @@ describe('isolated instance deployment configuration', () => {
       assets: { directory: './dist/client', binding: 'ASSETS' },
       d1_databases: [{ binding: 'DB', database_name: 'cadrora', migrations_dir: 'migrations' }],
       env: { preview: {} },
+      route: 'unwanted.example/*',
+      routes: [{ custom_domain: true, pattern: 'unwanted.example' }],
       name: 'cadrora',
       r2_buckets: [{ binding: 'MEDIA_BUCKET' }, { binding: 'MODELS_BUCKET' }],
       vars: { DEMO_SHOWCASE_ENABLED: 'true', FEATURE_PUBLIC_MEDIA_CACHE: 'false' },
@@ -52,10 +54,12 @@ describe('isolated instance deployment configuration', () => {
       assets: { directory: '../../../dist/client' },
       d1_databases: [{ database_id: 'database-uuid', database_name: 'cadrora-alice', migrations_dir: '../../../migrations' }],
       name: 'cadrora-alice',
-      routes: [{ custom_domain: true, pattern: 'alice.cadrora.com' }],
-      vars: { DEMO_SHOWCASE_ENABLED: 'false', FEATURE_PUBLIC_MEDIA_CACHE: 'false', SITE_NAME: site.name, SITE_DESCRIPTION: site.document.description, SITE_DEFAULT_LANG: 'en' },
+      workers_dev: false, preview_urls: false,
+      vars: { SITE_ORIGIN: 'https://alice.cadrora.com', DEMO_SHOWCASE_ENABLED: 'false', FEATURE_PUBLIC_MEDIA_CACHE: 'false', SITE_NAME: site.name, SITE_DESCRIPTION: site.document.description, SITE_DEFAULT_LANG: 'en' },
     });
     expect(config).not.toHaveProperty('env');
+    expect(config).not.toHaveProperty('route');
+    expect(config).not.toHaveProperty('routes');
     expect(base).toHaveProperty('env.preview');
     expect(instanceWranglerConfig(base, names, 'database-uuid', 'alice.cadrora.com', '../../..', site, { FEATURE_PUBLIC_MEDIA_CACHE: 'true' }).vars.FEATURE_PUBLIC_MEDIA_CACHE).toBe('true');
   });

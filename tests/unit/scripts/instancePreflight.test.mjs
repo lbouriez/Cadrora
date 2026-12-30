@@ -27,6 +27,9 @@ function provider({ existing = false, r2Status = 200, active = true } = {}) {
     const address = String(url);
     if (address.includes('/zones?')) return Response.json({ success: true, result: address.includes('name=example.com')
       ? [{ name: 'example.com', account: { id: accountId }, status: active ? 'active' : 'pending', id: 'zone-id' }] : [] });
+    if (address.includes('/workers/domains?') || address.includes('/dns_records?') || address.endsWith('/workers/routes')) {
+      return Response.json({ success: true, result: [] });
+    }
     if (address.endsWith('/r2/buckets')) return Response.json({ success: true, result: { buckets: [] } }, { status: r2Status });
     if (address.endsWith('/workers/scripts')) return Response.json({ success: true, result: existing ? [{ id: 'cadrora-example' }] : [] });
     throw new Error('Unexpected provider request');

@@ -72,9 +72,15 @@ export function instanceWranglerConfig(baseConfig, names, databaseId, hostname, 
   config.$schema = fromProjectRoot(config.$schema);
   config.main = fromProjectRoot(config.main);
   config.assets.directory = fromProjectRoot(config.assets.directory);
-  config.routes = [{ custom_domain: true, pattern: hostname }];
+  // The deploy command must never manage routes in unattended Wrangler.
+  // The explicit host attachment is checked before and after publication.
+  delete config.route;
+  delete config.routes;
+  config.workers_dev = false;
+  config.preview_urls = false;
   config.vars.DEMO_SHOWCASE_ENABLED = 'false';
   Object.assign(config.vars, profileWorkerVars(site));
+  config.vars.SITE_ORIGIN = 'https://' + hostname;
   config.vars = featureFlagVars(config.vars, environment);
   config.d1_databases[0] = {
     ...config.d1_databases[0],

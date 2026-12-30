@@ -167,6 +167,13 @@ function Open-SetupGitHubRun {
     Write-SetupText $Url -Color Blue
 }
 
+function Test-SetupInstanceTarget {
+    param([string]$Root, [string]$Node, [string]$Instance, [string]$Hostname)
+    Push-Location $Root
+    try { Invoke-SetupCommand $Node @('scripts/setup/instancePreflight.mjs', '--instance', $Instance, '--hostname', $Hostname, '--confirm') }
+    finally { Pop-Location }
+}
+
 function Invoke-SetupGitHubPublication {
     param([string]$Root, [string]$Node, [hashtable]$Cloud, [string]$Instance, [string]$Hostname)
     $directory = Split-Path $script:SetupSession.Path
@@ -195,9 +202,7 @@ function Invoke-SetupGitHubPublication {
             $approval = Read-SetupPrompt (Get-SetupText 'githubConfirm') -Default 'PUBLISH' -DefaultLabel (Get-SetupText 'githubPublishDefault')
             if ($approval -ne 'PUBLISH') { Write-SetupText (Get-SetupText 'paused'); return $false }
             Add-SetupEvent 'decision' 'github-publication' 'approved'
-            Push-Location $Root
-            try { Invoke-SetupCommand $Node @('scripts/setup/instancePreflight.mjs', '--instance', $Instance, '--hostname', $Hostname, '--confirm') }
-            finally { Pop-Location }
+            Test-SetupInstanceTarget $Root $Node $Instance $Hostname
             Write-SetupBlock (Get-SetupText 'githubConfiguring')
             Set-SetupStep 'github-configuration' 'running'
             Invoke-SetupGitHubHelper $Root $Node 'configure' $config | Out-Null
@@ -219,6 +224,7 @@ function Invoke-SetupGitHubPublication {
                     $answer = Read-SetupPrompt (Get-SetupText 'githubKeysConfirm') -Default 'PUBLISH' -DefaultLabel (Get-SetupText 'githubPublishDefault')
                     if ($answer -ne 'PUBLISH') { Write-SetupText (Get-SetupText 'paused'); return $false }
                     Add-SetupEvent 'decision' 'github-key-refresh' 'approved'
+                    Test-SetupInstanceTarget $Root $Node $Instance $Hostname
                     $run = Invoke-SetupGitHubHelper $Root $Node 'refresh' $config
                     $polls = 0
                     continue
@@ -231,6 +237,7 @@ function Invoke-SetupGitHubPublication {
                 if ($answer -in @('0', 'stop')) { return $false }
                 if ($answer -eq '2') { Open-SetupGitHubRun $run.url; continue }
                 if ($answer -eq '3') {
+                    Test-SetupInstanceTarget $Root $Node $Instance $Hostname
                     Invoke-SetupGitHubHelper $Root $Node 'configure' $config | Out-Null
                     $run = Invoke-SetupGitHubHelper $Root $Node 'retry' $config; $polls = 0; continue
                 }

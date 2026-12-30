@@ -39,6 +39,10 @@ You do not need to prepare Cloudflare keys first: the assistant guides those ste
    theme tokens, a guarded settings seed and a customization README.
 4. Opens the Cloudflare account/domain, API-token, R2 and Turnstile pages with
    instructions. It checks the active zone, permissions and widget before continuing.
+   Include Zone DNS Read and Workers Routes read access for the hostname check.
+   Before configuring GitHub, the installer checks DNS, Worker Routes and Custom
+   Domains. Unknown or occupied names stop publication. Existing websites are
+   never replaced by this flow.
 5. Shows the fork, branch, profile, hostname, GitHub environment and exact files
    to commit. **Enter approves saving the deployment secrets to GitHub, committing
    those files, pushing them and starting publication. STOP saves progress.**

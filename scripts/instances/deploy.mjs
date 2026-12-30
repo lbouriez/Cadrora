@@ -14,7 +14,7 @@ import {
   parseR2BucketNames,
 } from './instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
-import { verifyAccountZone } from './accountPreflight.mjs';
+import { attachHostname, inspectHostname, revalidateHostname } from './domain.mjs';
 
 const wranglerPath = 'node_modules/wrangler/bin/wrangler.js';
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
@@ -164,9 +164,10 @@ try {
   const apiToken = requiredEnvironment('CLOUDFLARE_API_TOKEN');
   requiredEnvironment('VITE_TURNSTILE_SITE_KEY');
   const turnstileSecret = requiredEnvironment('TURNSTILE_SECRET_KEY');
-  const zone = await verifyAccountZone({ accountId, hostname: target.hostname, token: apiToken });
-  process.stdout.write(`Cloudflare target verified: ${zone.zoneName} is active in the selected account.\n`);
   const names = instanceResourceNames(target.instance);
+  const auth = { accountId, token: apiToken };
+  const host = await inspectHostname(auth, target.hostname, names.worker);
+  process.stdout.write(`Cloudflare hostname verified: ${host.hostname} (${host.domainId ? 'already attached' : 'free'}).\n`);
   const instanceDirectory = resolve(workspace, '.artifacts', 'instances', target.instance);
   await mkdir(instanceDirectory, { recursive: true });
   const manifestPath = join(instanceDirectory, 'manifest.json');
@@ -203,6 +204,7 @@ try {
       process.platform === 'win32' ? [npmCli, 'run', 'build'] : ['run', 'build'],
       { env: { CADRORA_SITE: siteId, VITE_APP_NAME: site.name } });
     setupProgress('database');
+    await revalidateHostname(auth, host);
     wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '--config', configPath, '--env=']);
     if (site.deployment?.initialSettingsSql) {
       wrangler(['d1', 'execute', 'DB', '--remote', '--file', site.deployment.initialSettingsSql, '--config', configPath, '--env=']);
@@ -210,7 +212,9 @@ try {
     setupProgress('models');
     await syncModels(names.modelsBucket, configPath);
     setupProgress('publish');
+    await revalidateHostname(auth, host);
     wrangler(['deploy', '--config', configPath, '--secrets-file', secretsPath, '--env=']);
+    await attachHostname(auth, host);
   } finally {
     await rm(secretsPath, { force: true });
   }

@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { verifyAccountZone } from '../instances/accountPreflight.mjs';
+import { inspectHostname } from '../instances/domain.mjs';
 import { assertManifestTarget, instanceResourceNames, parseInstanceArguments } from '../instances/instanceConfig.mjs';
 
 export function validateSavedCredentials(content) {
@@ -39,7 +39,8 @@ export async function checkInstallation({ target, environment = process.env, wor
     assertManifestTarget(JSON.parse(readFileSync(manifest, 'utf8')), target);
     if (!hasCredentials) throw new Error('This installation has lost its local credentials. Restore them before deploying again.');
   }
-  await verifyAccountZone({ accountId, hostname: target.hostname, token, fetcher });
+  const worker = instanceResourceNames(target.instance).worker;
+  const host = await inspectHostname({ accountId, token, fetcher }, target.hostname, worker);
   async function get(path, label) {
     const response = await fetcher(`https://api.cloudflare.com/client/v4/accounts/${accountId}/${path}`, {
       headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000),
@@ -53,10 +54,10 @@ export async function checkInstallation({ target, environment = process.env, wor
   if (!Array.isArray(buckets.buckets)) throw new Error('R2 check returned an invalid bucket list.');
   const scripts = await get('workers/scripts', 'Workers');
   if (!Array.isArray(scripts)) throw new Error('Workers check returned an invalid script list.');
-  const worker = instanceResourceNames(target.instance).worker;
   if (!hasCredentials && scripts.some((script) => script.id === worker)) {
     throw new Error('This Worker already exists but its local credentials are missing. Restore the original credentials or use a new installation name.');
   }
+  return host;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
