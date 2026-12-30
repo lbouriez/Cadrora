@@ -523,7 +523,7 @@ function Invoke-CadroraSetup {
         })
     }
     $defaultInstance = if ($savedInstances.Count -eq 1) { $savedInstances[0].Name } else { '' }
-    $instance = Read-SetupValue 'instance' '^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$' $defaultInstance
+    $instance = Read-SetupValue 'instance' '^(?!preview$)[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$' $defaultInstance
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $Root 'sites') -Filter profile.json -Recurse) {
         $profile = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
         if ($profile.PSObject.Properties.Name -contains 'deployment' -and $profile.deployment.PSObject.Properties.Name -contains 'instance') {
