@@ -1,0 +1,26 @@
+{
+  "home": {
+    "fr": { "title": "Studio de photographie", "description": "Découvrez le regard du studio, ses séances photo et sa façon de préparer chaque rencontre." },
+    "en": { "title": "Photography studio", "description": "Discover the studio’s approach to photography, explore sessions and learn how each shoot takes shape." }
+  },
+  "services": {
+    "fr": { "title": "Séances de photographie", "description": "Explorez les séances proposées par le studio et découvrez comment préparer vos photos." },
+    "en": { "title": "Photography sessions", "description": "Explore the studio’s photography sessions and find out how to prepare for your shoot." }
+  },
+  "portfolio": {
+    "fr": { "title": "Portfolio photo", "description": "Retrouvez les séries et les reportages photographiques sélectionnés par le studio." },
+    "en": { "title": "Photography portfolio", "description": "Explore the studio’s selection of photography collections and visual stories." }
+  },
+  "about": {
+    "fr": { "title": "À propos du studio", "description": "Découvrez la démarche du studio et ce qui guide son travail derrière l’objectif." },
+    "en": { "title": "About the studio", "description": "Get to know the studio and the approach that guides its work behind the lens." }
+  },
+  "contact": {
+    "fr": { "title": "Contact", "description": "Retrouvez les coordonnées et les informations pratiques du studio pour préparer une séance." },
+    "en": { "title": "Contact the studio", "description": "Find the studio’s contact details and practical information for planning a photography session." }
+  },
+  "privacy": {
+    "fr": { "title": "Confidentialité", "description": "Découvrez comment le studio protège vos données lors de votre visite et de la consultation des galeries." },
+    "en": { "title": "Privacy", "description": "Learn how the studio handles your personal data while you visit this website and browse photo galleries." }
+  }
+}

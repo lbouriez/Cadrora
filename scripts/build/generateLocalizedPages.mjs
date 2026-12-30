@@ -1,10 +1,11 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { loadSiteProfile } from '../sites/loadProfile.mjs';
+import { buildMetadata, loadSiteProfile } from '../sites/loadProfile.mjs';
 import startupCopy from '../../src/shared/i18n/publicStartup.json' with { type: 'json' };
 
 const site = loadSiteProfile(process.env.CADRORA_SITE?.trim() || 'cadrora');
+Object.assign(site.document, buildMetadata(site, process.env.CADRORA_HOSTNAME));
 const output = 'dist/client';
 const shell = await readFile(join(output, 'index.html'), 'utf8');
 const pages = [
@@ -67,10 +68,10 @@ function documentFor(language, page, path) {
     </details>
   </main>`;
   return shell.replace(/(<html\b[^>]*\blang=")[^"]*(")/u, `$1${language}$2`)
-    .replace(/<title>[^<]*<\/title>/u, `<title>${title}</title>`)
-    .replace(/(<meta\s+name="description"\s+content=")[^"]*("\s*\/>)/u, `$1${description}$2`)
-    .replace('</head>', `${metadata}${page === 'home' && site.homeImagePreload === 'full-width' ? '<meta name="cadrora-home-image" content="full-width">' : ''}\n  </head>`)
-    .replace('<div id="root"></div>', `<div id="root">${fallback}</div>`);
+    .replace(/<title>[^<]*<\/title>/u, () => `<title>${title}</title>`)
+    .replace(/(<meta\s+name="description"\s+content=")[^"]*("\s*\/>)/u, (_, start, end) => start + description + end)
+    .replace('</head>', () => `${metadata}${page === 'home' && site.homeImagePreload === 'full-width' ? '<meta name="cadrora-home-image" content="full-width">' : ''}\n  </head>`)
+    .replace('<div id="root"></div>', () => `<div id="root">${fallback}</div>`);
 }
 
 for (const language of ['fr', 'en']) {
@@ -86,15 +87,15 @@ await writeFile(join(output, 'index.html'), documentFor(site.defaultLanguage ?? 
 for (const language of ['fr', 'en']) {
   const copy = startupCopy[language];
   const html = shell.replace(/(<html\b[^>]*\blang=")[^"]*(")/u, `$1${language}$2`)
-    .replace(/<title>[^<]*<\/title>/u, `<title>${escapeHtml(copy.notFound)} | ${escapeHtml(site.name)}</title>`)
+    .replace(/<title>[^<]*<\/title>/u, () => `<title>${escapeHtml(copy.notFound)} | ${escapeHtml(site.name)}</title>`)
     .replace('</head>', '<meta name="robots" content="noindex,nofollow"></head>')
-    .replace('<div id="root"></div>', `<div id="root"><main class="site-startup"><section class="site-startup__identity"><p class="site-startup__brand">${escapeHtml(site.name)}</p><h1>${escapeHtml(copy.notFound)}</h1><p>${escapeHtml(copy.notFoundLead)}</p><a href="/${language}/">${escapeHtml(copy.home)}</a></section></main></div>`);
+    .replace('<div id="root"></div>', () => `<div id="root"><main class="site-startup"><section class="site-startup__identity"><p class="site-startup__brand">${escapeHtml(site.name)}</p><h1>${escapeHtml(copy.notFound)}</h1><p>${escapeHtml(copy.notFoundLead)}</p><a href="/${language}/">${escapeHtml(copy.home)}</a></section></main></div>`);
   await writeFile(join(output, language, '404.html'), html);
   if (language === (site.defaultLanguage ?? 'fr')) await writeFile(join(output, '404.html'), html);
 }
 const language = site.defaultLanguage ?? 'fr';
 const directoryHtml = documentFor(language, 'home', '')
   .replace(/<link rel="(?:canonical|alternate)"[^>]*>/gu, '')
-  .replace(/<title>[^<]*<\/title>/u, `<title>${escapeHtml(startupCopy[language].galleries)} | ${escapeHtml(site.name)}</title>`)
+  .replace(/<title>[^<]*<\/title>/u, () => `<title>${escapeHtml(startupCopy[language].galleries)} | ${escapeHtml(site.name)}</title>`)
   .replace('</head>', '<meta name="robots" content="noindex,nofollow"></head>');
 await writeFile(join(output, 'galleries.html'), directoryHtml);

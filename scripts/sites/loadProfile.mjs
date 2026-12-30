@@ -1,3 +1,4 @@
+import studioMetadata from '../../src/shared/i18n/studioMetadata.json' with { type: 'json' };
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -66,4 +67,23 @@ export function listSiteProfiles(workspace = process.cwd()) {
     .filter((entry) => entry.isDirectory() && sitePattern.test(entry.name))
     .filter((entry) => existsSync(resolve(workspace, 'sites', entry.name, 'profile.json')))
     .map((entry) => loadSiteProfile(entry.name, workspace));
+}
+
+/** Both the Vite app and the static documents must identify the same deployment. */
+export function buildMetadata(profile, hostname) {
+  const host = hostname?.trim().toLowerCase();
+  if (host && (host.length > 253 || !host.includes('.') || host.split('.').some((label) =>
+    !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(label)))) {
+    throw new Error('CADRORA_HOSTNAME must be a DNS hostname without a scheme, path or port.');
+  }
+  const document = profile.document;
+  const origin = host ? `https://${host}` : document.origin ?? null;
+  const pages = document.pages ?? Object.fromEntries(Object.entries(studioMetadata).map(([key, translations]) =>
+    [key, Object.fromEntries(Object.entries(translations).map(([language, copy]) =>
+      [language, { title: `${copy.title} | ${profile.name}`, description: copy.description }]))]));
+  return {
+    origin, pages,
+    shareImage: document.shareImage ?? '/home-hero-image/large',
+    locales: document.locales ?? { fr: 'fr_CA', en: 'en_CA' },
+  };
 }

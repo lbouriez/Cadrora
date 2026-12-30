@@ -9,3 +9,10 @@ export interface SiteManifest {
 
 export function loadSiteProfile(siteId: string, workspace?: string): SiteManifest;
 export function listSiteProfiles(workspace?: string): SiteManifest[];
+
+export function buildMetadata(profile: SiteManifest, hostname?: string): {
+  origin: string | null;
+  pages: Record<string, Record<'en' | 'fr', { title: string; description: string }>>;
+  shareImage: string;
+  locales: Record<'en' | 'fr', string>;
+};
