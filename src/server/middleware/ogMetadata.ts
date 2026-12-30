@@ -2,9 +2,11 @@ import { createMiddleware } from 'hono/factory';
 
 import { findEvent, isEventAvailable } from '../routes/public/data';
 import type { AppEnv } from '../types';
-import { applyCachePolicy } from './cacheHeaders';
+import { optionalRead } from '../http/optionalRead';
+import { unavailableDocument } from '../http/unavailableDocument';
+import { applyCachePolicy, galleryCachePolicy } from './cacheHeaders';
 
-const EVENT_PATH = /^\/e\/([^/]+)(?:\/photo\/[^/]+)?\/?$/u;
+const EVENT_PATH = /^\/e\/([^/]+)(?:\/photo\/[^/]+|\/find)?\/?$/u;
 const CRAWLER_USER_AGENT = /bot|crawler|facebookexternalhit|linkedinbot|slackbot|twitterbot|whatsapp|discordbot/iu;
 
 function escapeHtml(value: string): string {
@@ -19,12 +21,24 @@ function escapeHtml(value: string): string {
 export const ogMetadata = createMiddleware<AppEnv>(async (context, next) => {
   const match = EVENT_PATH.exec(context.req.path);
   const userAgent = context.req.header('User-Agent') ?? '';
-  if (!match || !CRAWLER_USER_AGENT.test(userAgent)) {
+  if (!match) {
     await next();
     return;
   }
 
-  const event = await findEvent(context.env.DB, decodeURIComponent(match[1] ?? ''));
+  const crawler = CRAWLER_USER_AGENT.test(userAgent);
+  const event = await optionalRead(() => findEvent(context.env.DB, decodeURIComponent(match[1] ?? '')));
+  if (!crawler) {
+    // The generic SPA shell contains no gallery data. Its authenticated API reads
+    // remain mandatory even when this optional early rejection cannot resolve.
+    if (event && !isEventAvailable(event)) {
+      context.res = await unavailableDocument(context, 404);
+      return;
+    }
+    if (event && event.retentionDays !== null) applyCachePolicy(context, 'gallery-expiring');
+    await next();
+    return;
+  }
   if (!event || !isEventAvailable(event)) {
     applyCachePolicy(context, 'event-protected');
     context.header('X-Robots-Tag', 'noindex, nofollow');
@@ -49,8 +63,8 @@ export const ogMetadata = createMiddleware<AppEnv>(async (context, next) => {
         publicOrigin,
       ).toString()
     : null;
-  applyCachePolicy(context, event.access === 'public' ? 'event-public' : 'event-protected');
-  if (publicPreview) context.header('Cache-Control', 'public, max-age=60, no-transform');
+  applyCachePolicy(context, publicPreview ? galleryCachePolicy(event) : 'event-protected');
+  if (publicPreview && event.retentionDays === null) context.header('Cache-Control', 'public, max-age=60, no-transform');
   context.header('X-Robots-Tag', 'noindex, nofollow');
   context.res = context.html(`<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

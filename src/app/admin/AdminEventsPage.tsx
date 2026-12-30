@@ -1,3 +1,7 @@
+import { galleryDeadline, galleryDeadlineLabel, isGalleryAvailable, isGalleryExpired } from '../../shared/galleryLifecycle';
+import { useDeadlineClock } from '../useDeadlineClock';
+import { galleryStart } from './galleryStart';
+import { GalleryAccessWindow } from './GalleryAccessWindow';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
@@ -86,7 +90,7 @@ export function AdminEventsPage() {
   const { readOnly } = useAdminAccess();
   const queryClient = useQueryClient();
   const [access, setAccess] = useState<'protected' | 'public'>('protected');
-  const [unlimitedRetention, setUnlimitedRetention] = useState(true);
+  const [windowKey, setWindowKey] = useState(0);
   const [faceSearchEnabled, setFaceSearchEnabled] = useState(false);
   const [nearbySearchEnabled, setNearbySearchEnabled] = useState(false);
   const [allowDownloads, setAllowDownloads] = useState(false);
@@ -97,6 +101,7 @@ export function AdminEventsPage() {
     getNextPageParam: (page) => page.nextCursor,
   });
   const listedEvents = events.data?.pages.flatMap((page) => page.events) ?? [];
+  const now = useDeadlineClock(listedEvents.map(galleryDeadline));
   const siteSettings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'] });
   const galleryDirectoryEnabled = siteSettings.data?.galleryDirectoryEnabled === true;
   const creation = useMutation({
@@ -128,16 +133,15 @@ export function AdminEventsPage() {
       showOnGalleryPage: galleryDirectoryEnabled && values.get('showOnGalleryPage') === 'on',
       keepOriginals: allowDownloads && keepOriginals,
       password: access === 'protected' ? values.get('password') : undefined,
-      retentionDays: unlimitedRetention ? null : typeof retention === 'string' && retention ? Number(retention) : null,
-      startsAt: galleryDateToIso(startsAt),
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      retentionDays: typeof retention === 'string' && retention ? Number(retention) : null,
+      ...galleryStart(startsAt),
       title: values.get('title'),
       visibility: 'draft',
     }, {
       onSuccess: () => {
         form.reset();
         setAccess('protected');
-        setUnlimitedRetention(true);
+        setWindowKey((previous) => previous + 1);
         setFaceSearchEnabled(false);
         setNearbySearchEnabled(false);
         setAllowDownloads(false);
@@ -164,12 +168,14 @@ export function AdminEventsPage() {
         {events.data && listedEvents.length === 0 ? <p>{t('admin.events.empty')}</p> : null}
         <div className="admin-event-list">
           {listedEvents.map((event) => {
+            const deadline = galleryDeadline(event);
             const storage = formatMediaStorage(event.storageBytes, i18n.language);
             return <article className="admin-event-row" key={event.id}>
               <div>
                 <div className="admin-event-row__meta">
                   <span className="admin-event-row__state">{event.deletingAt
                     ? t('admin.events.deletionPending')
+                    : isGalleryExpired(event, now) ? t('admin.events.expired')
                     : t(`admin.events.visibility.${event.offlineAt ? 'offline' : event.visibility}`)}</span>
                   {event.service ? <span className="admin-event-row__badge">{t(`gallery.category.${event.service}`)}</span> : null}
                   <span className="admin-event-row__sharing">
@@ -183,6 +189,7 @@ export function AdminEventsPage() {
                 </div>
                 <h3>{event.title}</h3>
                 <p>{new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long', timeZone: event.timezone }).format(new Date(event.startsAt))}</p>
+                {deadline !== null && Number.isFinite(deadline) ? <p>{t('admin.events.accessEndsAt', { date: galleryDeadlineLabel(deadline, i18n.language, event.timezone) })}</p> : null}
                 {event.access === 'protected' && event.retouchSelectionCount ? <p className="admin-event-row__favorites">{t('admin.favorites.count', { count: event.retouchSelectionCount })}</p> : null}
               </div>
               <div className="admin-event-row__actions">
@@ -191,7 +198,7 @@ export function AdminEventsPage() {
                 </Link> : null}
                 {!readOnly && !event.deletingAt ? <Link className="button button--primary" to={`/admin/galleries/${event.id}/import`}>{t('admin.events.import')}</Link> : null}
                 {event.access === 'protected' && !event.deletingAt ? <Link className="button button--secondary" to={`/admin/galleries/${event.id}/selections`}>{t('admin.favorites.open')}</Link> : null}
-                {event.visibility !== 'draft' && !event.offlineAt && !event.deletingAt ? <ViewGalleryButton event={event} readOnly={readOnly} /> : null}
+                {isGalleryAvailable(event, now) ? <ViewGalleryButton event={event} readOnly={readOnly} /> : null}
               </div>
             </article>;
           })}
@@ -206,7 +213,7 @@ export function AdminEventsPage() {
         <p className="admin-card__description">{t('admin.events.createDescription')}</p>
         <form className="admin-event-form" onSubmit={submit}>
           <Input label={t('admin.events.title')} name="title" required />
-          <Input label={t('admin.events.date')} name="startsAt" required type="date" />
+          <GalleryAccessWindow key={windowKey} />
           <Textarea className="admin-event-form__textarea" label={t('admin.events.description')} maxLength={5000} name="description" />
           <GalleryServiceField value={null} />
           <Select label={t('admin.events.access')} onChange={(event) => setAccess(event.target.value as 'protected' | 'public')} value={access}>
@@ -215,9 +222,6 @@ export function AdminEventsPage() {
           </Select>
           <ProtectedListingHint access={access} />
           {access === 'protected' ? <Input label={t('admin.events.password')} minLength={8} name="password" required type="password" /> : null}
-          <Input disabled={unlimitedRetention} label={t('admin.events.retention')} min={1} name="retentionDays" type="number" />
-          <p className="field__hint">{t('admin.events.retentionHint')}</p>
-          <label><input checked={unlimitedRetention} onChange={(event) => setUnlimitedRetention(event.target.checked)} type="checkbox" /> {t('admin.events.retentionUnlimited')}</label>
           <fieldset className="admin-event-form__options">
             <legend>{t('admin.events.options')}</legend>
             {galleryDirectoryEnabled ? <div className="admin-event-form__option-with-info"><label><input defaultChecked name="showOnGalleryPage" type="checkbox" /> {t('admin.events.showOnGalleryPage')}</label><InfoTooltip text={t('admin.events.showOnGalleryPageHint')} /></div> : null}
@@ -246,19 +250,6 @@ export function AdminEventsPage() {
 
     </div>
   );
-}
-
-function galleryDateValue(isoDate: string, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    day: '2-digit', month: '2-digit', timeZone, year: 'numeric',
-  }).formatToParts(new Date(isoDate));
-  const value = (part: string) => parts.find((item) => item.type === part)?.value ?? '';
-  return `${value('year')}-${value('month')}-${value('day')}`;
-}
-
-function galleryDateToIso(date: string): string {
-  // Noon avoids a date rollover in zones with midnight DST transitions.
-  return new Date(`${date}T12:00:00`).toISOString();
 }
 
 function formString(values: FormData, name: string): string {
@@ -300,7 +291,6 @@ function AdminEventSettingsForm({ event }: { event: Event }) {
   const siteSettings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'] });
   const galleryDirectoryEnabled = siteSettings.data?.galleryDirectoryEnabled === true;
   const [access, setAccess] = useState(event.access);
-  const [unlimitedRetention, setUnlimitedRetention] = useState(event.retentionDays === null);
   const [faceSearchEnabled, setFaceSearchEnabled] = useState(event.faceSearchEnabled);
   const [nearbySearchEnabled, setNearbySearchEnabled] = useState(event.nearbySearchEnabled);
   const [allowDownloads, setAllowDownloads] = useState(event.allowDownloads);
@@ -337,9 +327,8 @@ function AdminEventSettingsForm({ event }: { event: Event }) {
       showOnGalleryPage: galleryDirectoryEnabled && values.get('showOnGalleryPage') === 'on',
       keepOriginals: allowDownloads && keepOriginals,
       ...(password ? { password } : {}),
-      retentionDays: unlimitedRetention ? null : retention ? Number(retention) : null,
-      startsAt: galleryDateToIso(startsAt),
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || event.timezone,
+      retentionDays: retention ? Number(retention) : null,
+      ...galleryStart(startsAt, event),
       title: values.get('title'),
     });
   };
@@ -349,7 +338,7 @@ function AdminEventSettingsForm({ event }: { event: Event }) {
       <h2 className="admin-card__title" id="event-settings-title">{t('admin.events.settingsSectionTitle')}</h2>
       <form className="admin-event-form" onSubmit={submit}>
         <Input defaultValue={event.title} label={t('admin.events.title')} name="title" required />
-        <Input defaultValue={galleryDateValue(event.startsAt, event.timezone)} label={t('admin.events.date')} name="startsAt" required type="date" />
+        <GalleryAccessWindow event={event} />
         <Textarea className="admin-event-form__textarea" defaultValue={event.description ?? ''} label={t('admin.events.description')} maxLength={5000} name="description" />
         <GalleryServiceField value={event.service} />
         <Select label={t('admin.events.access')} onChange={(changeEvent) => setAccess(changeEvent.target.value as Event['access'])} value={access}>
@@ -366,9 +355,6 @@ function AdminEventSettingsForm({ event }: { event: Event }) {
             type="password"
           />
         ) : null}
-        <Input defaultValue={event.retentionDays ?? ''} disabled={unlimitedRetention} label={t('admin.events.retention')} min={1} name="retentionDays" type="number" />
-        <p className="field__hint">{t('admin.events.retentionHint')}</p>
-        <label><input checked={unlimitedRetention} onChange={(changeEvent) => setUnlimitedRetention(changeEvent.target.checked)} type="checkbox" /> {t('admin.events.retentionUnlimited')}</label>
         <fieldset className="admin-event-form__options">
           <legend>{t('admin.events.options')}</legend>
           {galleryDirectoryEnabled ? <div className="admin-event-form__option-with-info"><label><input defaultChecked={event.showOnGalleryPage} name="showOnGalleryPage" type="checkbox" /> {t('admin.events.showOnGalleryPage')}</label><InfoTooltip text={t('admin.events.showOnGalleryPageHint')} /></div> : null}

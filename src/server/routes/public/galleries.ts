@@ -22,11 +22,12 @@ import {
 } from '../../../shared/schemas/gallery';
 import type { AppEnv } from '../../types';
 import { readEventGrantToken } from '../../auth';
-import { applyCachePolicy } from '../../middleware/cacheHeaders';
+import { applyCachePolicy, galleryCachePolicy } from '../../middleware/cacheHeaders';
 import { hasSameOrigin } from '../../middleware/adminCsrf';
 import { currentAccessVersion, hasCurrentEventAccess } from './access';
 import { isShowcasePrivateEventPassword, verifyEventPasswordDetailed } from './credentials';
-import { eventFromRow, findEvent, isEventAvailable, photosFromRows, toPublicEvent } from './data';
+import { galleryOpenSql } from '../../repositories/galleryLifecycle';
+import { deadlineFields, eventFromRow, findEvent, isEventAvailable, photosFromRows, toPublicEvent } from './data';
 import type { EventRow, PhotoWithVariantRow } from './data';
 
 interface PhotoCursor {
@@ -118,20 +119,21 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
          AND cover.state = 'published' AND EXISTS (
            SELECT 1 FROM photo_variants v WHERE v.photo_id = cover.id AND v.variant = 'medium'
          )
-       WHERE e.visibility = 'published' AND e.offline_at IS NULL AND e.deleting_at IS NULL
+       WHERE e.visibility = 'published' AND ${galleryOpenSql('e', '?5')}
          AND e.show_on_gallery_page = 1 AND (?1 = 'all' OR e.access = 'public')
          AND (?2 IS NULL OR e.starts_at < ?2 OR (e.starts_at = ?2 AND e.id > ?3))
        ORDER BY e.starts_at DESC, e.id ASC LIMIT ?4`,
-    ).bind(access, cursor?.startsAt ?? null, cursor?.id ?? null, limit + 1)
+    ).bind(access, cursor?.startsAt ?? null, cursor?.id ?? null, limit + 1, Date.now())
       .all<EventRow & { cover_revision: number | null }>();
     const rows = result.results.slice(0, limit);
     const last = rows.at(-1);
-    applyCachePolicy(context, 'event-public');
+    applyCachePolicy(context, rows.some((row) => row.retention_days !== null) ? 'gallery-expiring' : 'event-public');
     return validatedJson(context, PublicEventListSchema, {
       events: rows.filter((row) => row.access === 'public').map((row) => toPublicEvent(eventFromRow(row), row.cover_revision)),
       protectedGalleries: rows.filter((row) => row.access === 'protected').map((row) => ({
         id: row.id, slug: row.slug, title: row.title, description: row.description,
         localizedCopy: eventFromRow(row).localizedCopy ?? null, startsAt: row.starts_at,
+        ...deadlineFields(eventFromRow(row)),
         createdAt: row.created_at, service: row.service ?? null,
       })),
       nextCursor: result.results.length > limit && last
@@ -154,6 +156,7 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       localizedCopy: event.localizedCopy ?? null,
       service: event.service,
       startsAt: event.startsAt,
+      ...deadlineFields(event),
       createdAt: event.createdAt,
     });
   });
@@ -165,7 +168,7 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       applyCachePolicy(context, 'event-protected');
       throw await eventAccessError(context, event);
     }
-    applyCachePolicy(context, event.access === 'public' ? 'event-public' : 'event-protected');
+    applyCachePolicy(context, galleryCachePolicy(event));
     context.header('ETag', `"event-${event.id}-${event.revision}"`);
     context.header('X-Cadrora-Revision', String(event.revision));
     const cover = event.coverPhotoId ? await context.env.DB.prepare(
@@ -215,7 +218,7 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       applyCachePolicy(context, 'event-protected');
       throw await eventAccessError(context, event);
     }
-    applyCachePolicy(context, event.access === 'public' ? 'event-public' : 'event-protected');
+    applyCachePolicy(context, galleryCachePolicy(event));
     context.header('ETag', `"event-${event.id}-${event.revision}-photos"`);
     context.header('X-Cadrora-Revision', String(event.revision));
 
@@ -288,9 +291,9 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
        WHERE id = ?3 AND event_id = ?4 AND state = 'published'
          AND EXISTS (SELECT 1 FROM event_credentials WHERE event_id = ?4 AND access_version = ?5)
          AND EXISTS (SELECT 1 FROM events WHERE id = ?4 AND access = 'protected'
-           AND visibility != 'draft' AND offline_at IS NULL AND deleting_at IS NULL)
+           AND ${galleryOpenSql('events', '?6')})
        RETURNING liked`,
-    ).bind(Number(body.data.liked), new Date().toISOString(), params.data.photoId, event.id, accessVersion).first<{ liked: number }>();
+    ).bind(Number(body.data.liked), new Date().toISOString(), params.data.photoId, event.id, accessVersion, Date.now()).first<{ liked: number }>();
     if (!row) throw new ApiException('PHOTO_NOT_FOUND', 'errors.photoNotFound', 404);
     return validatedJson(context, PhotoFavoriteResponseSchema, { liked: row.liked === 1 });
   });
@@ -316,9 +319,9 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
        WHERE id = ?3 AND event_id = ?4 AND state = 'published'
          AND EXISTS (SELECT 1 FROM event_credentials WHERE event_id = ?4 AND access_version = ?5)
          AND EXISTS (SELECT 1 FROM events WHERE id = ?4 AND access = 'protected'
-           AND retouch_selection_enabled = 1 AND visibility != 'draft' AND offline_at IS NULL AND deleting_at IS NULL)
+           AND retouch_selection_enabled = 1 AND ${galleryOpenSql('events', '?6')})
        RETURNING selected_for_retouch`,
-    ).bind(Number(body.data.selected), new Date().toISOString(), params.data.photoId, event.id, accessVersion)
+    ).bind(Number(body.data.selected), new Date().toISOString(), params.data.photoId, event.id, accessVersion, Date.now())
       .first<{ selected_for_retouch: number }>();
     if (!row) throw new ApiException('PHOTO_NOT_FOUND', 'errors.photoNotFound', 404);
     return validatedJson(context, PhotoRetouchResponseSchema, { selected: row.selected_for_retouch === 1 });

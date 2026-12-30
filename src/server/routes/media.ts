@@ -70,6 +70,7 @@ export function registerMediaRoutes(
       throw new ApiException('DOWNLOAD_NOT_ALLOWED', 'errors.downloadNotAllowed', 403);
     }
     if (isDownload) context.set('cachePolicy', 'media-download');
+    else if (media.timed) context.set('cachePolicy', 'gallery-expiring');
     const publicCacheEnabled = featureEnabled(context.env, 'publicMediaCache');
 
     if (media.access === 'public' && !isDownload && publicCacheEnabled && dependencies.cache) {

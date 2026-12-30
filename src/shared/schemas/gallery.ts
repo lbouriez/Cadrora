@@ -24,7 +24,10 @@ export const PublicEventSchema = EventSchema.pick({
   retentionDays: true,
   revision: true,
   updatedAt: true,
-}).extend({ coverPhotoUrl: z.string().startsWith('/media/').nullable() });
+}).extend({
+  coverPhotoUrl: z.string().startsWith('/media/').nullable(),
+  accessEndsAt: IsoDateTimeSchema.optional(),
+});
 
 export const AdminCoverPhotoQuerySchema = z.object({
   offset: z.coerce.number().int().nonnegative().default(0),
@@ -72,6 +75,7 @@ export const ProtectedGalleryPreviewSchema = z.object({
     localizedCopy: EventSchema.shape.localizedCopy,
     service: GalleryServiceSchema.nullable(),
     startsAt: IsoDateTimeSchema,
+    accessEndsAt: IsoDateTimeSchema.optional(),
     createdAt: IsoDateTimeSchema,
 }).strict();
 

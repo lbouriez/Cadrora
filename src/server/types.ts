@@ -10,6 +10,7 @@ export type CachePolicy =
   | 'asset'
   | 'event-protected'
   | 'event-public'
+  | 'gallery-expiring'
   | 'media-protected'
   | 'media-public'
   | 'media-download';

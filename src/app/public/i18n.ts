@@ -162,7 +162,7 @@ export const publicResources = {
       contactMapPreview: 'Explore the places we can reach together.',
       contactMapOpen: 'Open the service area in Google Maps',
       backHome: 'Back to home',
-      retention: 'This gallery is kept for {{days}} days',
+      retention: 'Access ends on {{date}}.',
       unlisted: 'This gallery does not appear in the public list. Only people with its link can open it.',
       heroEyebrow: 'Beautiful galleries. A more personal way to explore.',
       heroTitle: 'The moments you came for. Easier to find.',
@@ -410,7 +410,7 @@ export const publicResources = {
         questionsBody: 'Use our Contact page to ask about a photo, request access or a correction, or ask us to remove information about you.',
         questionsTitle: 'Want to get in touch?',
         retention: {
-          body: 'There is no single expiry date for every gallery. We set the availability of each one and may take it offline or delete it. Face-search data can have a separate expiry. When a gallery is deleted, access ends first; removal of its stored photos and search data follows and may take longer. Copies already downloaded by visitors cannot be recalled.',
+          body: 'There is no single expiry date for every gallery. When a deadline is shown, new access and downloads stop then. We keep the files until we delete them. We can also take a gallery offline sooner. Face-search data can have a separate expiry. When a gallery is deleted, access ends first; removal of its stored photos and search data follows and may take longer. Copies already downloaded by visitors cannot be recalled.',
           title: 'How long we keep things',
         },
         rights: {
@@ -587,7 +587,7 @@ export const publicResources = {
       contactMapPreview: 'Découvrez les lieux où nous pouvons nous retrouver.',
       contactMapOpen: 'Voir la zone de service sur Google Maps',
       backHome: "Retour à l'accueil",
-      retention: 'Cette galerie est conservée {{days}} jours',
+      retention: 'Fin de l’accès le {{date}}.',
       unlisted: 'Cette galerie ne figure pas dans la liste publique. Seules les personnes qui ont son lien peuvent l’ouvrir.',
       heroEyebrow: 'De belles galeries. Une façon plus personnelle de les explorer.',
       heroTitle: 'Vos moments préférés. Plus faciles à retrouver.',
@@ -835,7 +835,7 @@ export const publicResources = {
         questionsBody: 'Utilisez la page Contact pour poser une question sur une photo, demander l’accès à vos renseignements, leur correction ou leur suppression.',
         questionsTitle: 'Vous souhaitez nous joindre?',
         retention: {
-          body: 'Toutes les galeries n’ont pas la même date d’expiration. Nous fixons la durée de disponibilité de chacune et pouvons la retirer ou la supprimer. Les données de recherche faciale peuvent avoir une date d’expiration distincte. Quand une galerie est supprimée, l’accès prend fin d’abord; la suppression des photos et des données de recherche conservées suit et peut prendre plus de temps. Nous ne pouvons pas récupérer les copies déjà téléchargées par les visiteurs.',
+          body: 'Toutes les galeries n’ont pas la même date d’expiration. À la date de fin affichée, les nouveaux accès et téléchargements cessent. Les fichiers restent stockés jusqu’à leur suppression. Nous pouvons aussi retirer une galerie avant cette date. Les données de recherche faciale peuvent avoir une date d’expiration distincte. Quand une galerie est supprimée, l’accès prend fin d’abord; la suppression des photos et des données de recherche conservées suit et peut prendre plus de temps. Nous ne pouvons pas récupérer les copies déjà téléchargées par les visiteurs.',
           title: 'Durée de conservation',
         },
         rights: {

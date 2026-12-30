@@ -49,7 +49,7 @@ describe('public gallery contracts', () => {
     expect(prepare.mock.calls[1]?.[0]).toContain("e.access = 'public' AND cover.id");
     expect(prepare.mock.calls[1]?.[0]).toContain('e.show_on_gallery_page = 1');
     expect(prepare.mock.calls[1]?.[0]).toContain('ORDER BY e.starts_at DESC, e.id ASC LIMIT ?4');
-    expect(statement.bind).toHaveBeenCalledWith('all', null, null, 25);
+    expect(statement.bind).toHaveBeenCalledWith('all', null, null, 25, expect.any(Number));
   });
 
   it('round trips a stable sort key, id, and revision cursor', () => {
@@ -100,7 +100,7 @@ describe('public gallery contracts', () => {
     expect(secondPage.events.map((event) => event.id)).toEqual(['c']);
     expect(secondPage.protectedGalleries).toEqual([]);
     expect(secondPage.nextCursor).toBeNull();
-    expect(binds).toEqual([['all', null, null, 3], ['all', startsAt, 'b', 3]]);
+    expect(binds).toEqual([['all', null, null, 3, expect.any(Number)], ['all', startsAt, 'b', 3, expect.any(Number)]]);
     expect(prepare.mock.calls[1]?.[0]).toContain('e.id > ?3');
   });
 
@@ -172,6 +172,7 @@ describe('public gallery contracts', () => {
       asset: 'public, max-age=31536000, immutable',
       'event-protected': 'private, no-store',
       'event-public': 'public, max-age=60',
+      'gallery-expiring': 'private, no-store',
       'media-protected': 'private, max-age=3600',
       'media-public': 'public, max-age=60, must-revalidate',
       'media-download': 'private, no-store',
@@ -204,6 +205,6 @@ describe('public gallery contracts', () => {
     } }) } as unknown as D1Database;
     const media = new D1MediaRepository(database);
     expect((await media.findPublishedVariant({ eventId: 'event-1', photoId: 'photo-1', revision: 1, variant: 'download' }))?.storageKey).toBe('large.webp');
-    expect(bindings[0]).toEqual(['event-1', 'photo-1', 1, 'download', 'large', 'medium', 'small', 'thumb']);
+    expect(bindings[0]).toEqual(['event-1', 'photo-1', 1, 'download', 'large', 'medium', 'small', 'thumb', expect.any(Number)]);
   });
 });

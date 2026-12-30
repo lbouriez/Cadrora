@@ -30,6 +30,8 @@ Withdrawing analytics consent sets Google's disable flag and removes the first-p
 
 ## Access and retention
 
+The owner may choose an access deadline per gallery. From the gallery start instant plus the chosen number of 24-hour days, new visitor requests for its link, metadata, choices, photos and searches stop, including requests with an existing password grant. A blank duration leaves access open until the owner acts. The owner can extend access or withdraw the gallery manually. Files remain in storage until explicitly deleted. The deadline cannot recall prior copies or stop a transfer already authorized.
+
 Protected event access needs a current event grant and the current access version. Rotating an event password increments that version. Admin state-changing routes require both Worker authentication and a same-origin `Origin` header.
 
 Public-gallery originals can be downloaded by anyone with access to that gallery. Original and prepared-download responses use `private, no-store` to reduce retained browser/proxy copies after settings change, but Cadrora cannot recall a file a visitor has already saved. Turning off original delivery or downloads prevents further original access immediately. Previously stored originals remain until the owner explicitly requests background cleanup from the gallery settings, or deletes the photo or gallery. Cleanup removes only originals; prepared copies remain.
@@ -38,7 +40,7 @@ Facial embeddings are gallery-scoped and may expire. With a configured gallery r
 
 ## Operator responsibilities and gaps
 
-The repository does not currently include a privacy-request workflow, consent-record export, account deletion flow, remote backup policy, legal notice template, or automatic retention scheduler. Before collecting gallery or biometric data in production, establish those operator processes outside this source tree and confirm the deployed data locations, subcontractors, and retention practices.
+The repository does not currently include a privacy-request workflow, consent-record export, account deletion flow, remote backup policy, legal notice template, or automatic gallery-file deletion schedule. Before collecting gallery or biometric data in production, establish those operator processes outside this source tree and confirm the deployed data locations, subcontractors, and retention practices.
 
 The shared public privacy page uses the configured site name and links to Contact; it does not invent a legal business identity, a named privacy officer, or contact details. Each operator must publish the responsible person's required title and contact information, keep the site's real retention and provider details accurate, and review the notice for the jurisdictions where it operates. See the [Commission d’accès à l’information du Québec's guide for private enterprises](https://www.cai.gouv.qc.ca/uploads/pdfs/CAI_GU_POL_Confidentialite.pdf) for the information expected in a clear privacy policy.
 

@@ -146,6 +146,8 @@ Hono implements the error boundary through `app.onError`; its module occupies th
 
 ## Cache policy
 
+[ADR-058](../decisions/ADR-058-gallery-access-deadline.md) overrides the defaults below for galleries with a finite access window. Gallery responses, including media and directory pages containing such galleries, use `private, no-store`. Public events and protected previews gain optional `accessEndsAt` in UTC. A timed gallery is inaccessible from that instant even with a current grant.
+
 | Content | Public event | Protected event |
 | --- | --- | --- |
 | Revisioned `/media/*` display | `public, max-age=60, must-revalidate` (browser); optional five-minute inner Worker cache after D1 authorization when `FEATURE_PUBLIC_MEDIA_CACHE=true` | `private, max-age=3600` |
