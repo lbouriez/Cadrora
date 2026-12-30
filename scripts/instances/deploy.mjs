@@ -11,9 +11,9 @@ import {
   instanceUsage,
   instanceWranglerConfig,
   parseInstanceArguments,
-  parseR2BucketNames,
 } from './instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
+import { inspectResources, provisionResources } from './resources.mjs';
 import { attachHostname, inspectHostname, revalidateHostname } from './domain.mjs';
 
 const wranglerPath = 'node_modules/wrangler/bin/wrangler.js';
@@ -96,46 +96,6 @@ async function ensureCredentials(instanceDirectory) {
   return { adminHash, authPepper, credentialsPath };
 }
 
-async function ensureResources(names) {
-  const databaseList = parseJson(wrangler(['d1', 'list', '--json'], {
-    capture: true,
-    label: 'D1 discovery (use a Cloudflare API token with D1 Write if OAuth cannot list databases)',
-  }), 'D1 discovery');
-  let database = databaseList.find((candidate) => candidate.name === names.database);
-  if (!database) {
-    const location = process.env.CADRORA_D1_LOCATION?.trim();
-    wrangler(['d1', 'create', names.database, ...(location ? ['--location', location] : [])]);
-    const refreshed = parseJson(wrangler(['d1', 'list', '--json'], { capture: true }), 'D1 discovery');
-    database = refreshed.find((candidate) => candidate.name === names.database);
-  }
-  if (!database?.uuid) throw new Error(`D1 ${names.database} was not found after provisioning.`);
-
-  const buckets = parseR2BucketNames(wrangler(['r2', 'bucket', 'list'], { capture: true }));
-  for (const bucket of [names.mediaBucket, names.modelsBucket]) {
-    if (!buckets.has(bucket)) wrangler(['r2', 'bucket', 'create', bucket]);
-  }
-
-  const indexes = parseJson(wrangler(['vectorize', 'list', '--json'], { capture: true }), 'Vectorize discovery');
-  if (!indexes.some((candidate) => candidate.name === names.faceIndex)) {
-    wrangler([
-      'vectorize', 'create', names.faceIndex,
-      '--dimensions', '128', '--metric', 'cosine',
-      '--description', `Cadrora ${names.worker} gallery-scoped face index`,
-    ]);
-  }
-  const metadataIndexes = parseJson(
-    wrangler(['vectorize', 'list-metadata-index', names.faceIndex, '--json'], { capture: true }),
-    'Vectorize metadata discovery',
-  );
-  if (!metadataIndexes.some((candidate) => candidate.propertyName === 'partition_id')) {
-    wrangler([
-      'vectorize', 'create-metadata-index', names.faceIndex,
-      '--propertyName', 'partition_id', '--type', 'string',
-    ]);
-  }
-  return { databaseId: database.uuid };
-}
-
 async function syncModels(bucketName, configPath) {
   run(process.execPath, ['scripts/models/download.mjs']);
   for (const filename of ['face_detection_yunet_2023mar.onnx', 'face_recognition_sface_2021dec.onnx']) {
@@ -171,21 +131,32 @@ try {
   const instanceDirectory = resolve(workspace, '.artifacts', 'instances', target.instance);
   await mkdir(instanceDirectory, { recursive: true });
   const manifestPath = join(instanceDirectory, 'manifest.json');
-  if (existsSync(manifestPath)) {
-    assertManifestTarget(
-      parseJson(await readFile(manifestPath, 'utf8'), `Instance manifest ${manifestPath}`),
-      target,
-    );
-  }
+  const manifest = existsSync(manifestPath) ? parseJson(await readFile(manifestPath, 'utf8'), 'Instance manifest') : undefined;
+  assertManifestTarget(manifest, target);
+  const hasCredentials = Boolean(process.env.ADMIN_SECRET_HASH && process.env.AUTH_PEPPER)
+    || existsSync(join(instanceDirectory, 'admin-credentials.env'));
+  if (manifest && !hasCredentials) throw new Error('Restore the original administrator credentials before publishing.');
+  const plan = await inspectResources(auth, host, target, { manifest, hasCredentials, faceSearch: process.env.CADRORA_FACE_SEARCH });
   const credentials = await ensureCredentials(instanceDirectory);
 
   process.stdout.write(`Provisioning isolated instance ${target.instance} for ${target.hostname}.\n`);
   setupProgress('resources');
-  const resources = await ensureResources(names);
+  const resources = await provisionResources(auth, host, target, plan, process.env.CADRORA_D1_LOCATION?.trim());
+  const record = async (pending) => writeFile(manifestPath, JSON.stringify({
+    createdBy: 'scripts/instances/deploy.mjs', resources: names, pending, ...target,
+    accountId, resourceId: resources.resourceId, databaseId: resources.databaseId, mediaBucketId: resources.mediaBucketId,
+    faces: resources.faces, modelsBucketId: resources.modelsBucketId, indexCreated: resources.indexCreated,
+    ...(!pending ? { deployedAt: new Date().toISOString() } : {}),
+  }, null, 2) + '\n', 'utf8');
+  if (!resources.workerExists) await record(true);
+  const revalidate = async () => {
+    await revalidateHostname(auth, host);
+    await inspectResources(auth, host, target, { expected: resources, faceSearch: String(resources.faces) });
+  };
   const baseConfig = JSON.parse(await readFile(resolve(workspace, 'wrangler.jsonc'), 'utf8'));
   const configPath = join(instanceDirectory, 'wrangler.json');
   const projectRootFromConfig = relative(dirname(configPath), workspace).replaceAll('\\', '/');
-  const config = instanceWranglerConfig(baseConfig, names, resources.databaseId, target.hostname, projectRootFromConfig, site, process.env);
+  const config = instanceWranglerConfig(baseConfig, names, resources.databaseId, target.hostname, projectRootFromConfig, site, process.env, resources);
   const secretsPath = join(instanceDirectory, 'deploy-secrets.env');
   await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
   await writeFile(
@@ -204,29 +175,24 @@ try {
       process.platform === 'win32' ? [npmCli, 'run', 'build'] : ['run', 'build'],
       { env: { CADRORA_SITE: siteId, VITE_APP_NAME: site.name } });
     setupProgress('database');
-    await revalidateHostname(auth, host);
+    await revalidate();
     wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '--config', configPath, '--env=']);
     if (site.deployment?.initialSettingsSql) {
       wrangler(['d1', 'execute', 'DB', '--remote', '--file', site.deployment.initialSettingsSql, '--config', configPath, '--env=']);
     }
-    setupProgress('models');
-    await syncModels(names.modelsBucket, configPath);
+    if (resources.faces) {
+      setupProgress('models');
+      await syncModels(names.modelsBucket, configPath);
+    }
     setupProgress('publish');
-    await revalidateHostname(auth, host);
+    await revalidate();
     wrangler(['deploy', '--config', configPath, '--secrets-file', secretsPath, '--env=']);
     await attachHostname(auth, host);
   } finally {
     await rm(secretsPath, { force: true });
   }
 
-  await writeFile(manifestPath, `${JSON.stringify({
-    createdBy: 'scripts/instances/deploy.mjs',
-    databaseId: resources.databaseId,
-    deployedAt: new Date().toISOString(),
-    hostname: target.hostname,
-    instance: target.instance,
-    resources: names,
-  }, null, 2)}\n`, 'utf8');
+  await record(false);
   process.stdout.write(`Instance deployed: https://${target.hostname}\n`);
   if (credentials.credentialsPath) process.stdout.write(`Private admin credentials: ${credentials.credentialsPath}\n`);
   else process.stdout.write('Private admin credentials came from deployment secrets.\n');

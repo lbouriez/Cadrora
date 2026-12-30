@@ -30,6 +30,7 @@ function provider({ existing = false, r2Status = 200, active = true } = {}) {
     if (address.includes('/workers/domains?') || address.includes('/dns_records?') || address.endsWith('/workers/routes')) {
       return Response.json({ success: true, result: [] });
     }
+    if (address.includes('/d1/database?')) return Response.json({ success: true, result: [] });
     if (address.endsWith('/r2/buckets')) return Response.json({ success: true, result: { buckets: [] } }, { status: r2Status });
     if (address.endsWith('/workers/scripts')) return Response.json({ success: true, result: existing ? [{ id: 'cadrora-example' }] : [] });
     throw new Error('Unexpected provider request');
@@ -49,10 +50,10 @@ describe('guided installation preflight', () => {
   it('refuses to replace a live Worker credential when the original file is missing', async () => {
     await expect(checkInstallation({ target, environment, workspace: workspace(), fetcher: provider({ existing: true }) })).rejects.toThrow('local credentials are missing');
   });
-  it('permits a retry with the original matching credentials', async () => {
+  it('permits a retry before provisioning with the original matching credentials', async () => {
     const folder = workspace();
     writeFileSync(join(folder, '.artifacts/instances/example/admin-credentials.env'), credentials());
-    await checkInstallation({ target, environment, workspace: folder, fetcher: provider({ existing: true }) });
+    await checkInstallation({ target, environment, workspace: folder, fetcher: provider() });
   });
   it('fails before remote checks when a saved password no longer matches its verifier', async () => {
     const folder = workspace();

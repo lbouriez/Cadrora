@@ -6,7 +6,6 @@ import {
   instanceResourceNames,
   instanceWranglerConfig,
   parseInstanceArguments,
-  parseR2BucketNames,
 } from '../../../scripts/instances/instanceConfig.mjs';
 import { loadSiteProfile } from '../../../scripts/sites/loadProfile.mjs';
 
@@ -57,6 +56,13 @@ describe('isolated instance deployment configuration', () => {
       workers_dev: false, preview_urls: false,
       vars: { SITE_ORIGIN: 'https://alice.cadrora.com', DEMO_SHOWCASE_ENABLED: 'false', FEATURE_PUBLIC_MEDIA_CACHE: 'false', SITE_NAME: site.name, SITE_DESCRIPTION: site.document.description, SITE_DEFAULT_LANG: 'en' },
     });
+    expect(config.r2_buckets).toEqual([{ binding: 'MEDIA_BUCKET', bucket_name: names.mediaBucket }]);
+    expect(config).not.toHaveProperty('vectorize');
+    const enabled = instanceWranglerConfig(base, names, 'database-uuid', 'alice.cadrora.com', '../../..', site, {},
+      { faces: true, resourceId: 'proof' });
+    expect(enabled.vectorize).toEqual([{ binding: 'FACE_INDEX', index_name: names.faceIndex }]);
+    expect(enabled.r2_buckets[1]).toEqual({ binding: 'MODELS_BUCKET', bucket_name: names.modelsBucket });
+    expect(enabled.vars.CADRORA_RESOURCE_ID).toBe('proof');
     expect(config).not.toHaveProperty('env');
     expect(config).not.toHaveProperty('route');
     expect(config).not.toHaveProperty('routes');
@@ -64,9 +70,10 @@ describe('isolated instance deployment configuration', () => {
     expect(instanceWranglerConfig(base, names, 'database-uuid', 'alice.cadrora.com', '../../..', site, { FEATURE_PUBLIC_MEDIA_CACHE: 'true' }).vars.FEATURE_PUBLIC_MEDIA_CACHE).toBe('true');
   });
 
-  it('reads Wrangler R2 list output without relying on table borders', () => {
-    expect(parseR2BucketNames('name: cadrora-media\ncreation_date: now\n\nname: cadrora-alice-media\n'))
-      .toEqual(new Set(['cadrora-media', 'cadrora-alice-media']));
+  it('reserves preview before generating resource names', () => {
+    expect(() => parseInstanceArguments(['--instance', 'PREVIEW', '--hostname', 'site.example.com', '--confirm'])).toThrow('reserved');
+    expect(() => instanceResourceNames('preview')).toThrow('reserved');
+    expect(() => assertSiteTarget({ id: 'studio' }, { instance: 'preview' })).toThrow('reserved');
   });
 
   it('prevents an instance name from being silently moved to another hostname', () => {

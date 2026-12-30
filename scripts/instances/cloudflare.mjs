@@ -38,6 +38,7 @@ export function requireCompleteList(result, info, label) {
     || (info.page !== undefined && info.page !== 1 && !(info.page === 0 && !result.length))
     || (info.per_page !== undefined && (!Number.isSafeInteger(info.per_page) || info.per_page < result.length))
     || (info.total_count !== undefined && info.total_count !== result.length)
+    || (info.is_truncated !== undefined && info.is_truncated !== false)
     || !emptyCursor(info.cursor)
     || (info.cursors !== undefined && (!object(info.cursors) || !emptyCursor(info.cursors.after)
       || !emptyCursor(info.cursors.before)))))) {

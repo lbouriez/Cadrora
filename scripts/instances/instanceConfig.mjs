@@ -16,9 +16,10 @@ export function parseInstanceArguments(argumentsList) {
   const valueIndexes = new Set([instanceIndex + 1, hostnameIndex + 1]);
   const known = new Set(['--instance', '--hostname', '--confirm']);
   const unknown = argumentsList.filter((argument, index) => !known.has(argument) && !valueIndexes.has(index));
-  if (unknown.length > 0 || !instance || !hostname || !argumentsList.includes('--confirm')) {
+  if (argumentsList.length !== 5 || unknown.length > 0 || !instance || !hostname || !argumentsList.includes('--confirm')) {
     throw new Error(instanceUsage().trim());
   }
+  if (instance === 'preview') throw new Error('Instance preview is reserved.');
   if (!instancePattern.test(instance)) {
     throw new Error('Instance names use 1-30 lowercase letters, numbers, or internal hyphens.');
   }
@@ -29,6 +30,7 @@ export function parseInstanceArguments(argumentsList) {
 }
 
 export function instanceResourceNames(instance) {
+  if (!instancePattern.test(instance) || instance === 'preview') throw new Error('Invalid or reserved instance.');
   const prefix = `cadrora-${instance}`;
   return {
     database: prefix,
@@ -49,6 +51,7 @@ export function assertManifestTarget(manifest, target) {
 }
 
 export function assertSiteTarget(profile, target, showcaseEnabled = false, profiles = [profile]) {
+  if (target.instance === 'preview') throw new Error('Instance preview is reserved.');
   if (showcaseEnabled) throw new Error('The public showcase must never be seeded by an isolated instance deployment.');
   const pinnedInstance = profile.deployment?.instance;
   const pinnedHostname = profile.deployment?.hostname;
@@ -63,7 +66,7 @@ export function assertSiteTarget(profile, target, showcaseEnabled = false, profi
   }
 }
 
-export function instanceWranglerConfig(baseConfig, names, databaseId, hostname, projectRootFromConfig, site, environment = {}) {
+export function instanceWranglerConfig(baseConfig, names, databaseId, hostname, projectRootFromConfig, site, environment = {}, resources = {}) {
   const config = structuredClone(baseConfig);
   const fromProjectRoot = (path) => `${projectRootFromConfig}/${path.replace(/^\.\//u, '')}`;
   config.name = names.worker;
@@ -89,11 +92,13 @@ export function instanceWranglerConfig(baseConfig, names, databaseId, hostname, 
     migrations_dir: fromProjectRoot(config.d1_databases[0].migrations_dir),
   };
   config.r2_buckets[0] = { ...config.r2_buckets[0], bucket_name: names.mediaBucket };
-  config.r2_buckets[1] = { ...config.r2_buckets[1], bucket_name: names.modelsBucket };
-  config.vectorize[0] = { ...config.vectorize[0], index_name: names.faceIndex };
+  if (resources.resourceId) config.vars.CADRORA_RESOURCE_ID = resources.resourceId;
+  if (resources.faces === true) {
+    config.r2_buckets[1] = { ...config.r2_buckets[1], bucket_name: names.modelsBucket };
+    config.vectorize[0] = { ...config.vectorize[0], index_name: names.faceIndex };
+  } else {
+    config.r2_buckets = config.r2_buckets.slice(0, 1);
+    delete config.vectorize;
+  }
   return config;
-}
-
-export function parseR2BucketNames(output) {
-  return new Set([...output.matchAll(/^name:\s+([^\s]+)\s*$/gmu)].map((match) => match[1]));
 }

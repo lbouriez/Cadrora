@@ -28,3 +28,23 @@ release, especially on a Wrangler upgrade. See Cloudflare's [Custom Domains
 guide](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/),
 [domain lookup](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/list/)
 and [DNS listing](https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/list/).
+
+## Resource identity
+
+An isolated deployment may create an entirely new resource set or reuse a
+verified installation. In addition to a local manifest, the Worker stores a
+non-secret SHA-256 fingerprint of the account, instance, hostname, D1 UUID,
+private R2 bucket IDs and optional Vectorize creation time. This lets a new
+runner detect a resource replaced under the same name. Verify the actual
+bindings, both R2 public access controls and the Vectorize schema separately.
+The fingerprint detects drift within the account. It cannot defend against
+a malicious account administrator who can also replace Worker settings.
+
+A pre-fingerprint Worker can transition once with its complete original
+Cadrora bindings, active Custom Domain and matching local credentials or
+existing deployment secrets. Reserve `preview` for the showcase environment.
+After an interrupted local creation only a matching pending manifest and the
+original credentials allow reuse before the Worker exists. An unidentifiable
+partial deployment requires manual investigation. Never automatically adopt
+or delete residues. The inspection command rebuilds a local backup config
+from verified attached instances and never generates credentials.

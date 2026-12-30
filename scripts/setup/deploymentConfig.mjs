@@ -6,7 +6,7 @@ import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
 
 export const workflowFile = 'publish-sites.yml';
 export function validateDeployment(config) {
-  if (config?.schemaVersion !== 1 || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(config.repository ?? '')
+  if (config?.schemaVersion !== 1 || config.instance === 'preview' || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(config.repository ?? '')
     || !/^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/u.test(config.instance ?? '')
     || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(config.profile ?? '')
     || !/^[a-z0-9][a-z0-9-]{0,60}$/u.test(config.environment ?? '')
