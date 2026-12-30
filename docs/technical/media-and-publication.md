@@ -34,7 +34,7 @@ Public display responses include `X-Cadrora-Media-Cache` for operations: `disabl
 
 ## Publication
 
-An event publishes only when it contains at least one photo and every visible photo is `variants_ready` or already `published`. Facial indexing can remain pending; it is optional and must not block a gallery. The publish operation promotes ready photos and increments the event revision.
+An event publishes only when it contains at least one ordinary photo and each ordinary photo is either already published or ready in a completed import. Optional facial indexing can remain pending. A request for the current online state promotes new ready photos and increments the revision once. Replaying an already completed publish leaves the revision untouched. The additions button pins the intended visibility, revision and counts, so a stale tab cannot reopen an offline gallery. Staged retouches remain private until the separate swap. See [ADR-065](../decisions/ADR-065-publish-gallery-additions.md).
 
 The publication summary remains available for an empty draft gallery: its aggregate photo counters are zero, never SQL `NULL`, so the admin can show readiness before the first import.
 

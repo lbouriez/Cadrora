@@ -1,4 +1,4 @@
-import type { PublicationState, PublicationSummary, UsageSnapshot } from '../../shared/schemas';
+import type { PublicationState, PublicationSummary, UpdatePublicationInput, UsageSnapshot } from '../../shared/schemas';
 import { galleryCachePurgeStatement } from '../services/galleryCachePurge';
 
 interface CountRow {
@@ -10,6 +10,7 @@ interface PublicationRow {
   published_at: string | null;
   published_photos: number;
   ready_photos: number;
+  revision: number;
   total_photos: number;
   visibility: PublicationSummary['visibility'];
   offline_at: string | null;
@@ -17,16 +18,27 @@ interface PublicationRow {
 
 const FACE_INDEX_LEASE_MS = 15 * 60_000;
 
+type Additions = UpdatePublicationInput['additions'];
+
+// Replacements are staging files for the atomic swap, never extra pictures.
+export const ORDINARY_GALLERY_PHOTO = `EXISTS (
+  SELECT 1 FROM imports i WHERE i.id = p.import_id AND i.event_id = p.event_id
+    AND i.replacement_photo_id IS NULL
+)`;
+
+const ORDINARY_IMPORT = `JOIN imports i ON i.id = p.import_id AND i.event_id = p.event_id AND i.replacement_photo_id IS NULL`;
+const READY_PHOTO = `p.state = 'published' OR (p.state = 'variants_ready' AND i.state = 'completed')`;
+
 export interface PublicationRepository {
   deletePhoto(photoId: string, now: string): Promise<boolean>;
-  updatePublication(eventId: string, state: PublicationState, now: string): Promise<PublicationUpdateResult>;
+  updatePublication(eventId: string, state: PublicationState, now: string, additions?: Additions): Promise<PublicationUpdateResult>;
   publicationSummary(eventId: string, publishedAt?: string | null): Promise<PublicationSummary | null>;
   usage(now: string): Promise<UsageSnapshot>;
 }
 
 export type PublicationUpdateResult =
   | { status: 'updated'; summary: PublicationSummary; cachePurgeJobId?: string | undefined }
-  | { status: 'not-found' | 'not-ready' | 'not-published' | 'public-disabled' };
+  | { status: 'not-found' | 'not-ready' | 'not-published' | 'public-disabled' | 'stale' };
 
 export class D1PublicationRepository implements PublicationRepository {
   constructor(private readonly database: D1Database) {}
@@ -72,11 +84,20 @@ export class D1PublicationRepository implements PublicationRepository {
     return (results[0]?.meta.changes ?? 0) === 1;
   }
 
-  async updatePublication(eventId: string, state: PublicationState, now: string): Promise<PublicationUpdateResult> {
+  async updatePublication(eventId: string, state: PublicationState, now: string, additions?: Additions): Promise<PublicationUpdateResult> {
     const before = await this.publicationSummary(eventId);
     if (!before) return { status: 'not-found' };
     const currentState = before.offlineAt ? 'offline' : before.visibility;
-    if (currentState === state) return { status: 'updated', summary: before };
+    if (additions && (state === 'offline' || state !== currentState || before.totalPhotos !== additions.totalPhotos)) {
+      return { status: 'stale' };
+    }
+    if (currentState === state && (state === 'offline' || before.publishedPhotos === before.totalPhotos)) {
+      return { status: 'updated', summary: before };
+    }
+    if (additions && (additions.publishedPhotos !== before.publishedPhotos
+      || (additions.revision !== undefined && additions.revision !== before.revision))) {
+      return { status: 'stale' };
+    }
     if (state === 'offline' && before.visibility === 'draft') return { status: 'not-published' };
     if (state !== 'offline' && (before.totalPhotos === 0 || before.readyPhotos !== before.totalPhotos)) {
       return { status: 'not-ready' };
@@ -104,17 +125,47 @@ export class D1PublicationRepository implements PublicationRepository {
       );
       cachePurgeJobId = cachePurge.jobId;
     } else {
-      statements.push(this.database
-        .prepare("UPDATE photos SET state = 'published', updated_at = ?2 WHERE event_id = ?1 AND state = 'variants_ready'")
-        .bind(eventId, now));
-      statements.push(this.database
-        .prepare('UPDATE events SET visibility = ?2, offline_at = NULL, revision = revision + 1, updated_at = ?3 WHERE id = ?1')
-        .bind(eventId, state, now));
+      // The summary above helps the UI explain failures. Only this conditional
+      // write decides what may be committed. Verify the same online state,
+      // directory policy and counts inside D1's transaction. Concurrent retries
+      // cannot increment revision twice or bring an offline gallery back.
+      const directoryGuard = state === 'published'
+        ? `AND (access <> 'public' OR NOT EXISTS (
+            SELECT 1 FROM site_settings s WHERE s.id = 1 AND s.gallery_directory_enabled = 0
+          ))`
+        : '';
+      statements.push(
+        this.database.prepare(
+          `UPDATE events SET visibility = ?2, offline_at = NULL, revision = revision + 1, updated_at = ?3
+            WHERE id = ?1 AND deleting_at IS NULL AND visibility = ?4 AND offline_at IS ?5 AND revision = ?8
+              ${directoryGuard}
+              AND EXISTS (
+                SELECT 1 FROM photos p ${ORDINARY_IMPORT}
+                 WHERE p.event_id = ?1 AND p.state NOT IN ('deleting', 'deleted')
+                 GROUP BY p.event_id
+                HAVING COUNT(*) = ?6
+                   AND SUM(CASE WHEN ${READY_PHOTO} THEN 1 ELSE 0 END) = ?6
+                   AND SUM(CASE WHEN p.state = 'published' THEN 1 ELSE 0 END) = ?7
+              )`,
+        ).bind(eventId, state, now, before.visibility, before.offlineAt, before.totalPhotos, before.publishedPhotos, before.revision ?? 0),
+        // Keep adjacent to the guarded event update. SQLite changes() reports
+        // that single statement within this atomic D1 batch.
+        this.database.prepare(
+          `UPDATE photos AS p SET state = 'published', updated_at = ?2
+            WHERE changes() = 1 AND p.event_id = ?1 AND p.state = 'variants_ready' AND ${ORDINARY_GALLERY_PHOTO}`,
+        ).bind(eventId, now),
+      );
     }
-    await this.database.batch(statements);
+    const results = await this.database.batch(statements);
 
-    const summary = await this.publicationSummary(eventId, state === 'offline' ? null : now);
-    return summary ? { status: 'updated', summary, cachePurgeJobId } : { status: 'not-found' };
+    const summary = await this.publicationSummary(eventId);
+    if (!summary) return { status: 'not-found' };
+    if (state !== 'offline' && results[0]?.meta.changes === 0) {
+      const alreadyPublished = !summary.offlineAt && summary.visibility === state
+        && summary.totalPhotos === before.totalPhotos && summary.publishedPhotos === summary.totalPhotos;
+      if (!alreadyPublished) return { status: 'stale' };
+    }
+    return { status: 'updated', summary, cachePurgeJobId };
   }
 
   async usage(now: string): Promise<UsageSnapshot> {
@@ -152,14 +203,15 @@ export class D1PublicationRepository implements PublicationRepository {
     const row = await this.database
       .prepare(
         `SELECT COUNT(*) AS total_photos,
-                COALESCE(SUM(CASE WHEN state IN ('variants_ready', 'published') THEN 1 ELSE 0 END), 0) AS ready_photos,
-                COALESCE(SUM(CASE WHEN state = 'published' THEN 1 ELSE 0 END), 0) AS published_photos,
+                COALESCE(SUM(CASE WHEN ${READY_PHOTO} THEN 1 ELSE 0 END), 0) AS ready_photos,
+                COALESCE(SUM(CASE WHEN p.state = 'published' THEN 1 ELSE 0 END), 0) AS published_photos,
                 COALESCE(SUM(CASE WHEN face_state IN ('pending', 'indexing') THEN 1 ELSE 0 END), 0) AS indexing_photos,
                 (SELECT CASE WHEN visibility != 'draft' AND offline_at IS NULL THEN updated_at ELSE NULL END FROM events WHERE id = ?1) AS published_at,
                 (SELECT visibility FROM events WHERE id = ?1) AS visibility,
+                (SELECT revision FROM events WHERE id = ?1) AS revision,
                 (SELECT offline_at FROM events WHERE id = ?1) AS offline_at
-           FROM photos
-          WHERE event_id = ?1 AND state NOT IN ('deleting', 'deleted')
+           FROM photos p ${ORDINARY_IMPORT}
+          WHERE p.event_id = ?1 AND p.state NOT IN ('deleting', 'deleted')
          HAVING EXISTS (SELECT 1 FROM events WHERE id = ?1 AND deleting_at IS NULL)`,
       )
       .bind(eventId)
@@ -170,6 +222,7 @@ export class D1PublicationRepository implements PublicationRepository {
       eventId,
       totalPhotos: row.total_photos,
       readyPhotos: row.ready_photos,
+      revision: row.revision,
       publishedPhotos: row.published_photos,
       indexingPhotos: row.indexing_photos,
       publishedAt: publishedAt === undefined ? row.published_at : publishedAt,

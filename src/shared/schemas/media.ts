@@ -18,10 +18,19 @@ export const PublicationStateSchema = z.enum(['published', 'unlisted', 'offline'
 
 export const UpdatePublicationInputSchema = z.object({
   state: PublicationStateSchema,
-}).strict();
+  // The explicit additions action must never restore an offline gallery or
+  // change its visibility when another browser has edited the gallery.
+  additions: z.object({
+    revision: z.number().int().nonnegative().optional(),
+    totalPhotos: z.number().int().positive(),
+    publishedPhotos: z.number().int().nonnegative(),
+  }).strict().optional(),
+}).strict().refine(({ state, additions }) => !additions
+  || (state !== 'offline' && additions.totalPhotos > additions.publishedPhotos));
 
 export const PublicationSummarySchema = z.object({
   eventId: IdSchema,
+  revision: z.number().int().nonnegative().optional(),
   totalPhotos: z.number().int().nonnegative(),
   readyPhotos: z.number().int().nonnegative(),
   publishedPhotos: z.number().int().nonnegative(),
