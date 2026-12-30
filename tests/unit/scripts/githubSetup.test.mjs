@@ -40,7 +40,9 @@ function fixture() {
       if (args[0] === 'branch') return ok('main');
       if (args[0] === 'check-ref-format') return ok();
       if (args[0] === 'ls-remote') return ok(`${remote.head}\trefs/heads/main`);
-      if (args[0] === 'diff') return ok(remote.changed.join('\0'));
+      if (args[0] === 'diff') return ok(remote.changed.flatMap((path) => ['M', path]).join('\0'));
+      if (args[0] === 'write-tree') return ok('t'.repeat(40));
+      if (args[0] === 'rev-parse' && args[1] === 'HEAD^{tree}') return ok('t'.repeat(40));
       if (args[0] === 'ls-files') return ok();
       if (args[0] === 'rev-parse') return ok(args[1] === 'HEAD^' ? 'a'.repeat(40) : remote.local);
       if (args[0] === 'log') return ok('Set up my-studio\n\nCadrora-Setup: my-studio-production');
@@ -145,7 +147,7 @@ describe('profile and GitHub deployment setup', () => {
     expect(() => f.service().configure(f.config)).toThrow('githubSecretsChanged');
   });
   it('does not regenerate lost administrator credentials or adopt an unrelated environment', () => {
-    const f = fixture(); f.service().configure(f.config);
+    const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);
     rmSync(join(f.directory, 'admin-credentials.env'));
     expect(() => f.service().configure(f.config)).toThrow('githubCredentialsMissing');
     f.variables.length = 0;
@@ -181,6 +183,21 @@ describe('profile and GitHub deployment setup', () => {
     expect(f.remote.events).not.toContain('dispatch');
     expect(JSON.parse(readFileSync(join(f.directory, 'github-state.json'), 'utf8')).pushedCommit).toBe(f.remote.head);
   });
+  it.each(['unrelated', 'advanced', 'profile', 'edited'])('prevents every remote write on a changed plan (%s)', (reason) => {
+    const f = fixture();
+    f.service().prepare(f.config);
+    if (reason === 'unrelated') f.remote.changed.push('README.md');
+    if (reason === 'advanced') f.remote.head = 'd'.repeat(40);
+    if (reason === 'profile') writeFileSync(join(f.root, 'sites/my-studio/profile.json'), '{}');
+    if (reason === 'edited') {
+      f.remote.changed.push('sites/my-studio/site.ts');
+      f.service().prepare(f.config);
+      writeFileSync(join(f.root, 'sites/my-studio/site.ts'), 'unapproved');
+    }
+    expect(() => f.service().configure(f.config)).toThrow();
+    expect(f.calls.filter(({ args }) => ['variable', 'secret', 'push'].includes(args[0])
+      || args.includes('POST') || args.includes('PUT'))).toEqual([]);
+  });
   it('refuses unrelated changes and a remote branch that advanced', () => {
     const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);
     f.remote.changed.push('src/another-change.ts');
@@ -193,7 +210,7 @@ describe('profile and GitHub deployment setup', () => {
   it('recovers an interrupted commit checkpoint without creating a second commit', () => {
     const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);
     const path = join(f.directory, 'github-state.json');
-    const state = JSON.parse(readFileSync(path, 'utf8')); state.baseCommit = f.remote.head;
+    const state = JSON.parse(readFileSync(path, 'utf8')); state.baseCommit = f.remote.head; state.reviewedTree = 't'.repeat(40);
     writePublicJson(path, state); f.remote.local = 'b'.repeat(40); f.remote.changed = [];
     f.service().publish(f.config);
     expect(f.calls.some((call) => call.args.includes('commit'))).toBe(false);
@@ -355,9 +372,14 @@ describe('profile and GitHub deployment setup', () => {
         const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8' });
         return { code: result.status, stdout: result.stdout, stderr: result.stderr };
       } });
-    service.prepare(f.config); service.configure(f.config);
     rmSync(join(f.root, 'sites/my-studio/README.md'));
     renameSync(join(f.root, 'sites/my-studio/photo ancienne.txt'), join(f.root, 'sites/my-studio/photo été.txt'));
+    const preview = service.prepare(f.config);
+    expect(preview.files).toContain('D  sites/my-studio/README.md');
+    expect(preview.files).toContain('D  sites/my-studio/photo ancienne.txt');
+    expect(preview.files).toContain('A  sites/my-studio/photo été.txt');
+    expect(preview.files).not.toContain('M  sites/my-studio/theme.css');
+    service.configure(f.config);
     service.publish(f.config);
     expect(git('status', '--porcelain')).toBe('');
     const changes = git('diff-tree', '--no-commit-id', '--name-status', '--no-renames', '-z', '-r', 'HEAD');

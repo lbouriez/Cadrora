@@ -44,7 +44,9 @@ You do not need to prepare Cloudflare keys first: the assistant guides those ste
    Domains. Unknown or occupied names stop publication. Existing websites are
    never replaced by this flow.
 5. Shows the fork, branch, profile, hostname, GitHub environment and exact files
-   to commit. **Enter approves saving the deployment secrets to GitHub, committing
+   to commit. Check A for additions, M for modifications and D for deletions.
+   A rename shows both paths. Local changes outside this scope or a different
+   remote commit stop setup before any GitHub write. **Enter approves saving the deployment secrets to GitHub, committing
    those files, pushing them and starting publication. STOP saves progress.**
 6. Configures `<instance>-production` in GitHub, uploads private values through
    stdin to `gh secret set`, and checks the resulting variable values/secret names.

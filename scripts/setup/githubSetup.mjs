@@ -3,11 +3,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { availableProfiles, createStudioProfile, profileFiles } from './siteProfile.mjs';
+import { availableProfiles, createStudioProfile } from './siteProfile.mjs';
 import { readDeployments, validateDeployment, workflowFile } from './deploymentConfig.mjs';
 import { validateSavedCredentials } from './instancePreflight.mjs';
 import { assertSiteTarget } from '../instances/instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
+import { gitReview, publicationScope } from './gitPublication.mjs';
 import { githubFailure } from './githubDiagnostics.mjs';
 
 export function writePublicJson(path, value) {
@@ -43,7 +44,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
       const operation = executable === gitPath ? `git.${verb}` : executable === ghPath ? `github.${verb}` : 'credentials.generate';
       throw githubFailure({ result, operation, directory, environment: { ...process.env, ...env }, fallback: failure });
     }
-    return result.stdout.trim();
+    return args.includes('-z') ? result.stdout : result.stdout.trim();
   }
   const git = (...args) => command(gitPath, args, undefined, 'githubGitFailed');
   const gh = (...args) => command(ghPath, args);
@@ -78,20 +79,25 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     if (current.repository !== config.repository || current.branch !== config.branch) throw new Error('githubTargetChanged');
     const identity = JSON.stringify(config);
     if (state.identity && state.identity !== identity) throw new Error('githubTargetChanged');
+    const scope = publicationScope(root, config);
+    const profile = loadSiteProfile(config.profile, root);
+    assertSiteTarget(profile, config, false, listSiteProfiles(root));
+    const sql = profile.deployment?.initialSettingsSql;
+    if (sql && (sql !== scope[1] + '/initial-settings.sql' || !existsSync(join(root, sql)))) throw new Error('profileInvalid');
     state.identity = identity;
-    assertSiteTarget(loadSiteProfile(config.profile, root), { instance: config.instance, hostname: config.hostname }, false, listSiteProfiles(root));
     save();
+    return scope;
   }
   function prepare(config) {
     config = validateDeployment(config);
-    bind(config);
+    const scope = bind(config);
     for (const old of readDeployments(root)) {
       if (old.instance === config.instance && JSON.stringify(old) !== JSON.stringify(config)) throw new Error('githubTargetChanged');
       if (old.instance !== config.instance && (old.environment === config.environment || old.hostname === config.hostname)) throw new Error('githubConfigConflict');
     }
-    const relative = `.cadrora/deployments/${config.instance}.json`;
-    writePublicJson(join(root, relative), config);
-    return { config, files: [relative, ...profileFiles(root, config.profile)] };
+    if (!existsSync(join(root, scope[0]))) writePublicJson(join(root, scope[0]), config);
+    const plan = review(config, scope, true);
+    return { config, files: plan.files, commit: plan.head, completed: state.completed ?? [] };
   }
   function desiredVariables(config) {
     const desired = { CADRORA_SITE: config.profile, CADRORA_INSTANCE: config.instance, CADRORA_HOSTNAME: config.hostname,
@@ -121,7 +127,8 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
   }
   function configure(config) {
     config = validateDeployment(config);
-    bind(config);
+    const scope = bind(config);
+    review(config, scope);
     const base = `repos/${config.repository}`;
     const environmentPath = `${base}/environments/${config.environment}`;
     const existing = api(environmentPath, 'GET', undefined, true);
@@ -180,35 +187,45 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     if (!/^[a-f0-9]{40}$/u.test(value)) throw new Error('githubRemoteChanged');
     return value;
   }
-  function publish(config) {
-    config = validateDeployment(config);
-    bind(config);
-    if (!state.secretSignature) throw new Error('githubSecretsMissing');
-    const scope = [`.cadrora/deployments/${config.instance}.json`, `sites/${config.profile}`];
-    const files = [scope[0], ...profileFiles(root, config.profile)];
-    const inScope = (file) => file === scope[0] || file.startsWith(`${scope[1]}/`);
-    if (files.some((file) => /(?:^|\/)\.|\.(?:env|pem|key)$/iu.test(file.replace(/^\.cadrora\//u, 'cadrora/')))) throw new Error('githubUnsafeFiles');
-    const changed = [...git('diff', '--name-only', 'HEAD', '-z').split('\0'), ...git('ls-files', '--others', '--exclude-standard', '-z').split('\0')].filter(Boolean);
-    if (changed.some((file) => !inScope(file))) throw new Error('githubUnrelatedChanges');
+  function review(config, scope, preparePlan = false) {
+    const descriptor = readDeployments(root).find((item) => item.instance === config.instance);
+    if (JSON.stringify(descriptor) !== JSON.stringify(config)) throw new Error('githubConfigConflict');
+    const { files, signature } = gitReview(root, git, scope);
     const head = git('rev-parse', 'HEAD');
     const remote = remoteHead(config);
-    const marker = `Cadrora-Setup: ${config.environment}`;
-    if (!state.baseCommit) {
+    if (state.pushedCommit) {
       if (head !== remote) throw new Error('githubRemoteChanged');
-      state.baseCommit = head; save();
-    }
-    if (!state.commit && head !== state.baseCommit) {
-      // Recover the small crash window between git commit and writing its checkpoint.
-      if (git('rev-parse', 'HEAD^') !== state.baseCommit || !git('log', '-1', '--format=%B').split('\n').includes(marker)
-        || git('diff-tree', '--no-commit-id', '--name-only', '--no-renames', '-z', '-r', 'HEAD').split('\0').filter(Boolean).some((file) => !inScope(file))) throw new Error('githubRemoteChanged');
+      if (files.length) throw new Error('githubFilesChanged');
+    } else if (state.commit || (state.reviewedTree && head !== state.baseCommit)) {
+      // The process may have stopped between committing and saving its SHA.
+      if ((state.commit && head !== state.commit) || (remote !== state.baseCommit && remote !== head)
+        || (head !== state.baseCommit && (git('rev-parse', 'HEAD^') !== state.baseCommit
+          || !git('log', '-1', '--format=%B').split('\n').includes('Cadrora-Setup: ' + config.environment)
+          || (state.reviewedTree && git('rev-parse', 'HEAD^{tree}') !== state.reviewedTree)))) throw new Error('githubRemoteChanged');
+      if (files.length) throw new Error('githubFilesChanged');
       state.commit = head; save();
+    } else {
+      if (head !== remote || (!preparePlan && head !== state.baseCommit)) throw new Error('githubRemoteChanged');
+      if (!preparePlan && state.review !== signature) throw new Error('githubFilesChanged');
+      if (preparePlan) {
+        state.baseCommit = head; state.review = signature; save();
+      }
     }
-    if (state.commit && head !== state.commit) throw new Error('githubRemoteChanged');
-    if (remote !== state.baseCommit && remote !== state.commit) throw new Error('githubRemoteChanged');
-    if (state.commit && changed.length) throw new Error('githubFilesChanged');
+    return { head, remote, files };
+  }
+  function publish(config) {
+    config = validateDeployment(config);
+    const scope = bind(config);
+    if (!state.secretSignature) throw new Error('githubSecretsMissing');
+    const { files, remote } = review(config, scope);
+    if (state.pushedCommit) return status(config);
     if (!state.commit) {
-      if (changed.length) {
+      if (files.length) {
         git('add', '-A', '--', ...scope);
+        state.reviewedTree = git('write-tree');
+        review(config, scope);
+        save();
+        const marker = 'Cadrora-Setup: ' + config.environment;
         const user = api('user');
         if (!/^[A-Za-z0-9-]+$/u.test(user.login) || !Number.isSafeInteger(user.id)) throw new Error('githubPermissions');
         git('-c', `user.name=${user.login}`, '-c', `user.email=${user.id}+${user.login}@users.noreply.github.com`,
@@ -216,6 +233,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
       }
       state.commit = git('rev-parse', 'HEAD'); save();
     }
+    review(config, scope);
     api(`repos/${config.repository}/actions/workflows/${workflowFile}/enable`, 'PUT');
     if (remote !== state.commit) {
       state.pushExpected = true; save();
