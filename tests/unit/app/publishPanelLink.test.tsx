@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 
 import { PublishPanel } from '../../../src/app/admin/PublishPanel';
@@ -9,7 +9,7 @@ import { i18n } from '../../../src/app/i18n';
 import type { PublicationSummary } from '../../../src/shared/schemas';
 
 beforeAll(async () => { await i18n.changeLanguage('fr'); });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('direct gallery link in the admin publication panel', () => {
   it.each(['draft', 'published', 'unlisted', 'offline'] as const)('shows a copyable URL while %s', (state) => {
@@ -26,5 +26,47 @@ describe('direct gallery link in the admin publication panel', () => {
     expect(screen.getByRole('textbox', { name: 'Lien direct de la galerie' }).getAttribute('value'))
       .toBe(`${window.location.origin}/e/soiree-privee`);
     expect(screen.getByRole('button', { name: 'Copier le lien' })).toBeTruthy();
+  });
+});
+
+describe('ordinary gallery additions', () => {
+  const summary: PublicationSummary = {
+    eventId: 'gallery-1', totalPhotos: 2, readyPhotos: 2, publishedPhotos: 1, indexingPhotos: 0,
+    publishedAt: '2026-09-27T00:00:00.000Z', visibility: 'unlisted', offlineAt: null, revision: 3,
+  };
+  it.each(['published', 'unlisted'] as const)('publishes only the displayed additions while %s', async visibility => {
+    const onChanged = vi.fn();
+    const result = { ...summary, visibility, revision: 4, publishedPhotos: 2 };
+    const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json(result));
+    vi.stubGlobal('fetch', request);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>
+      <PublishPanel eventId={summary.eventId} slug="test" summary={{ ...summary, visibility }} onChanged={onChanged} />
+    </MemoryRouter></QueryClientProvider>);
+    expect(screen.getByText('Photos publiées').nextElementSibling).toHaveTextContent('1');
+    expect(screen.getByRole('button', { name: 'Modifier la disponibilité' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Publier la nouvelle photo' }));
+    expect(await screen.findByText('2 photos publiées dans cette galerie.')).toBeVisible();
+    expect(request).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledWith('/api/v1/admin/galleries/gallery-1/publication', expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify({ state: visibility, additions: { totalPhotos: 2, publishedPhotos: 1, revision: 3 } }),
+    }));
+    expect(onChanged).toHaveBeenCalledWith(result);
+  });
+
+  it('refuses incomplete or read-only additions and hides the action for offline galleries', () => {
+    const client = new QueryClient();
+    const show = (value: PublicationSummary, readOnly: boolean) => (
+      <QueryClientProvider client={client}><MemoryRouter>
+        <PublishPanel eventId={value.eventId} slug="test" summary={value} readOnly={readOnly} />
+      </MemoryRouter></QueryClientProvider>
+    );
+    const view = render(show({ ...summary, totalPhotos: 3 }, false));
+    expect(screen.getByRole('button', { name: 'Publier la nouvelle photo' })).toBeDisabled();
+    view.rerender(show({ ...summary, totalPhotos: 3, readyPhotos: 3 }, true));
+    expect(screen.getByRole('button', { name: 'Publier les 2 nouvelles photos' })).toBeDisabled();
+    view.rerender(show({ ...summary, offlineAt: '2030-03-01T00:00:00.000Z' }, false));
+    expect(screen.queryByRole('button', { name: 'Publier la nouvelle photo' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Republier la galerie' })).toBeEnabled();
   });
 });

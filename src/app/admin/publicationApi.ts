@@ -1,5 +1,5 @@
 import { ApiErrorSchema, PublicationSummarySchema } from '../../shared/schemas';
-import type { PublicationState, PublicationSummary } from '../../shared/schemas';
+import type { PublicationState, PublicationSummary, UpdatePublicationInput } from '../../shared/schemas';
 
 export async function getPublicationSummary(eventId: string): Promise<PublicationSummary> {
   const response = await fetch(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}/publication`, { credentials: 'same-origin' });
@@ -7,9 +7,9 @@ export async function getPublicationSummary(eventId: string): Promise<Publicatio
   return PublicationSummarySchema.parse(await response.json());
 }
 
-export async function updatePublication(eventId: string, state: PublicationState): Promise<PublicationSummary> {
+export async function updatePublication(eventId: string, state: PublicationState, additions?: UpdatePublicationInput['additions']): Promise<PublicationSummary> {
   const response = await fetch(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}/publication`, {
-    body: JSON.stringify({ state }),
+    body: JSON.stringify({ state, additions }),
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     method: 'PUT',

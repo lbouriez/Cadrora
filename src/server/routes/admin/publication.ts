@@ -8,7 +8,7 @@ import {
   UpdatePublicationInputSchema,
   UsageSnapshotSchema,
 } from '../../../shared/schemas';
-import type { PublicationState } from '../../../shared/schemas';
+import type { PublicationState, UpdatePublicationInput } from '../../../shared/schemas';
 import { D1PublicationRepository } from '../../repositories/publicationRepository';
 import type { PublicationRepository } from '../../repositories/publicationRepository';
 import type { AppEnv } from '../../types';
@@ -35,9 +35,15 @@ export function registerPublicationRoutes(
   app: Hono<AppEnv>,
   dependencies: PublicationRouteDependencies = defaultDependencies,
 ): void {
-  const updatePublication = async (context: Context<AppEnv>, eventId: string, state: PublicationState) => {
-    const result = await dependencies.repository(context).updatePublication(eventId, state, dependencies.now());
+  const updatePublication = async (
+    context: Context<AppEnv>, eventId: string, state: PublicationState, additions?: UpdatePublicationInput['additions'],
+  ) => {
+    const repository = dependencies.repository(context);
+    const result = additions
+      ? await repository.updatePublication(eventId, state, dependencies.now(), additions)
+      : await repository.updatePublication(eventId, state, dependencies.now());
     if (result.status !== 'updated') {
+      if (result.status === 'stale') throw new ApiException('PUBLICATION_CHANGED', 'errors.invalidPublishRequest', 409);
       if (result.status === 'not-found') throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
       if (result.status === 'not-ready') throw new ApiException('EVENT_NOT_READY', 'errors.eventNotReady', 409);
       if (result.status === 'public-disabled') throw new ApiException('PUBLIC_GALLERIES_DISABLED', 'errors.invalidRequest', 409);
@@ -73,7 +79,7 @@ export function registerPublicationRoutes(
     if (!eventIdResult.success) throw new ApiException('INVALID_EVENT_ID', 'errors.invalidEventId', 400);
     const inputResult = UpdatePublicationInputSchema.safeParse(await context.req.json<unknown>().catch(() => null));
     if (!inputResult.success) throw new ApiException('INVALID_PUBLISH_REQUEST', 'errors.invalidPublishRequest', 400);
-    return updatePublication(context, eventIdResult.data, inputResult.data.state);
+    return updatePublication(context, eventIdResult.data, inputResult.data.state, inputResult.data.additions);
   });
 
   app.delete('/api/v1/admin/photos/:photoId', async (context) => {
