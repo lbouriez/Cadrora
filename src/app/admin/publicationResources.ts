@@ -2,6 +2,13 @@ import type { i18n } from 'i18next';
 
 export const publicationResources = {
   en: { publication: {
+    publishedPhotos: 'Photos published',
+    publishAdditions_one: 'Publish the new photo', publishAdditions_other: 'Publish {{count}} new photos',
+    additionsHint: 'Your gallery will keep its current visibility and access settings.',
+    incomplete: 'Wait for the remaining photos to finish uploading before publishing.',
+    additionsPublished_one: '{{count}} photo published in this gallery.',
+    additionsPublished_other: '{{count}} photos published in this gallery.',
+    changed: 'The gallery changed since you opened it. Check its availability and photo count before trying again.',
     availability: 'Visitor availability', cancel: 'Cancel', close: 'Close confirmation',
     confirmOffline: 'Take gallery offline',
     description: 'Choose who can open this gallery. Taking it offline hides it without deleting your photos or face-search data.',
@@ -30,6 +37,13 @@ export const publicationResources = {
     },
   } },
   fr: { publication: {
+    publishedPhotos: 'Photos publiées',
+    publishAdditions_one: 'Publier la nouvelle photo', publishAdditions_other: 'Publier les {{count}} nouvelles photos',
+    additionsHint: 'La galerie conservera sa visibilité et ses conditions d’accès actuelles.',
+    incomplete: 'Attendez la fin de l’envoi des autres photos avant de publier.',
+    additionsPublished_one: '{{count}} photo publiée dans cette galerie.',
+    additionsPublished_other: '{{count}} photos publiées dans cette galerie.',
+    changed: 'La galerie a changé depuis son ouverture. Vérifiez sa disponibilité et le nombre de photos avant de réessayer.',
     availability: 'Disponibilité pour les visiteurs', cancel: 'Annuler', close: 'Fermer la confirmation',
     confirmOffline: 'Mettre la galerie hors ligne',
     description: 'Choisissez qui peut ouvrir cette galerie. La mettre hors ligne la masque sans supprimer vos photos ni les données de recherche faciale.',

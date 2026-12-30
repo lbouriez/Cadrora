@@ -97,9 +97,9 @@ Variant headers are `Content-Type`, `X-Cadrora-Byte-Size`, `X-Cadrora-Checksum-S
 
 | Method and path | Access | Result |
 | --- | --- | --- |
-| `GET /admin/galleries/:eventId/publication` | Admin | Current readiness and publication summary for one event. |
-| `POST /admin/galleries/:eventId/publish` | Admin | `{ visibility: "published" \| "unlisted" }`; atomically promotes every ready photo variant and changes the draft event visibility. It does not upload or process images and does not wait for optional facial indexing. Returns the publication summary or `409` if media is not ready. |
-| `PUT /admin/galleries/:eventId/publication` | Admin | `{ state: "published" \| "unlisted" \| "offline" }`; changes visitor availability without deleting media or AI data. Offline revokes active protected-gallery grants; republishing reuses ready variants. |
+| `GET /admin/galleries/:eventId/publication` | Admin | Readiness, publication counts and gallery revision for one gallery. Counts exclude replacement staging photos. |
+| `POST /admin/galleries/:eventId/publish` | Admin | `{ visibility: "published" \| "unlisted" }`; atomically promotes ready ordinary photos, including additions at the current visibility. It does not upload or process images and does not wait for optional facial indexing. Returns the publication summary or `409` if media is not ready. |
+| `PUT /admin/galleries/:eventId/publication` | Admin | `{ state: "published" \| "unlisted" \| "offline" }`; changes visitor availability without deleting media or AI data. Offline revokes active protected-gallery grants. An online state promotes ordinary additions even when unchanged. Pass optional `additions: { publishedPhotos, totalPhotos, revision }` for an additions-only action. A stale state or stale counts return 409 `PUBLICATION_CHANGED` and an already complete delivery can be retried. |
 | `DELETE /admin/photos/:photoId` | Admin | `204`; removes access first and queues cleanup. |
 | `GET /admin/usage` | Admin | Application usage snapshot: events, photos, variant bytes, faces, and recorded vector-query dimensions. |
 

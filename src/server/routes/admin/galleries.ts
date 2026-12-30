@@ -24,6 +24,7 @@ import { IdSchema } from '../../../shared/schemas';
 import type { AppEnv } from '../../types';
 import { eventGrantCookie, isAuthPepper } from '../../auth';
 import { applyCachePolicy } from '../../middleware/cacheHeaders';
+import { ORDINARY_GALLERY_PHOTO } from '../../repositories/publicationRepository';
 import { downloadName } from '../../services/mediaNames';
 import { edgeExecutionContext, galleryCachePurgeStatement, tryImmediateGalleryCachePurge } from '../../services/galleryCachePurge';
 import { hashEventPassword } from '../public/credentials';
@@ -79,7 +80,7 @@ type AdminEventRow = EventRow & { retouch_selection_count: number; photo_count: 
 const adminEventSelect = `SELECT e.*, (SELECT COUNT(*) FROM photos p WHERE p.event_id = e.id
   AND p.state = 'published' AND p.selected_for_retouch = 1) AS retouch_selection_count,
   (SELECT COUNT(*) FROM photos p WHERE p.event_id = e.id
-    AND p.state NOT IN ('deleting', 'deleted')) AS photo_count,
+    AND p.state NOT IN ('deleting', 'deleted') AND ${ORDINARY_GALLERY_PHOTO}) AS photo_count,
   (SELECT COALESCE(SUM(v.byte_size), 0) FROM photos p
     JOIN photo_variants v ON v.photo_id = p.id WHERE p.event_id = e.id) AS storage_bytes
   FROM events e`;
@@ -255,7 +256,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     const rows = await context.env.DB.prepare(
       `SELECT p.id, p.filename FROM photos p
        JOIN photo_variants v ON v.photo_id = p.id AND v.variant = 'thumb'
-       WHERE p.event_id = ?1 AND p.state IN ('variants_ready', 'published')
+       WHERE p.event_id = ?1 AND p.state IN ('variants_ready', 'published') AND ${ORDINARY_GALLERY_PHOTO}
        ORDER BY p.sort_key, p.id LIMIT 49 OFFSET ?2`,
     ).bind(event.id, query.data.offset).all<{ id: string; filename: string }>();
     const photos = rows.results.slice(0, 48).map((photo) => ({
@@ -280,7 +281,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
        JOIN events e ON e.id = p.event_id
        JOIN photo_variants v ON v.photo_id = p.id AND v.variant = 'thumb'
        WHERE e.id = ?1 AND p.id = ?2 AND e.deleting_at IS NULL
-         AND p.state IN ('variants_ready', 'published')`,
+         AND p.state IN ('variants_ready', 'published') AND ${ORDINARY_GALLERY_PHOTO}`,
     ).bind(eventId.data, photoId.data).first<{ storage_key: string; content_type: string }>();
     if (!variant) throw new ApiException('PHOTO_NOT_FOUND', 'errors.photoNotFound', 404);
     const object = await context.env.MEDIA_BUCKET.get(variant.storage_key);
@@ -536,7 +537,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     if (input.data.coverPhotoId !== undefined && input.data.coverPhotoId !== null) {
       const cover = await context.env.DB.prepare(
         `SELECT p.id FROM photos p JOIN photo_variants v ON v.photo_id = p.id AND v.variant = 'thumb'
-         WHERE p.id = ?1 AND p.event_id = ?2 AND p.state IN ('variants_ready', 'published')`,
+         WHERE p.id = ?1 AND p.event_id = ?2 AND p.state IN ('variants_ready', 'published') AND ${ORDINARY_GALLERY_PHOTO}`,
       ).bind(input.data.coverPhotoId, event.id).first();
       if (!cover) throw new ApiException('INVALID_COVER_PHOTO', 'errors.invalidCoverPhoto', 400);
     }
