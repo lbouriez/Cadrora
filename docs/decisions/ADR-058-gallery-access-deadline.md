@@ -17,7 +17,10 @@ current credential version. Grant issuance, previews, photo choices, related
 photos, search and the media route all enforce that rule. D1 filters before
 directory pagination, conditional writes and storage-key resolution.
 The server returns an optional `accessEndsAt` ISO instant on public event
-and protected preview objects. A timed gallery and any directory page containing
+and protected preview objects and on the owner’s publication summary.
+First publication, republication and additions are blocked with
+`GALLERY_ACCESS_EXPIRED` (409) at the same instant. Owners can still withdraw
+the gallery. A timed gallery and any directory page containing
 one use `private, no-store`. The internal public media cache is consulted only
 after the D1 check. The browser also removes expired content on a running page.
 

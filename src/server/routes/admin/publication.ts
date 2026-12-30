@@ -43,6 +43,7 @@ export function registerPublicationRoutes(
       ? await repository.updatePublication(eventId, state, dependencies.now(), additions)
       : await repository.updatePublication(eventId, state, dependencies.now());
     if (result.status !== 'updated') {
+      if (result.status === 'expired') throw new ApiException('GALLERY_ACCESS_EXPIRED', 'errors.invalidPublishRequest', 409);
       if (result.status === 'stale') throw new ApiException('PUBLICATION_CHANGED', 'errors.invalidPublishRequest', 409);
       if (result.status === 'not-found') throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
       if (result.status === 'not-ready') throw new ApiException('EVENT_NOT_READY', 'errors.eventNotReady', 409);

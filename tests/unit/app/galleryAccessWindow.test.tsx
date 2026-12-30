@@ -36,7 +36,7 @@ describe('owner access deadline', () => {
     const label = galleryDeadlineLabel(deadline, language, event.timezone);
     expect(screen.getByRole('status').textContent).toContain(label);
     expect(screen.queryByText(i18n.t('admin.events.expiredWarning'))).toBeNull();
-    await act(() => { vi.advanceTimersByTime(1); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
     expect(screen.getByText(i18n.t('admin.events.expiredWarning'))).toBeTruthy();
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '2' } });
     expect(screen.queryByText(i18n.t('admin.events.expiredWarning'))).toBeNull();

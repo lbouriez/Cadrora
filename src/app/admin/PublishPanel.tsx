@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { galleryDeadline, galleryDeadlineLabel } from '../../shared/galleryLifecycle';
+import { useDeadlineClock } from '../useDeadlineClock';
 
 import type { Event, PublicationState, PublicationSummary, UpdatePublicationInput } from '../../shared/schemas';
 import { Badge, Button, ConfirmDialog, Select } from '../components';
@@ -31,10 +33,13 @@ function defaultTarget(summary: PublicationSummary): PublicationState {
 }
 
 /** Shared reversible availability control used by gallery settings and import workflows. */
-export function PublishPanel({ eventId, slug, onChanged, readOnly = false, showSettingsLink = false, summary }: PublishPanelProps) {
-  const { t } = useTranslation();
+export function PublishPanel({ eventId, gallery, slug, onChanged, readOnly = false, showSettingsLink = false, summary }: PublishPanelProps) {
+  const { t, i18n: translation } = useTranslation();
   const queryClient = useQueryClient();
   const state = currentState(summary);
+  const deadline = gallery ? galleryDeadline(gallery) : summary.accessEndsAt ? Date.parse(summary.accessEndsAt) : null;
+  const now = useDeadlineClock([deadline]);
+  const expired = deadline !== null && deadline <= now;
   const [choice, setChoice] = useState<{ from: typeof state; to: PublicationState } | null>(null);
   const target = choice?.from === state ? choice.to : defaultTarget(summary);
   const [confirmingOffline, setConfirmingOffline] = useState(false);
@@ -59,7 +64,7 @@ export function PublishPanel({ eventId, slug, onChanged, readOnly = false, showS
   const canAdd = additions > 0 && (state === 'published' || state === 'unlisted');
   const unchanged = target === state;
   const invalidOfflineDraft = target === 'offline' && state === 'draft';
-  const disabled = readOnly || mutation.isPending || unchanged || invalidOfflineDraft || (target !== 'offline' && !ready);
+  const disabled = readOnly || mutation.isPending || unchanged || invalidOfflineDraft || (target !== 'offline' && (!ready || expired));
   const actionKey = target === 'offline'
     ? 'publication.takeOffline'
     : state === 'offline'
@@ -85,8 +90,12 @@ export function PublishPanel({ eventId, slug, onChanged, readOnly = false, showS
           <h2 id="publication-title">{t('publication.title')}</h2>
           <p>{t('publication.description')}</p>
         </div>
-        <Badge variant={badgeVariant}>{t(`publication.state.${state}`)}</Badge>
+        <Badge variant={expired ? 'danger' : badgeVariant}>{expired ? t('admin.events.expired') : t(`publication.state.${state}`)}</Badge>
       </div>
+      {deadline !== null && Number.isFinite(deadline) ? <p className="publish-panel__note">
+        {t('admin.events.accessEndsAt', { date: galleryDeadlineLabel(deadline, translation.language, gallery?.timezone ?? 'UTC') })}
+      </p> : null}
+      {expired ? <p role="alert">{t('admin.events.expiredWarning')}</p> : null}
       <progress aria-label={t('publication.variantsReady')} max={1} value={summary.totalPhotos === 0 ? 0 : summary.readyPhotos / summary.totalPhotos} />
       <dl className="publish-panel__status">
         <div><dt>{t('publication.photosSent')}</dt><dd>{summary.totalPhotos}</dd></div>
@@ -94,7 +103,7 @@ export function PublishPanel({ eventId, slug, onChanged, readOnly = false, showS
         <div><dt>{t('publication.publishedPhotos')}</dt><dd>{summary.publishedPhotos}</dd></div>
         <div><dt>{t('publication.indexing')}</dt><dd>{summary.indexingPhotos}</dd></div>
       </dl>
-      {canAdd ? <div className="publish-panel__additions">
+      {canAdd && !expired ? <div className="publish-panel__additions">
         <p>{t(ready ? 'publication.additionsHint' : 'publication.incomplete')}</p>
         <Button disabled={readOnly || mutation.isPending || !ready}
           onClick={() => mutation.mutate({
@@ -118,7 +127,7 @@ export function PublishPanel({ eventId, slug, onChanged, readOnly = false, showS
           }} type="button" variant="secondary">{t('publication.copyLink')}</Button>
         </div>
         {copyState ? <p role="status">{t(`publication.${copyState}`)}</p> : null}
-        <p className="publish-panel__note">{t(`publication.shareHint.${state}`)}</p>
+        {!expired ? <p className="publish-panel__note">{t(`publication.shareHint.${state}`)}</p> : null}
       </div>
       <Select
         hint={t(`publication.targetHint.${target}`)}
@@ -132,6 +141,7 @@ export function PublishPanel({ eventId, slug, onChanged, readOnly = false, showS
       </Select>
       {readOnly ? <p className="publish-panel__note">{t('publication.readOnly')}</p> : null}
       {mutation.isError ? <p role="alert">{t(mutation.error.message === 'PUBLICATION_CHANGED' ? 'publication.changed'
+        : mutation.error.message === 'GALLERY_ACCESS_EXPIRED' ? 'admin.events.expiredWarning'
         : mutation.error.message === 'PUBLIC_GALLERIES_DISABLED' ? 'publication.publicDisabled' : 'publication.error')}</p> : null}
       <div className="publish-panel__actions">
         <Button disabled={disabled} onClick={apply} variant={target === 'offline' ? 'danger' : 'primary'}>

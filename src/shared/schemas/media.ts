@@ -30,6 +30,7 @@ export const UpdatePublicationInputSchema = z.object({
 
 export const PublicationSummarySchema = z.object({
   eventId: IdSchema,
+  accessEndsAt: IsoDateTimeSchema.optional(),
   revision: z.number().int().nonnegative().optional(),
   totalPhotos: z.number().int().nonnegative(),
   readyPhotos: z.number().int().nonnegative(),
