@@ -35,6 +35,7 @@ describe('demo read-only API boundary', () => {
     app.get('/api/v1/admin/galleries/:eventId', (context) => context.json({ ok: true }));
     app.get('/api/v1/admin/galleries/:eventId/publication', (context) => context.json({ ok: true }));
     app.get('/api/v1/admin/site', (context) => context.json({ ok: true }));
+    app.get('/api/v1/admin/portfolio/categories', (context) => context.json({ ok: true }));
     app.get('/api/v1/admin/portfolio/collections', (context) => context.json({ ok: true }));
     app.get('/api/v1/admin/portfolio/collections/:id', (context) => context.json({ ok: true }));
     app.get('/api/v1/admin/portfolio/:id/image/:variant', (context) => context.json({ ok: true }));
@@ -42,9 +43,27 @@ describe('demo read-only API boundary', () => {
     expect((await app.request('/api/v1/admin/galleries/demo-private')).status).toBe(200);
     expect((await app.request('/api/v1/admin/galleries/event-1/publication')).status).toBe(200);
     expect((await app.request('/api/v1/admin/site')).status).toBe(200);
+    expect((await app.request('/api/v1/admin/portfolio/categories')).status).toBe(200);
     expect((await app.request('/api/v1/admin/portfolio/collections')).status).toBe(200);
     expect((await app.request('/api/v1/admin/portfolio/collections/collection-1')).status).toBe(200);
     expect((await app.request('/api/v1/admin/portfolio/photo-1/image/small')).status).toBe(200);
+  });
+
+  it.each([
+    ['POST', 'categories'], ['PATCH', 'collections/collection-1'], ['DELETE', 'collections/collection-1'],
+    ['PUT', 'photo-1/image/small'], ['GET', 'categories/export'], ['GET', 'collections/collection-1/export'],
+    ['GET', 'photo-1/image/original'],
+  ])('keeps %s /portfolio/%s inaccessible', async (method, path) => {
+    const app = demoApp();
+    const handle = vi.fn();
+    app.all('/api/v1/admin/portfolio/*', (context) => {
+      handle();
+      return context.json({ ok: true });
+    });
+    const response = await app.request('/api/v1/admin/portfolio/' + path, { method });
+    expect(response.status).toBe(403);
+    expect(handle).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toMatchObject({ code: 'DEMO_READ_ONLY' });
   });
 
   it('rejects mutations before a repository handler can run', async () => {

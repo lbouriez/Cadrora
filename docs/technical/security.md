@@ -13,7 +13,7 @@ This guide summarizes engineering constraints; executable auth and authorization
 ## Fail-closed behavior
 
 - No admin route exists without password or verified Cloudflare Access mode.
-- The public demo account has a separate, signed `read-only` capability. A fail-closed exact route allowlist rejects all demo mutations and unknown future admin reads before provider access.
+- The public demo account has a separate, signed `read-only` capability. A fail-closed exact route allowlist rejects all demo mutations and unknown future admin reads before provider access. The portfolio demo admits GET on the categories list, collections list and detail, and the four prepared image variants. Originals, exports and category or collection edits remain inaccessible.
 - Missing secrets lock admin behavior and return a calm actionable error; they never open access.
 - Missing sensitive-route rate-limit bindings reject login, unlock, and face-search POST requests before external provider work.
 - Missing auth produces an empty auth context, followed by a route-level 401/403.
