@@ -156,6 +156,114 @@ describe('ImportPipeline chunk journal and resume', () => {
     vi.unstubAllGlobals();
   });
 
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => { resolve = done; });
+    return { promise, resolve };
+  }
+
+  function localImport() {
+    const journal = new MemoryImportJournal();
+    const api = new RecordingImportApi();
+    const snapshots: ImportPipelineSnapshot[] = [];
+    const encoder = createEncoder([]);
+    const pipeline = new ImportPipeline({ api, createEncoder: () => encoder, journal,
+      onChange: (snapshot) => snapshots.push(snapshot) });
+    return { journal, api, snapshots, encoder, pipeline };
+  }
+
+  it('parks both encoders, then wakes both without a second declaration', async () => {
+    const { journal, api, snapshots, encoder, pipeline } = localImport();
+    const waiting = deferred<void>();
+    const proceed = deferred<void>();
+    const encode = encoder.encode;
+    let started = 0;
+    encoder.encode = async (file) => {
+      if (++started === 2) waiting.resolve();
+      await proceed.promise;
+      return encode(file);
+    };
+    const run = pipeline.start('event-1', makeFiles(4));
+    await waiting.promise;
+    await pipeline.pause();
+    proceed.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(api.uploaded).toHaveLength(0);
+    expect(snapshots.at(-1)?.state).toBe('paused');
+    await pipeline.resume(journal.job!.id);
+    await run;
+    expect(snapshots.at(-1)).toMatchObject({ completedPhotos: 4, failedPhotos: 0, state: 'completed' });
+    expect(api.declared).toHaveLength(1);
+    expect(api.uploaded).toHaveLength(4);
+  });
+
+  it('discards a cancelled preflight even if it finishes late during another batch', async () => {
+    const { api, snapshots, pipeline } = localImport();
+    const waiting = deferred<void>();
+    const proceed = deferred<string[]>();
+    vi.spyOn(api, 'checkDuplicates').mockImplementationOnce(() => { waiting.resolve(); return proceed.promise; });
+    const run = pipeline.start('event-1', makeFiles(4));
+    await waiting.promise;
+    await pipeline.cancel();
+    expect(snapshots.at(-1)?.state).toBe('cancelled');
+    await pipeline.start('event-2', makeFiles(1));
+    proceed.resolve([]);
+    await run;
+    expect(api.created.map((creation) => creation.totalPhotos)).toEqual([1]);
+    expect(api.uploaded).toHaveLength(1);
+    expect(snapshots.at(-1)).toMatchObject({ completedPhotos: 1, state: 'completed' });
+  });
+
+  it('allows another start after IndexedDB rejects the initial write', async () => {
+    const { journal, api, snapshots, pipeline } = localImport();
+    vi.spyOn(journal, 'create').mockRejectedValueOnce(new DOMException('Storage full', 'QuotaExceededError'));
+    await expect(pipeline.start('event-1', makeFiles(2))).rejects.toMatchObject({ name: 'QuotaExceededError' });
+    expect(snapshots.at(-1)?.state).toBe('idle');
+    expect(api.created).toHaveLength(0);
+    await pipeline.start('event-1', makeFiles(1));
+    expect(api.created).toHaveLength(1);
+    expect(snapshots.at(-1)?.state).toBe('completed');
+  });
+
+  it('serializes cancellation with server creation even when its response is delayed', async () => {
+    const { journal, api, snapshots, pipeline } = localImport();
+    const creation = deferred<void>();
+    const sent = deferred<void>();
+    const create = api.createImport.bind(api);
+    vi.spyOn(api, 'createImport').mockImplementationOnce(async (...args) => {
+      sent.resolve();
+      await creation.promise;
+      return create(...args);
+    });
+    const cancel = vi.spyOn(api, 'cancelImport');
+    const run = pipeline.start('event-1', makeFiles(1));
+    await sent.promise;
+    const stopped = pipeline.cancel();
+    expect(cancel).not.toHaveBeenCalled();
+    creation.resolve();
+    await Promise.all([run, stopped]);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(api.uploaded).toHaveLength(0);
+    expect(journal.job?.state).toBe('cancelled');
+    expect(snapshots.at(-1)?.state).toBe('cancelled');
+  });
+
+  it('reconciles a lost final response without declaring, encoding or uploading again', async () => {
+    const { journal, api, snapshots, pipeline } = localImport();
+    vi.spyOn(api, 'finalizePhoto').mockRejectedValueOnce(new TypeError('Connection closed after commit'));
+    const { importId } = await pipeline.start('event-1', makeFiles(1));
+    expect(snapshots.at(-1)?.state).toBe('paused');
+    vi.spyOn(api, 'createImport').mockResolvedValueOnce({
+      id: importId!, eventId: 'event-1', createdAt: TIMESTAMP, updatedAt: TIMESTAMP,
+      totalPhotos: 1, completedPhotos: 1, state: 'completed',
+    });
+    await pipeline.resume(importId!);
+    expect(journal.job?.state).toBe('completed');
+    expect(snapshots.at(-1)).toMatchObject({ completedPhotos: 1, failedPhotos: 0, state: 'completed' });
+    expect(api.declared).toHaveLength(1);
+    expect(api.uploaded).toHaveLength(1);
+  });
+
   it('skips identical files within one selection and hashes only future imports', async () => {
     const journal = new MemoryImportJournal();
     const api = new RecordingImportApi();

@@ -18,8 +18,8 @@ import { ApiErrorSchema } from '../../shared/schemas/apiError';
 import { variantUploadHeaders, type EncodedVariant } from '../images';
 
 export interface ImportApi {
-  checkDuplicates(eventId: string, hashes: string[]): Promise<string[]>;
-  cancelImport(importId: string): Promise<void>;
+  checkDuplicates(eventId: string, hashes: string[], signal?: AbortSignal): Promise<string[]>;
+  cancelImport(importId: string): Promise<Import | void>;
   createImport(eventId: string, request: ImportCreateRequest, signal?: AbortSignal): Promise<Import>;
   declarePhotos(importId: string, request: ImportDeclarePhotosRequest, signal?: AbortSignal): Promise<string[]>;
   finalizePhoto(photoId: string, signal?: AbortSignal): Promise<void>;
@@ -40,19 +40,20 @@ export class FetchImportApi implements ImportApi {
   // stored Window method as `this.fetcher(...)` can throw before any request is sent.
   constructor(private readonly fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init)) {}
 
-  async checkDuplicates(eventId: string, hashes: string[]): Promise<string[]> {
+  async checkDuplicates(eventId: string, hashes: string[], signal?: AbortSignal): Promise<string[]> {
     const body = PhotoDuplicateCheckRequestSchema.parse({ hashes });
     const response = await this.fetcher(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}/photo-duplicates`, {
       body: JSON.stringify(body),
       headers: { 'Content-Type': 'application/json' },
       method: 'POST',
+      ...(signal ? { signal } : {}),
     });
     return PhotoDuplicateCheckResponseSchema.parse(await this.json(response)).existingHashes;
   }
 
-  async cancelImport(importId: string): Promise<void> {
+  async cancelImport(importId: string): Promise<Import> {
     const response = await this.fetcher(`/api/v1/admin/imports/${encodeURIComponent(importId)}/cancel`, { method: 'POST' });
-    ImportCreateResponseSchema.parse(await this.json(response));
+    return ImportCreateResponseSchema.parse(await this.json(response)).import;
   }
 
   async createImport(eventId: string, request: ImportCreateRequest, signal?: AbortSignal): Promise<Import> {

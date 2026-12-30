@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import { i18n } from '../i18n';
+import { LocalImportCleanup } from './LocalImportCleanup';
 import { Button, Dropzone, ProgressBar } from '../components';
 import {
   FetchImportApi,
@@ -18,6 +20,7 @@ import { replaceFavoritePhoto } from './adminEventsApi';
 
 export interface ImportPageProps {
   eventId: string;
+  onActivityChange?: (active: boolean) => void;
   galleryTitle: string;
   keepOriginals: boolean;
   faceSearchEnabled?: boolean;
@@ -33,9 +36,10 @@ const INITIAL_SNAPSHOT: ImportPipelineSnapshot = {
 };
 
 /** Admin import screen; mount from the PA admin route at `/admin/galleries/:eventId/import`. */
-export function ImportPage({ eventId, galleryTitle, keepOriginals, faceSearchEnabled = false, timezone, replacementPhotoId }: ImportPageProps) {
+export function ImportPage({ eventId, onActivityChange, galleryTitle, keepOriginals, faceSearchEnabled = false, timezone, replacementPhotoId }: ImportPageProps) {
   const { t } = useTranslation();
   const pipeline = useRef<ImportPipeline | undefined>(undefined);
+  const [localJournal, setLocalJournal] = useState<IndexedDbImportJournal>();
   const api = useRef<FetchImportApi | undefined>(undefined);
   const [snapshot, setSnapshot] = useState<ImportPipelineSnapshot>(INITIAL_SNAPSHOT);
   const [rejected, setRejected] = useState<RejectedImportFile[]>([]);
@@ -51,6 +55,10 @@ export function ImportPage({ eventId, galleryTitle, keepOriginals, faceSearchEna
   const [replacementBusy, setReplacementBusy] = useState(false);
   const replacementAttempted = useRef<string | null>(null);
 
+  const isRunning = snapshot.state === 'preparing' || snapshot.state === 'processing';
+  const active = isRunning || snapshot.state === 'cancelling' || recoveryBusy || replacementBusy;
+  useEffect(() => { onActivityChange?.(active); }, [active, onActivityChange]);
+
   useEffect(() => {
     let mounted = true;
     const importApi = new FetchImportApi();
@@ -58,7 +66,7 @@ export function ImportPage({ eventId, galleryTitle, keepOriginals, faceSearchEna
     if (!replacementPhotoId) {
       void importApi.getRecoverablePhotos(eventId)
         .then((photos) => { if (mounted) setRecoverable(photos); })
-        .catch((error: unknown) => { if (mounted) setSetupError(t(importErrorKey(error))); });
+        .catch((error: unknown) => { if (mounted) setSetupError(i18n.t(importErrorKey(error))); });
     }
     void IndexedDbImportJournal.open()
       .then(async (journal) => {
@@ -66,33 +74,42 @@ export function ImportPage({ eventId, galleryTitle, keepOriginals, faceSearchEna
         pipeline.current = new ImportPipeline({
           api: importApi,
           journal,
-          onChange: setSnapshot,
+          onChange: (state) => { if (mounted) setSnapshot(state); },
         });
-        setIsReady(true);
         const resumable = await journal.getResumable(eventId, replacementPhotoId);
-        if (mounted) setResumableJob(resumable);
+        if (mounted) {
+          setLocalJournal(journal);
+          setResumableJob(resumable);
+          setIsReady(true);
+        }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (mounted) {
           setIsReady(false);
-          setSetupError(t('adminImport.failed'));
+          setSetupError(i18n.t(importErrorKey(error)));
         }
       });
     return () => {
       mounted = false;
     };
-  }, [eventId, replacementPhotoId, t]);
+  }, [eventId, replacementPhotoId]);
+
+  const finishReplacement = useCallback((id: string) => {
+    if (!replacementPhotoId) return;
+    replacementAttempted.current = id;
+    setReplacementError(false);
+    setReplacementBusy(true);
+    void replaceFavoritePhoto(eventId, replacementPhotoId, id)
+      .then(() => setReplacementDone(true))
+      .catch(() => setReplacementError(true))
+      .finally(() => setReplacementBusy(false));
+  }, [eventId, replacementPhotoId]);
 
   useEffect(() => {
-    if (!replacementPhotoId || !snapshot.importId || snapshot.state !== 'completed' ||
-      replacementDone || replacementAttempted.current === snapshot.importId) return;
-    replacementAttempted.current = snapshot.importId;
-    setReplacementBusy(true);
-    void replaceFavoritePhoto(eventId, replacementPhotoId, snapshot.importId)
-      .then(() => { setReplacementDone(true); setReplacementError(false); })
-      .catch(() => { setReplacementError(true); })
-      .finally(() => setReplacementBusy(false));
-  }, [eventId, replacementPhotoId, replacementDone, snapshot.importId, snapshot.state]);
+    if (snapshot.state === 'completed' && snapshot.importId && replacementAttempted.current !== snapshot.importId) {
+      finishReplacement(snapshot.importId);
+    }
+  }, [finishReplacement, snapshot.importId, snapshot.state]);
 
   const start = (files: File[]) => {
     if (!pipeline.current) return;
@@ -101,6 +118,7 @@ export function ImportPage({ eventId, galleryTitle, keepOriginals, faceSearchEna
       return;
     }
     setSetupError(undefined);
+    setRejected([]);
     void pipeline.current
       .start(eventId, files, timezone, keepOriginals, replacementPhotoId)
       .then((result) => {
@@ -116,7 +134,7 @@ export function ImportPage({ eventId, galleryTitle, keepOriginals, faceSearchEna
     const importId = snapshot.importId ?? resumableJob?.id;
     if (!pipeline.current || !importId) return;
     setSetupError(undefined);
-    void pipeline.current.resume(importId).catch((error: unknown) => setSetupError(t(importErrorKey(error))));
+    void pipeline.current.resume(importId).then(() => setResumableJob(undefined)).catch((error: unknown) => setSetupError(t(importErrorKey(error))));
   };
 
   const recover = (files: File[]) => {
@@ -141,7 +159,6 @@ export function ImportPage({ eventId, galleryTitle, keepOriginals, faceSearchEna
     });
   };
 
-  const isRunning = snapshot.state === 'preparing' || snapshot.state === 'processing';
   const canPause = snapshot.state === 'processing';
   const canUseSavedJob = snapshot.state === 'idle' && Boolean(resumableJob);
   const canResume = snapshot.state === 'paused' || snapshot.state === 'failed' || canUseSavedJob;
@@ -155,6 +172,20 @@ export function ImportPage({ eventId, galleryTitle, keepOriginals, faceSearchEna
       <h1 id="import-title">{replacementPhotoId ? t('adminImport.replacementTitle') : t('adminImport.start', { gallery: galleryTitle })}</h1>
       {replacementPhotoId ? <p>{t('adminImport.replacementDescription')}</p> : null}
       {replacementPhotoId && faceSearchEnabled ? <p className="admin-card__description">{t('adminImport.replacementFaceWarning')}</p> : null}
+      <p className="admin-card__description">{t('adminImport.localNotice')}</p>
+      {canUseSavedJob && resumableJob && localJournal ? (
+        <LocalImportCleanup journal={localJournal} job={resumableJob} key={resumableJob.id}
+          onRefresh={async () => {
+            setResumableJob(await localJournal.getResumable(eventId, replacementPhotoId));
+            if (api.current && !replacementPhotoId) setRecoverable(await api.current.getRecoverablePhotos(eventId));
+          }} />
+      ) : null}
+      {snapshot.state === 'cancelling' ? <p role="status">{t('adminImport.cancelling')}</p> : null}
+      {snapshot.state === 'completed' && faceSearchEnabled && !replacementPhotoId ? (
+        <Link className="button button--secondary" to={`/admin/galleries/${encodeURIComponent(eventId)}#face-index`}>
+          {t('adminImport.prepareSearch')}
+        </Link>
+      ) : null}
       {recoveryMode ? (
         <div className="admin-card admin-import__recovery">
           <h2 className="admin-card__title">{t('adminImport.recoveryTitle', { count: recoverable.length })}</h2>
@@ -169,7 +200,7 @@ export function ImportPage({ eventId, galleryTitle, keepOriginals, faceSearchEna
         <Dropzone
           accept="image/jpeg,image/png,image/webp"
           description={t(recoveryMode ? 'adminImport.recoveryDropzoneDescription' : keepOriginals ? 'adminImport.dropzoneOriginalDescription' : 'adminImport.dropzoneDescription')}
-          disabled={recoveryMode ? recoveryBusy : !isReady || isRunning || recoveryBusy || replacementDone || replacementBusy}
+          disabled={recoveryMode ? recoveryBusy : !isReady || active || canResume || replacementDone || replacementError}
           label={t(recoveryMode ? 'adminImport.recoveryDropzone' : replacementPhotoId ? 'adminImport.replacementDropzone' : 'adminImport.dropzoneLabel')}
           onFiles={recoveryMode ? recover : start}
         />
@@ -182,10 +213,10 @@ export function ImportPage({ eventId, galleryTitle, keepOriginals, faceSearchEna
         </div>
       ) : null}
       <div className="admin-import__actions">
-        {canPause ? <Button onClick={() => void pipeline.current?.pause()}>{t('adminImport.pause')}</Button> : null}
+        {canPause ? <Button onClick={() => void pipeline.current?.pause().catch((error: unknown) => setSetupError(t(importErrorKey(error))))}>{t('adminImport.pause')}</Button> : null}
         {canResume ? <Button onClick={resume}>{t('adminImport.resume')}</Button> : null}
         {canCancel ? (
-          <Button onClick={() => void pipeline.current?.cancel(resumableJob).then(() => { setResumableJob(undefined); setSetupError(undefined); }).catch((error: unknown) => {
+          <Button onClick={() => void pipeline.current?.cancel(canUseSavedJob ? resumableJob : undefined).then(() => { setResumableJob(undefined); setSetupError(undefined); }).catch((error: unknown) => {
             reportImportFailure('cancel', error);
             setSetupError(t('adminImport.cancelFailed'));
           })} variant="danger">
@@ -196,7 +227,7 @@ export function ImportPage({ eventId, galleryTitle, keepOriginals, faceSearchEna
       {setupError ? <p role="alert">{setupError}</p> : null}
       {replacementBusy ? <p role="status">{t('adminImport.replacementFinishing')}</p> : null}
       {replacementDone ? <p role="status">{t('adminImport.replacementDone')} <Link to={`/admin/galleries/${eventId}/selections`}>{t('adminImport.replacementBack')}</Link></p> : null}
-      {replacementError && snapshot.importId ? <div><p role="alert">{t('adminImport.replacementError')}</p><Button onClick={() => { replacementAttempted.current = null; setReplacementError(false); }} variant="secondary">{t('adminImport.replacementRetry')}</Button></div> : null}
+      {replacementError && snapshot.importId ? <div><p role="alert">{t('adminImport.replacementError')}</p><Button onClick={() => { if (snapshot.importId) finishReplacement(snapshot.importId); }} variant="secondary">{t('adminImport.replacementRetry')}</Button></div> : null}
       {rejected.length > 0 ? (
         <ul>
           {rejected.map((item) => (
@@ -210,7 +241,8 @@ export function ImportPage({ eventId, galleryTitle, keepOriginals, faceSearchEna
   );
 }
 
-function importErrorKey(error: unknown): 'adminImport.authExpired' | 'adminImport.galleryUnavailable' | 'adminImport.quota' | 'adminImport.storageQuota' | 'adminImport.d1DailyQuota' | 'adminImport.resourceLimit' | 'adminImport.duplicateConflict' | 'adminImport.failed' {
+function importErrorKey(error: unknown): 'adminImport.browserFull' | 'adminImport.authExpired' | 'adminImport.galleryUnavailable' | 'adminImport.quota' | 'adminImport.storageQuota' | 'adminImport.d1DailyQuota' | 'adminImport.resourceLimit' | 'adminImport.duplicateConflict' | 'adminImport.failed' {
+  if (error instanceof DOMException && error.name === 'QuotaExceededError') return 'adminImport.browserFull';
   if (!(error instanceof ImportRequestError)) return 'adminImport.failed';
   if (error.code === 'ADMIN_AUTH_REQUIRED') return 'adminImport.authExpired';
   if (error.code === 'EVENT_NOT_FOUND') return 'adminImport.galleryUnavailable';

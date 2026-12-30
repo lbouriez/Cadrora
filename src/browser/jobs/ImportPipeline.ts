@@ -17,7 +17,7 @@ import type {
 } from './ImportJournal';
 import { originalVariant, sourceSha256 } from './sourceFile';
 
-export type ImportPipelineState = 'cancelled' | 'completed' | 'idle' | 'paused' | 'preparing' | 'processing' | 'failed';
+export type ImportPipelineState = 'cancelled' | 'cancelling' | 'completed' | 'idle' | 'paused' | 'preparing' | 'processing' | 'failed';
 
 export interface ImportPipelineSnapshot {
   completedPhotos: number;
@@ -47,12 +47,6 @@ export interface ImportPipelineOptions {
   onChange?: (snapshot: ImportPipelineSnapshot) => void;
 }
 
-class ImportCancelledError extends Error {
-  constructor() {
-    super('Import cancelled.');
-  }
-}
-
 /**
  * Browser-only resumable import orchestrator. Declarations are durable chunks
  * of at most 50, image work is capped at two encodes, and all variants share
@@ -61,7 +55,8 @@ class ImportCancelledError extends Error {
 export class ImportPipeline {
   private abortController: AbortController | undefined;
   private activeImportId: string | undefined;
-  private checkpointResolver: (() => void) | undefined;
+  private readonly waiters = new Set<() => void>();
+  private creating: ReturnType<ImportApi['createImport']> | undefined;
   private processActive = false;
   private currentChunk: number | undefined;
   private readonly createEncoder: () => ImageEncoder;
@@ -86,16 +81,13 @@ export class ImportPipeline {
   }
 
   async start(eventId: string, files: File[], timeZone = 'UTC', keepOriginals = false, replacementPhotoId?: string): Promise<ImportStartResult> {
-    if (this.state === 'preparing' || this.state === 'processing' || this.state === 'paused') {
-      throw new Error('An import is already active.');
-    }
-    this.state = 'preparing';
-    this.emit();
-
+    const signal = this.prepare();
     let prepared: Awaited<ReturnType<ImportPipeline['preflight']>>;
+    let job: ImportJournalJob;
     try {
-      prepared = await this.preflight(files, timeZone, keepOriginals);
-      if (!replacementPhotoId && prepared.accepted.length > 0) {
+      prepared = await this.preflight(files, timeZone, keepOriginals, signal);
+      signal.throwIfAborted();
+      if (!replacementPhotoId) {
         const seen = new Set<string>();
         const unique: typeof prepared.accepted = [];
         for (const candidate of prepared.accepted) {
@@ -108,7 +100,8 @@ export class ImportPipeline {
         const existing = new Set<string>();
         for (let index = 0; index < unique.length; index += IMPORT_CHUNK_SIZE) {
           const hashes = unique.slice(index, index + IMPORT_CHUNK_SIZE).map((candidate) => candidate.sourceSha256);
-          for (const hash of await this.options.api.checkDuplicates(eventId, hashes)) existing.add(hash);
+          for (const hash of await this.options.api.checkDuplicates(eventId, hashes, signal)) existing.add(hash);
+          signal.throwIfAborted();
         }
         prepared.accepted = unique.filter((candidate) => {
           if (!existing.has(candidate.sourceSha256)) return true;
@@ -116,126 +109,194 @@ export class ImportPipeline {
           return false;
         });
       }
+      if (prepared.accepted.length === 0) {
+        this.state = 'idle';
+        this.emit();
+        return { rejected: prepared.rejected };
+      }
+      const importId = crypto.randomUUID();
+      const now = this.now().toISOString();
+      job = {
+        createdAt: now, eventId, id: importId, keepOriginals,
+        ...(replacementPhotoId ? { replacementPhotoId } : {}),
+        state: 'processing', totalPhotos: prepared.accepted.length, updatedAt: now,
+      };
+      const chunks = buildChunks(importId, prepared.accepted, now);
+      const journalFiles: JournalFile[] = prepared.accepted.map(({ file, sourceIndex }) => ({ file, importId, sourceIndex }));
+      await this.options.journal.create({ chunks, files: journalFiles, job });
     } catch (error) {
+      if (signal.aborted) return { rejected: [] };
+      // A failed storage transaction has no server import to resume.
       this.state = 'idle';
       this.emit();
       throw error;
     }
-    if (prepared.accepted.length === 0) {
-      this.state = 'idle';
-      this.emit();
-      return { rejected: prepared.rejected };
+    if (signal.aborted) {
+      await this.saveJobState(job, 'cancelled');
+      return { rejected: [] };
     }
+    await this.run(job, signal);
+    return { importId: job.id, rejected: prepared.rejected };
+  }
 
-    const importId = crypto.randomUUID();
-    const now = this.now().toISOString();
-    const job: ImportJournalJob = {
-      createdAt: now,
-      eventId,
-      id: importId,
-      keepOriginals,
-      ...(replacementPhotoId ? { replacementPhotoId } : {}),
-      state: 'processing',
-      totalPhotos: prepared.accepted.length,
-      updatedAt: now,
-    };
-    const chunks = buildChunks(importId, prepared.accepted, now);
-    const journalFiles: JournalFile[] = prepared.accepted.map(({ file, sourceIndex }) => ({ file, importId, sourceIndex }));
-    await this.options.journal.create({ chunks, files: journalFiles, job });
-
+  private prepare(importId?: string): AbortSignal {
+    if (this.state === 'preparing' || this.state === 'processing' || this.state === 'paused' || this.state === 'cancelling') {
+      throw new Error('An import is already active.');
+    }
+    const controller = new AbortController();
+    this.abortController = controller;
     this.activeImportId = importId;
+    this.currentChunk = undefined;
     this.completedPhotos = 0;
     this.failedPhotos = 0;
-    this.totalPhotos = job.totalPhotos;
-    this.state = 'processing';
-    this.startedAt = Date.now();
+    this.totalPhotos = 0;
+    this.startedAt = 0;
+    this.state = 'preparing';
     this.emit();
-
-    try {
-      // The client-provided id makes a retry after a tab crash naturally idempotent.
-      await this.options.api.createImport(eventId, { id: importId, totalPhotos: job.totalPhotos, keepOriginals, ...(replacementPhotoId ? { replacementPhotoId } : {}) });
-      await this.process(importId);
-    } catch (error) {
-      await this.handleRunError(importId, error);
-      throw error;
-    }
-    return { importId, rejected: prepared.rejected };
+    return controller.signal;
   }
 
   async resume(importId: string): Promise<void> {
-    // A user pause keeps process() alive at its checkpoint. A failed chunk
-    // leaves the same state but process() has exited and must be restarted.
-    if (this.activeImportId === importId && this.state === 'paused' && this.processActive) {
-      this.state = 'processing';
-      this.checkpointResolver?.();
-      this.checkpointResolver = undefined;
-      this.emit();
-      return;
+    // A user pause keeps all workers parked. A failed chunk needs a new run.
+    if (this.activeImportId === importId && this.state === 'paused') {
+      if (this.processActive) {
+        this.state = 'processing';
+        this.releaseWorkers();
+        this.emit();
+        return;
+      }
+      this.state = 'idle';
     }
-    if (this.state === 'preparing' || this.state === 'processing') throw new Error('An import is already active.');
-    const job = await this.options.journal.getJob(importId);
-    if (!job || job.state === 'cancelled' || job.state === 'completed') throw new Error('No resumable import was found.');
-
-    this.activeImportId = importId;
-    const chunks = await this.options.journal.getChunks(importId);
-    this.completedPhotos = chunks.flatMap((chunk) => chunk.photos).filter((photo) => photo.state === 'finalized').length;
-    this.failedPhotos = chunks.flatMap((chunk) => chunk.photos).filter((photo) => photo.state === 'failed').length;
-    this.totalPhotos = job.totalPhotos;
-    const abortController = new AbortController();
-    this.abortController = abortController;
-    this.currentChunk = undefined;
-    this.startedAt = Date.now();
-    this.state = 'processing';
-    await this.saveJobState(job, 'processing');
-    this.emit();
+    const signal = this.prepare(importId);
+    let job: ImportJournalJob;
     try {
-      await this.options.api.createImport(job.eventId, { id: job.id, totalPhotos: job.totalPhotos, keepOriginals: job.keepOriginals === true, ...(job.replacementPhotoId ? { replacementPhotoId: job.replacementPhotoId } : {}) });
-      await this.process(importId);
+      job = await this.requireJob(importId);
+      if (job.state === 'cancelled' || job.state === 'completed') throw new Error('No resumable import was found.');
+      const chunks = await this.options.journal.getChunks(importId);
+      if (signal.aborted) return;
+      this.completedPhotos = chunks.flatMap((chunk) => chunk.photos).filter((photo) => photo.state === 'finalized').length;
+      this.failedPhotos = chunks.flatMap((chunk) => chunk.photos).filter((photo) => photo.state === 'failed').length;
+      await this.saveJobState(job, 'processing');
     } catch (error) {
-      await this.handleRunError(importId, error);
+      if (signal.aborted) return;
+      this.state = 'idle';
+      this.activeImportId = undefined;
+      this.emit();
       throw error;
     }
+    if (!signal.aborted) await this.run(job, signal);
+  }
+
+  private async run(job: ImportJournalJob, signal: AbortSignal): Promise<void> {
+    this.activeImportId = job.id;
+    this.totalPhotos = job.totalPhotos;
+    this.startedAt = Date.now();
+    this.processActive = true;
+    this.state = 'processing';
+    this.emit();
+    try {
+      signal.throwIfAborted();
+      // Let creation settle before any cancellation request. The stable id
+      // also lets the server reconcile a lost last acknowledgement on retry.
+      const creation = this.options.api.createImport(job.eventId, {
+        id: job.id, totalPhotos: job.totalPhotos, keepOriginals: job.keepOriginals === true,
+        ...(job.replacementPhotoId ? { replacementPhotoId: job.replacementPhotoId } : {}),
+      });
+      this.creating = creation;
+      const remote = await creation;
+      signal.throwIfAborted();
+      if (remote.id !== job.id || remote.eventId !== job.eventId || remote.totalPhotos !== job.totalPhotos) {
+        throw new Error('Import identity changed.');
+      }
+      if (remote.state === 'cancelled' || remote.state === 'completed') {
+        await this.finish(job, remote.state, signal);
+        return;
+      }
+      await this.process(job, signal);
+    } catch (error) {
+      if (signal.aborted) return;
+      this.processActive = false;
+      this.state = 'failed';
+      this.emit();
+      await this.saveJobState(job, 'paused');
+      throw error;
+    } finally {
+      if (this.abortController?.signal === signal) {
+        this.processActive = false;
+        this.creating = undefined;
+        this.currentChunk = undefined;
+      }
+    }
+  }
+
+  private async finish(job: ImportJournalJob, state: 'completed' | 'cancelled', signal?: AbortSignal): Promise<void> {
+    await this.saveJobState(job, state);
+    if (signal?.aborted) return;
+    this.totalPhotos = job.totalPhotos;
+    if (state === 'completed') {
+      this.completedPhotos = job.totalPhotos;
+      this.failedPhotos = 0;
+    }
+    this.state = state;
+    this.currentChunk = undefined;
+    this.emit();
   }
 
   async pause(): Promise<void> {
     if (this.state !== 'processing' || !this.activeImportId) return;
+    const signal = this.abortController?.signal;
     this.state = 'paused';
-    const job = await this.requireJob(this.activeImportId);
-    await this.saveJobState(job, 'paused');
     this.emit();
+    const job = await this.options.journal.getJob(this.activeImportId);
+    if (!job || signal?.aborted || this.state !== 'paused') return;
+    await this.saveJobState(job, 'paused');
   }
 
   async cancel(resumableJob?: ImportJournalJob): Promise<void> {
-    if (resumableJob) this.activeImportId = resumableJob.id;
-    if (!this.activeImportId || (this.state !== 'processing' && this.state !== 'paused' && this.state !== 'failed' && !resumableJob)) return;
-    this.abortController?.abort();
-    this.checkpointResolver?.();
-    this.checkpointResolver = undefined;
-    // The import page already read this durable job when it offered Resume/Cancel.
-    // Reuse the selected record instead of requiring a second IndexedDB read.
-    const job = resumableJob ?? await this.requireJob(this.activeImportId);
-    try {
-      await this.options.api.cancelImport(job.id);
-    } catch (error) {
-      // A failed preflight can leave only a local journal, with no server import to cancel.
-      if (!(error instanceof ImportRequestError && error.code === 'IMPORT_NOT_FOUND')) throw error;
+    if (this.state === 'cancelling') return;
+    if (resumableJob && this.state === 'idle') this.activeImportId = resumableJob.id;
+    if (!this.activeImportId && this.state === 'preparing') {
+      this.abortController?.abort();
+      this.state = 'cancelled';
+      this.emit();
+      return;
     }
-    this.state = 'cancelled';
-    await this.saveJobState(job, 'cancelled');
-    this.totalPhotos = job.totalPhotos;
+    if (!this.activeImportId || this.state === 'completed' || this.state === 'cancelled') return;
+    const importId = this.activeImportId;
+    this.abortController?.abort();
+    this.releaseWorkers();
+    this.state = 'cancelling';
     this.emit();
+    try {
+      await this.creating?.catch(() => undefined);
+      const job = resumableJob?.id === importId ? resumableJob : await this.requireJob(importId);
+      let completed = false;
+      try {
+        const result = await this.options.api.cancelImport(job.id);
+        completed = result?.state === 'completed';
+      } catch (error) {
+        if (!(error instanceof ImportRequestError && error.code === 'IMPORT_NOT_FOUND')) throw error;
+      }
+      await this.finish(job, completed ? 'completed' : 'cancelled');
+    } catch (error) {
+      this.state = 'failed';
+      this.emit();
+      throw error;
+    }
   }
 
-  private async preflight(files: File[], timeZone: string, keepOriginals: boolean): Promise<{
+  private async preflight(files: File[], timeZone: string, keepOriginals: boolean, signal: AbortSignal): Promise<{
     accepted: (ValidatedImageFile & { sourceIndex: number; sourceSha256: string })[];
     rejected: RejectedImportFile[];
   }> {
     const results = await mapWithConcurrency(files, 2, async (file, sourceIndex) => {
+      signal.throwIfAborted();
       try {
         if (keepOriginals && file.size > 100 * 1024 * 1024) {
           return { error: { code: 'ORIGINAL_TOO_LARGE' as const }, file, sourceIndex } as const;
         }
         const validated = await validateImageFile(file, timeZone);
+        signal.throwIfAborted();
         return { sourceIndex, validated, sourceSha256: await sourceSha256(file) } as const;
       } catch (error) {
         if (error instanceof ImageProcessingError && (error.code === 'CORRUPT_IMAGE' || error.code === 'UNSUPPORTED_IMAGE')) {
@@ -259,17 +320,15 @@ export class ImportPipeline {
     return { accepted, rejected };
   }
 
-  private async process(importId: string): Promise<void> {
-    this.processActive = true;
-    const abortController = new AbortController();
-    this.abortController = abortController;
+  private async process(job: ImportJournalJob, signal: AbortSignal): Promise<void> {
+    const importId = job.id;
     const encoder = this.createEncoder();
     const uploadLimiter = new ConcurrencyLimiter(3);
     try {
-      const job = await this.requireJob(importId);
       for (;;) {
-        await this.waitForCheckpoint();
+        await this.waitForCheckpoint(signal);
         const chunk = await this.options.journal.getNextUnfinishedChunk(importId);
+        await this.waitForCheckpoint(signal);
         if (!chunk) break;
         this.currentChunk = chunk.number;
         chunk.state = 'uploading';
@@ -277,24 +336,28 @@ export class ImportPipeline {
         await this.options.journal.saveChunk(chunk);
         this.emit();
 
+        await this.waitForCheckpoint(signal);
         await this.options.api.declarePhotos(
           importId,
           { chunkNumber: chunk.number, photos: chunk.photos.map(declarationFromJournal) },
-          abortController.signal,
+          signal,
         );
         const files = await this.options.journal.getFiles(
           importId,
-          chunk.photos.map((photo) => photo.sourceIndex),
+          chunk.photos.filter((photo) => photo.state !== 'finalized').map((photo) => photo.sourceIndex),
         );
-        const result = await this.processChunk(chunk, files, encoder, uploadLimiter, abortController.signal, job.keepOriginals === true);
+        const result = await this.processChunk(chunk, files, encoder, uploadLimiter, signal, job.keepOriginals === true);
+        signal.throwIfAborted();
         if (result.errors > 0) {
           chunk.state = 'failed';
           chunk.updatedAt = this.now().toISOString();
           await this.options.journal.saveChunk(chunk);
           if (result.blockingError) throw result.blockingError;
-          this.state = 'paused';
-          const job = await this.requireJob(importId);
+          signal.throwIfAborted();
           await this.saveJobState(job, 'paused');
+          signal.throwIfAborted();
+          this.state = 'paused';
+          this.processActive = false;
           this.emit();
           return;
         }
@@ -305,14 +368,9 @@ export class ImportPipeline {
         this.emit();
       }
 
-      this.state = 'completed';
-      const completedJob = await this.requireJob(importId);
-      await this.saveJobState(completedJob, 'completed');
-      this.emit();
+      await this.finish(job, 'completed', signal);
     } finally {
-      this.processActive = false;
       encoder.dispose();
-      this.currentChunk = undefined;
     }
   }
 
@@ -329,14 +387,18 @@ export class ImportPipeline {
     const results = await mapWithConcurrency(candidates, 2, async (photo) => {
       if (blockingError) return false;
       try {
-        await this.waitForCheckpoint();
+        await this.waitForCheckpoint(signal);
         const file = files.get(photo.sourceIndex);
         if (!file) throw new ImageProcessingError('CORRUPT_IMAGE', 'The source file is no longer available for resume.');
         const encoded = await encoder.encode(file);
+        await this.waitForCheckpoint(signal);
         const originals = keepOriginals ? [await originalVariant(file, photo)] : [];
         const uploads = await Promise.allSettled(
           [...encoded.variants, ...originals].map((variant) =>
-            uploadLimiter.run(() => this.options.api.uploadVariant(photo.id, variant, signal)),
+            uploadLimiter.run(async () => {
+              await this.waitForCheckpoint(signal);
+              return this.options.api.uploadVariant(photo.id, variant, signal);
+            }),
           ),
         );
         const failures = uploads.filter((result) => result.status === 'rejected');
@@ -350,14 +412,21 @@ export class ImportPipeline {
           const firstFailure: unknown = failures[0]?.reason;
           throw storageFailure ?? d1QuotaFailure ?? resourceFailure ?? firstFailure;
         }
+        await this.waitForCheckpoint(signal);
         await this.options.api.finalizePhoto(photo.id, signal);
+        signal.throwIfAborted();
         if (photo.state === 'failed') this.failedPhotos = Math.max(0, this.failedPhotos - 1);
         photo.state = 'finalized';
+        delete photo.errorCode;
+        chunk.updatedAt = this.now().toISOString();
+        await this.options.journal.saveChunk(chunk, photo.sourceIndex);
+        signal.throwIfAborted();
+        files.delete(photo.sourceIndex);
         this.completedPhotos += 1;
         this.emit();
         return true;
       } catch (error) {
-        if (error instanceof ImportCancelledError || this.abortController?.signal.aborted) throw new ImportCancelledError();
+        signal.throwIfAborted();
         if (error instanceof ImportRequestError &&
           (error.code === 'STORAGE_QUOTA_EXCEEDED' || error.code === 'D1_DAILY_QUOTA_EXCEEDED' ||
             error.code === 'WORKER_RESOURCE_LIMIT')) blockingError ??= error;
@@ -374,29 +443,17 @@ export class ImportPipeline {
     return { errors: results.filter((result) => !result).length, ...(blockingError ? { blockingError } : {}) };
   }
 
-  private async waitForCheckpoint(): Promise<void> {
-    if (this.isCancelled()) throw new ImportCancelledError();
-    if (this.state !== 'paused') return;
-    await new Promise<void>((resolve) => {
-      this.checkpointResolver = resolve;
-    });
-    if (this.isCancelled()) throw new ImportCancelledError();
+  private releaseWorkers(): void {
+    for (const resolve of this.waiters) resolve();
+    this.waiters.clear();
   }
 
-  private async handleRunError(importId: string, error: unknown): Promise<void> {
-    if (error instanceof ImportCancelledError || this.state === 'cancelled') {
-      this.state = 'cancelled';
-      this.emit();
-      return;
+  private async waitForCheckpoint(signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
+    while (this.state === 'paused') {
+      await new Promise<void>((resolve) => this.waiters.add(resolve));
+      signal.throwIfAborted();
     }
-    this.state = 'failed';
-    const job = await this.options.journal.getJob(importId);
-    if (job) await this.saveJobState(job, 'paused');
-    this.emit();
-  }
-
-  private isCancelled(): boolean {
-    return this.abortController?.signal.aborted === true || this.state === 'cancelled';
   }
 
   private async requireJob(importId: string): Promise<ImportJournalJob> {
@@ -410,7 +467,7 @@ export class ImportPipeline {
   }
 
   private snapshot(): ImportPipelineSnapshot {
-    // The durable journal is updated after each chunk; local counts make the UI responsive inside a chunk.
+    // Each completed photo commits with the removal of its source file; local counts make the UI responsive inside a chunk.
     const elapsedSeconds = this.startedAt ? (Date.now() - this.startedAt) / 1_000 : 0;
     const totalPhotos = this.totalPhotos;
     const processedPhotos = this.completedPhotos + this.failedPhotos;

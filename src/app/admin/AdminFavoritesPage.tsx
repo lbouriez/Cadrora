@@ -39,12 +39,13 @@ export function AdminFavoritesPage({ event }: { event: Event }) {
   const total = favorites.data?.pages[0]?.total ?? 0;
   const canSaveFolder = supportsSeparatePhotoDownloads();
 
+  // Revoking the previous download must never cancel a new batch.
+  useEffect(() => () => { abort.current?.abort(); }, []);
   useEffect(() => () => {
-    abort.current?.abort();
     if (zipResult) URL.revokeObjectURL(zipResult.url);
   }, [zipResult]);
 
-  const save = async (batch: AdminFavoritePhoto[], mode: 'folder' | 'zip') => {
+  const save = async (batch: AdminFavoritePhoto[], mode: 'folder' | 'zip', offset = 0) => {
     if (readOnly || abort.current || batch.length === 0) return;
     const controller = new AbortController();
     abort.current = controller;
@@ -57,7 +58,10 @@ export function AdminFavoritesPage({ event }: { event: Event }) {
         await savePhotosSeparately(batch, directory, controller.signal, setProgress, 'owner');
       } else {
         const blob = await createPhotoZip(batch, controller.signal, setProgress, 'owner');
-        setZipResult({ url: URL.createObjectURL(blob), filename: photoZipFilename(event.slug) });
+        if (controller.signal.aborted) return;
+        const suffix = photos.length > MAX_ZIP_PHOTOS ? '-' + (offset + 1) + '-' + (offset + batch.length) : '';
+        const filename = photoZipFilename(event.slug).replace(/\.zip$/u, suffix + '.zip');
+        setZipResult({ url: URL.createObjectURL(blob), filename });
       }
     } catch {
       if (!controller.signal.aborted) setDownloadError(true);
@@ -76,8 +80,8 @@ export function AdminFavoritesPage({ event }: { event: Event }) {
     </header>
     <section aria-label={t('admin.favorites.listLabel')} className="admin-card">
       <div aria-label={t('admin.favorites.viewLabel')} className="admin-favorites__views" role="group">
-        <Button aria-pressed={view === 'retouch'} onClick={() => setView('retouch')} variant={view === 'retouch' ? 'primary' : 'secondary'}>{t('admin.favorites.retouchView')}</Button>
-        <Button aria-pressed={view === 'favorites'} onClick={() => setView('favorites')} variant={view === 'favorites' ? 'primary' : 'secondary'}>{t('admin.favorites.favoritesView')}</Button>
+        <Button aria-pressed={view === 'retouch'} disabled={progress !== null} onClick={() => { setZipResult(null); setView('retouch'); }} variant={view === 'retouch' ? 'primary' : 'secondary'}>{t('admin.favorites.retouchView')}</Button>
+        <Button aria-pressed={view === 'favorites'} disabled={progress !== null} onClick={() => { setZipResult(null); setView('favorites'); }} variant={view === 'favorites' ? 'primary' : 'secondary'}>{t('admin.favorites.favoritesView')}</Button>
       </div>
       {favorites.isPending ? <Spinner label={t('admin.favorites.loading')} /> : null}
       {favorites.isError ? <p role="alert">{t('admin.favorites.error')}</p> : null}
@@ -87,7 +91,7 @@ export function AdminFavoritesPage({ event }: { event: Event }) {
         {canSaveFolder ? <Button disabled={progress !== null} onClick={() => void save(photos, 'folder')} variant="secondary">{t('admin.favorites.saveShown', { count: photos.length })}</Button> : null}
         {Array.from({ length: Math.ceil(photos.length / MAX_ZIP_PHOTOS) }, (_, index) => {
           const batch = photos.slice(index * MAX_ZIP_PHOTOS, (index + 1) * MAX_ZIP_PHOTOS);
-          return <Button disabled={progress !== null} key={index} onClick={() => void save(batch, 'zip')} variant={canSaveFolder ? 'secondary' : 'primary'}>
+          return <Button disabled={progress !== null} key={index} onClick={() => void save(batch, 'zip', index * MAX_ZIP_PHOTOS)} variant={canSaveFolder ? 'secondary' : 'primary'}>
             {t('admin.favorites.saveZip', { first: index * MAX_ZIP_PHOTOS + 1, last: index * MAX_ZIP_PHOTOS + batch.length })}
           </Button>;
         })}

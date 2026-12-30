@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -110,10 +110,20 @@ export function AdminLoginRoute() {
 function AdminImportContent({ eventId, replacementPhotoId }: { eventId: string; replacementPhotoId?: string }) {
   const { readOnly } = useAdminAccess();
   const queryClient = useQueryClient();
+  const [active, setActive] = useState(false);
+  const wasActive = useRef(false);
+  const onActivityChange = useCallback((inProgress: boolean) => {
+    if (wasActive.current && !inProgress) {
+      void queryClient.invalidateQueries({ queryKey: ['publication-summary', eventId] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-event', eventId] });
+    }
+    wasActive.current = inProgress;
+    setActive(inProgress);
+  }, [eventId, queryClient]);
   const summary = useQuery({
     queryFn: () => getPublicationSummary(eventId),
     queryKey: ['publication-summary', eventId],
-    refetchInterval: readOnly ? false : 3_000,
+    refetchInterval: active && !readOnly ? 3_000 : false,
   });
   const event = useQuery({ queryFn: () => getAdminEvent(eventId), queryKey: ['admin-event', eventId] });
   if (event.isPending) return <Spinner label={i18n.t('admin.events.loading')} />;
@@ -125,14 +135,15 @@ function AdminImportContent({ eventId, replacementPhotoId }: { eventId: string; 
         <h1 className="admin-card__title">{i18n.t('admin.demo.importTitle')}</h1>
         <p className="admin-card__description">{i18n.t('admin.demo.importBody')}</p>
       </section>
-      {summary.data ? <PublishPanel eventId={eventId} readOnly showSettingsLink slug={gallery.slug} summary={summary.data} /> : null}
+      {summary.data ? <PublishPanel eventId={eventId} gallery={gallery} readOnly showSettingsLink slug={gallery.slug} summary={summary.data} /> : null}
     </div>;
   }
   return (
     <div className="admin-workspace">
-      <ImportPage eventId={eventId} galleryTitle={gallery.title} keepOriginals={gallery.keepOriginals} faceSearchEnabled={gallery.faceSearchEnabled} timezone={gallery.timezone} {...(replacementPhotoId ? { replacementPhotoId } : {})} />
+      <ImportPage onActivityChange={onActivityChange} eventId={eventId} galleryTitle={gallery.title} keepOriginals={gallery.keepOriginals} faceSearchEnabled={gallery.faceSearchEnabled} timezone={gallery.timezone} {...(replacementPhotoId ? { replacementPhotoId } : {})} />
       {summary.data ? (
         <PublishPanel
+          gallery={gallery}
           eventId={eventId}
           slug={gallery.slug}
           onChanged={(published) => queryClient.setQueryData(['publication-summary', eventId], published)}
@@ -154,7 +165,7 @@ export function AdminImportRoute() {
   const replacementPhotoId = searchParams.get('replace') ?? undefined;
   return (
     <AdminFrame>
-      <AdminImportContent eventId={eventId} {...(replacementPhotoId ? { replacementPhotoId } : {})} />
+      <AdminImportContent key={eventId + (replacementPhotoId ?? '')} eventId={eventId} {...(replacementPhotoId ? { replacementPhotoId } : {})} />
     </AdminFrame>
   );
 }

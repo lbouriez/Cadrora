@@ -57,8 +57,20 @@ export interface ImportJournal {
   getJob(importId: string): Promise<ImportJournalJob | undefined>;
   getNextUnfinishedChunk(importId: string): Promise<ImportJournalChunk | undefined>;
   getResumable(eventId: string, replacementPhotoId?: string): Promise<ImportJournalJob | undefined>;
-  saveChunk(chunk: ImportJournalChunk): Promise<void>;
+  saveChunk(chunk: ImportJournalChunk, releasedSourceIndex?: number): Promise<void>;
   saveJob(job: ImportJournalJob): Promise<void>;
+}
+
+type JournalStores = { jobs: IDBObjectStore; chunks: IDBObjectStore; files: IDBObjectStore };
+
+function importRange(id: string): IDBKeyRange {
+  return IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]);
+}
+
+function removeImport(stores: JournalStores, id: string): void {
+  stores.files.delete(importRange(id));
+  stores.chunks.delete(importRange(id));
+  stores.jobs.delete(id);
 }
 
 const DATABASE_NAME = 'cadrora-import-journal';
@@ -81,34 +93,50 @@ export class IndexedDbImportJournal implements ImportJournal {
       database.createObjectStore(CHUNK_STORE, { keyPath: ['importId', 'number'] });
       database.createObjectStore(FILE_STORE, { keyPath: ['importId', 'sourceIndex'] });
     };
-    return new IndexedDbImportJournal(await requestToPromise(request));
+    const database = await requestToPromise(request);
+    database.onversionchange = () => database.close();
+    const journal = new IndexedDbImportJournal(database);
+    // Older releases left source files behind. Remove those rows on first
+    // open without forcing other tabs to close for a schema upgrade.
+    await journal.write((stores) => {
+      const request = stores.jobs.openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        const job = cursor.value as ImportJournalJob;
+        if (job.state === 'completed' || job.state === 'cancelled') removeImport(stores, job.id);
+        cursor.continue();
+      };
+    });
+    return journal;
   }
 
   async create(value: NewImportJournal): Promise<void> {
-    await this.transaction([JOB_STORE, CHUNK_STORE, FILE_STORE], 'readwrite', (stores) => {
-      stores[JOB_STORE]!.put(value.job);
-      for (const chunk of value.chunks) stores[CHUNK_STORE]!.put(chunk);
-      for (const file of value.files) stores[FILE_STORE]!.put(file);
+    await this.write(({ jobs, files, chunks }) => {
+      jobs.add(value.job);
+      for (const chunk of value.chunks) chunks.add(chunk);
+      for (const file of value.files) files.add(file);
     });
   }
 
   async getChunks(importId: string): Promise<ImportJournalChunk[]> {
-    const chunks = await this.request<ImportJournalChunk[]>(CHUNK_STORE, 'readonly', (store) =>
-      readAll<ImportJournalChunk>(store),
+    return this.request<ImportJournalChunk[]>(CHUNK_STORE, 'readonly', (store) =>
+      store.getAll(importRange(importId)) as IDBRequest<ImportJournalChunk[]>,
     );
-    return chunks.filter((chunk) => chunk.importId === importId).sort((left, right) => left.number - right.number);
   }
 
   async getFiles(importId: string, sourceIndexes: number[]): Promise<Map<number, File>> {
-    const records = await this.request<JournalFile[]>(FILE_STORE, 'readonly', (store) =>
-      readAll<JournalFile>(store),
-    );
-    const needed = new Set(sourceIndexes);
-    return new Map(
-      records
-        .filter((record) => record.importId === importId && needed.has(record.sourceIndex))
-        .map((record) => [record.sourceIndex, record.file]),
-    );
+    const transaction = this.database.transaction(FILE_STORE, 'readonly');
+    const store = transaction.objectStore(FILE_STORE);
+    const files = new Map<number, File>();
+    for (const index of new Set(sourceIndexes)) {
+      const request = readOne<JournalFile | undefined>(store, [importId, index]);
+      request.onsuccess = () => {
+        if (request.result) files.set(index, request.result.file);
+      };
+    }
+    await transactionToPromise(transaction);
+    return files;
   }
 
   async getJob(importId: string): Promise<ImportJournalJob | undefined> {
@@ -130,12 +158,62 @@ export class IndexedDbImportJournal implements ImportJournal {
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
   }
 
-  async saveChunk(chunk: ImportJournalChunk): Promise<void> {
-    await this.request<IDBValidKey>(CHUNK_STORE, 'readwrite', (store) => store.put(chunk));
+  async saveChunk(chunk: ImportJournalChunk, releasedSourceIndex?: number): Promise<void> {
+    await this.write(({ jobs, files, chunks }) => {
+      const request = readOne<ImportJournalJob | undefined>(jobs, chunk.importId);
+      request.onsuccess = () => {
+        // Never resurrect files or metadata after a concurrent purge.
+        if (!request.result) return;
+        chunks.put(chunk);
+        jobs.put({ ...request.result, updatedAt: chunk.updatedAt });
+        if (releasedSourceIndex !== undefined) files.delete([chunk.importId, releasedSourceIndex]);
+      };
+    });
   }
 
   async saveJob(job: ImportJournalJob): Promise<void> {
-    await this.request<IDBValidKey>(JOB_STORE, 'readwrite', (store) => store.put(job));
+    await this.write((stores) => {
+      if (job.state === 'completed' || job.state === 'cancelled') {
+        removeImport(stores, job.id);
+        return;
+      }
+      const request = readOne<ImportJournalJob | undefined>(stores.jobs, job.id);
+      request.onsuccess = () => {
+        if (request.result) stores.jobs.put(job);
+      };
+    });
+  }
+
+  async usage(importId: string): Promise<{ count: number; bytes: number }> {
+    const transaction = this.database.transaction(FILE_STORE, 'readonly');
+    const request = transaction.objectStore(FILE_STORE).openCursor(importRange(importId));
+    let bytes = 0;
+    let count = 0;
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      bytes += (cursor.value as JournalFile).file.size;
+      count++;
+      cursor.continue();
+    };
+    await transactionToPromise(transaction);
+    return { count, bytes };
+  }
+
+  /** Forget only the selected local resume point. A newer writer wins. */
+  async forget(job: ImportJournalJob): Promise<boolean> {
+    let forgotten = false;
+    await this.write((stores) => {
+      const request = readOne<ImportJournalJob | undefined>(stores.jobs, job.id);
+      request.onsuccess = () => {
+        const current = request.result;
+        if (!current || current.eventId !== job.eventId || current.updatedAt !== job.updatedAt ||
+          current.state !== job.state) return;
+        removeImport(stores, job.id);
+        forgotten = true;
+      };
+    });
+    return forgotten;
   }
 
   private async request<T>(
@@ -149,14 +227,18 @@ export class IndexedDbImportJournal implements ImportJournal {
     return value;
   }
 
-  private async transaction(
-    storeNames: string[],
-    mode: IDBTransactionMode,
-    operation: (stores: Record<string, IDBObjectStore | undefined>) => void,
-  ): Promise<void> {
-    const transaction = this.database.transaction(storeNames, mode);
-    const stores = Object.fromEntries(storeNames.map((name) => [name, transaction.objectStore(name)]));
-    operation(stores);
+  private async write(operation: (stores: JournalStores) => void): Promise<void> {
+    const transaction = this.database.transaction([JOB_STORE, CHUNK_STORE, FILE_STORE], 'readwrite');
+    try {
+      operation({
+        jobs: transaction.objectStore(JOB_STORE),
+        chunks: transaction.objectStore(CHUNK_STORE),
+        files: transaction.objectStore(FILE_STORE),
+      });
+    } catch (error) {
+      transaction.abort();
+      throw error;
+    }
     await transactionToPromise(transaction);
   }
 }
@@ -172,16 +254,15 @@ function transactionToPromise(transaction: IDBTransaction): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     transaction.oncomplete = () => resolve();
     transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction aborted.'));
-    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed.'));
+    transaction.onerror = (event) => {
+      const request = event.target as IDBRequest<unknown> | null;
+      reject(request?.error ?? transaction.error ?? new Error('IndexedDB transaction failed.'));
+    };
   });
 }
 
 // IndexedDB exposes `any` result payloads. These are the sole typed boundary;
 // persisted values are produced by this module before being read back.
-function readAll<T>(store: IDBObjectStore): IDBRequest<T[]> {
-  return store.getAll() as IDBRequest<T[]>;
-}
-
 function readAllFromIndex<T>(index: IDBIndex, key: IDBValidKey): IDBRequest<T[]> {
   return index.getAll(key) as IDBRequest<T[]>;
 }
