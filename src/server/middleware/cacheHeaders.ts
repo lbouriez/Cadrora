@@ -3,12 +3,19 @@ import { createMiddleware } from 'hono/factory';
 import type { Context } from 'hono';
 
 import type { AppEnv, CachePolicy } from '../types';
+import type { Event } from '../../shared/schemas/event';
+
+export function galleryCachePolicy(event: Pick<Event, 'access' | 'retentionDays'>): CachePolicy {
+  if (event.retentionDays !== null) return 'gallery-expiring';
+  return event.access === 'public' ? 'event-public' : 'event-protected';
+}
 
 export const CACHE_CONTROL_BY_POLICY: Record<CachePolicy, string> = {
   admin: 'no-store',
   asset: 'public, max-age=31536000, immutable',
   'event-protected': 'private, no-store',
   'event-public': 'public, max-age=60',
+  'gallery-expiring': 'private, no-store',
   'media-protected': 'private, max-age=3600',
   'media-public': 'public, max-age=60, must-revalidate',
   'media-download': 'private, no-store',

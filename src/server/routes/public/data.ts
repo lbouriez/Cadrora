@@ -1,4 +1,5 @@
 import type { Event, PhotoVariant } from '../../../shared/schemas';
+import { galleryDeadline } from '../../../shared/galleryLifecycle';
 import { EventLocalizedCopySchema } from '../../../shared/schemas/event';
 import type { PublicEvent, PublicPhoto } from '../../../shared/schemas/gallery';
 
@@ -66,8 +67,11 @@ export function eventFromRow(row: EventRow): Event {
   };
 }
 
-export function isEventAvailable(event: Event): boolean {
-  return event.visibility !== 'draft' && event.offlineAt === null;
+export { isGalleryAvailable as isEventAvailable } from '../../../shared/galleryLifecycle';
+
+export function deadlineFields(event: Event): { accessEndsAt?: string } {
+  const deadline = galleryDeadline(event);
+  return deadline !== null && Number.isFinite(deadline) ? { accessEndsAt: new Date(deadline).toISOString() } : {};
 }
 
 export function toPublicEvent(event: Event, coverRevision: number | null = null): PublicEvent {
@@ -93,6 +97,7 @@ export function toPublicEvent(event: Event, coverRevision: number | null = null)
     retouchSelectionEnabled: event.retouchSelectionEnabled,
     createdAt: event.createdAt,
     retentionDays: event.retentionDays,
+    ...deadlineFields(event),
     revision: event.revision,
     updatedAt: event.updatedAt,
   };

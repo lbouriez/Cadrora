@@ -1,3 +1,5 @@
+import { galleryDeadlineLabel } from '../../shared/galleryLifecycle';
+import { useDeadlineClock } from '../useDeadlineClock';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useRef } from 'react';
@@ -392,6 +394,10 @@ export function GalleryPage() {
 
   const lockedCopy = lockedPreview ? galleryText(lockedPreview, i18n.language) : null;
   const eventCopy = event.data ? galleryText(event.data, i18n.language) : null;
+  const end = event.data?.accessEndsAt ?? lockedPreview?.accessEndsAt;
+  const deadline = end ? Date.parse(end) : null;
+  const now = useDeadlineClock([deadline]);
+  if (deadline !== null && now >= deadline) return <PublicLayout><p role="alert">{t('gallery.unavailable')}</p></PublicLayout>;
   if (event.isPending) return <PublicLayout wide><Spinner label={t('gallery.loading')} /></PublicLayout>;
   if (accessRequired && !event.data) return <PublicLayout wide>
     {lockedPreview ? <header className="gallery-heading">
@@ -434,7 +440,7 @@ export function GalleryPage() {
           </div>
         </div>
         {event.data.visibility === 'unlisted' ? <p className="gallery-notice">{t('gallery.unlisted')}</p> : null}
-        {event.data.retentionDays ? <p className="gallery-meta">{t('gallery.retention', { days: event.data.retentionDays })}</p> : null}
+        {deadline !== null ? <p className="gallery-meta">{t('gallery.retention', { date: galleryDeadlineLabel(deadline, i18n.language, event.data.timezone) })}</p> : null}
         {foundPhotoIds.length > 0 ? (
           <div aria-label={t('gallery.photoFilter.label')} className="gallery-filter" role="group">
             <button aria-pressed={!matchesView} onClick={() => setSearchParams({})} type="button">{t('gallery.photoFilter.all')}</button>

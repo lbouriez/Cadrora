@@ -30,6 +30,7 @@ import { downloadName } from '../../services/mediaNames';
 import { edgeExecutionContext, galleryCachePurgeStatement, tryImmediateGalleryCachePurge } from '../../services/galleryCachePurge';
 import { hashEventPassword } from '../public/credentials';
 import { eventFromRow, findEvent, isEventAvailable } from '../public/data';
+import { galleryDeadline } from '../../../shared/galleryLifecycle';
 import type { EventRow } from '../public/data';
 
 function requireAdmin(context: { get(name: 'auth'): AppEnv['Variables']['auth'] }): void {
@@ -171,7 +172,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     const eventId = IdSchema.safeParse(context.req.param('eventId'));
     if (!eventId.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
     const event = await findEvent(context.env.DB, eventId.data);
-    if (!event || !isEventAvailable(event) || event.deletingAt) {
+    if (!event || !isEventAvailable(event)) {
       throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
     }
     if (event.access === 'protected') {
@@ -447,7 +448,9 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     requireAdmin(context);
     applyCachePolicy(context, 'admin');
     const input = CreateEventRequestSchema.safeParse(await context.req.json().catch(() => null));
-    if (!input.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
+    if (!input.success || galleryDeadline(input.data) === Number.NEGATIVE_INFINITY) {
+      throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
+    }
     if (input.data.access === 'public') await requirePublicGalleryOption(context.env.DB);
     const id = crypto.randomUUID();
     const slug = await availableSlug(context.env.DB, input.data.slug ?? slugify(input.data.title));
@@ -503,7 +506,17 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
       }
     }
     const nextAccess = input.data.access ?? event.access;
-    if (nextAccess === 'public' && event.access !== 'public') await requirePublicGalleryOption(context.env.DB);
+    const nextWindow = {
+      ...event,
+      startsAt: input.data.startsAt ?? event.startsAt,
+      retentionDays: input.data.retentionDays === undefined ? event.retentionDays : input.data.retentionDays,
+    };
+    if (galleryDeadline(nextWindow) === Number.NEGATIVE_INFINITY) {
+      throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
+    }
+    if (nextAccess === 'public' && (event.access !== 'public' || (!isEventAvailable(event) && isEventAvailable(nextWindow)))) {
+      await requirePublicGalleryOption(context.env.DB);
+    }
     const existingVersion = await context.env.DB.prepare(
       'SELECT access_version FROM event_credentials WHERE event_id = ?1',
     ).bind(event.id).first<{ access_version: number }>();

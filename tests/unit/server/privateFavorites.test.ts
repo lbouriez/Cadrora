@@ -59,7 +59,7 @@ describe('private gallery shared favorites', () => {
     await expect(liked.json()).resolves.toEqual({ liked: true });
     expect(liked.headers.get('Cache-Control')).toBe('private, no-store');
     expect(test.value()).toBe(1);
-    expect(test.statements.find(({ sql }) => sql.includes('UPDATE photos SET liked'))?.values.slice(2)).toEqual(['photo-1', event.id, 2]);
+    expect(test.statements.find(({ sql }) => sql.includes('UPDATE photos SET liked'))?.values.slice(2)).toEqual(['photo-1', event.id, 2, expect.any(Number)]);
     expect(test.statements.find(({ sql }) => sql.includes('UPDATE photos SET liked'))?.sql).toContain("state = 'published'");
     expect(test.statements.find(({ sql }) => sql.includes('UPDATE photos SET liked'))?.sql).toContain("access = 'protected'");
     const unliked = await test.request({ liked: false });

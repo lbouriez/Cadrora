@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { ApiException } from '../../../shared/errors/ApiError';
 import { AdminSiteSettingsSchema, HomeHeroCopySchema, UpdateAboutSchema, UpdateSiteSettingsSchema } from '../../../shared/schemas';
 import { applyCachePolicy } from '../../middleware/cacheHeaders';
+import { galleryOpenSql } from '../../repositories/galleryLifecycle';
 import { quotaCeilings, siteQuotaSnapshot } from '../../services/quotas';
 import type { AppEnv } from '../../types';
 import { SITE_SETTINGS_SELECT, siteSettingsFromRow } from '../siteSettings';
@@ -118,8 +119,8 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
       ? currentDirectory?.gallery_directory_enabled !== 0 : input.data.galleryDirectoryEnabled;
     if (!galleryDirectoryEnabled) {
       const publicGallery = await context.env.DB.prepare(
-        "SELECT id FROM events WHERE access = 'public' AND visibility = 'published' AND offline_at IS NULL AND deleting_at IS NULL LIMIT 1",
-      ).first<{ id: string }>();
+        `SELECT id FROM events WHERE access = 'public' AND visibility = 'published' AND ${galleryOpenSql('events', '?1')} LIMIT 1`,
+      ).bind(Date.now()).first<{ id: string }>();
       if (publicGallery) throw new ApiException('PUBLIC_GALLERIES_REMAIN', 'errors.publicGalleriesRemain', 409);
     }
     const updatedAt = new Date().toISOString();

@@ -1,3 +1,4 @@
+import { galleryDeadline } from '../../shared/galleryLifecycle';
 import type { AdminFaceInputSchema, FaceSearchMatch } from '../../shared/schemas';
 import type { z } from 'zod';
 import type { FaceVectorMatch, FaceVectorService } from '../services/faceVectorSearch';
@@ -89,10 +90,8 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
     ).bind(photoId).first<PhotoEventRow>();
     if (!photo) throw new Error('PHOTO_NOT_FOUND');
     if (photo.face_search_enabled !== 1) throw new Error('FACE_SEARCH_DISABLED');
-    if (photo.retention_days !== null) {
-      const deadline = new Date(Date.parse(photo.starts_at) + photo.retention_days * 86_400_000).toISOString();
-      if (input.expiresAt > deadline) throw new Error('FACE_EXPIRY_EXCEEDS_RETENTION');
-    }
+    const deadline = galleryDeadline({ startsAt: photo.starts_at, retentionDays: photo.retention_days });
+    if (deadline !== null && Date.parse(input.expiresAt) > deadline) throw new Error('FACE_EXPIRY_EXCEEDS_RETENTION');
     const count = await this.database.prepare('SELECT COUNT(*) AS count FROM faces WHERE event_id = ?1')
       .bind(photo.event_id).first<{ count: number }>();
     let newFaces = 0;

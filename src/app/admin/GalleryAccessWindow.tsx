@@ -1,0 +1,32 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { DAY_MS, MAX_GALLERY_INSTANT, galleryDeadline, galleryDeadlineLabel } from '../../shared/galleryLifecycle';
+import type { Event } from '../../shared/schemas';
+import { Input } from '../components';
+import { useDeadlineClock } from '../useDeadlineClock';
+import { galleryDateValue, galleryStart } from './galleryStart';
+
+export function GalleryAccessWindow({ event }: { event?: Event }) {
+  const { t, i18n } = useTranslation();
+  const [date, setDate] = useState(() => event ? galleryDateValue(event) : '');
+  const [unlimited, setUnlimited] = useState(event?.retentionDays == null);
+  const [days, setDays] = useState(String(event?.retentionDays ?? ''));
+  const start = date && date.length === 10 ? galleryStart(date, event) : null;
+  const max = start ? Math.floor((MAX_GALLERY_INSTANT - Date.parse(start.startsAt)) / DAY_MS) : undefined;
+  const deadline = start && !unlimited ? galleryDeadline({ ...start, retentionDays: Number(days) }) : null;
+  const now = useDeadlineClock([deadline]);
+  return <>
+    <Input label={t('admin.events.date')} max="9999-12-31" name="startsAt"
+      onChange={(change) => setDate(change.target.value)} required type="date" value={date} />
+    <label><input checked={unlimited} onChange={(change) => setUnlimited(change.target.checked)}
+      type="checkbox" /> {t('admin.events.retentionUnlimited')}</label>
+    <Input disabled={unlimited} hint={t('admin.events.retentionHint')} label={t('admin.events.retention')}
+      max={max} min={1} name="retentionDays" onChange={(change) => setDays(change.target.value)}
+      required={!unlimited} step={1} type="number" value={days} />
+    {start && deadline !== null && Number.isFinite(deadline) ? <p className="field__hint" role="status">
+      {t('admin.events.accessEndsAt', { date: galleryDeadlineLabel(deadline, i18n.language, start.timezone) })}
+      {deadline <= now ? <strong> {t('admin.events.expiredWarning')}</strong> : null}
+    </p> : null}
+  </>;
+}

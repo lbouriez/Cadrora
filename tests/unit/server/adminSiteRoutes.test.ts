@@ -57,12 +57,13 @@ function appWith() {
 }
 
 describe('admin site settings routes', () => {
-  it('allows hiding Galleries once public galleries are unlisted, draft, or offline', async () => {
+  it('allows hiding Galleries once public galleries are unlisted, draft, expired or offline', async () => {
     let blockingPublicGallery = true;
     let directoryEnabled = 1;
     let noticeEnabled = 0;
     const prepare = vi.fn((query: string) => ({
       bind: (...values: unknown[]) => ({
+        first: () => Promise.resolve(blockingPublicGallery ? { id: 'public-online' } : null),
         run: () => {
           directoryEnabled = Number(values[19]);
           noticeEnabled = Number(values[20]);
@@ -98,7 +99,9 @@ describe('admin site settings routes', () => {
     expect(noticeEnabled).toBe(1);
     const reread = await appWith().request('/api/v1/admin/site', undefined, { DB: database, ...quotaBindings });
     expect(AdminSiteSettingsSchema.parse(await reread.json()).constructionNoticeEnabled).toBe(true);
-    expect(prepare).toHaveBeenCalledWith(expect.stringContaining("visibility = 'published' AND offline_at IS NULL"));
+    expect(prepare).toHaveBeenCalledWith(expect.stringContaining("visibility = 'published'"));
+    expect(prepare).toHaveBeenCalledWith(expect.stringContaining('events.offline_at IS NULL'));
+    expect(prepare).toHaveBeenCalledWith(expect.stringContaining('events.retention_days IS NULL'));
   });
 
   it('persists the Sessions page switch and preserves it for an older PATCH client', async () => {

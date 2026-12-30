@@ -10,7 +10,7 @@ import {
   PurgeFacesResponseSchema,
   RelatedPhotosResponseSchema,
 } from '../../shared/schemas';
-import { applyCachePolicy } from '../middleware/cacheHeaders';
+import { applyCachePolicy, galleryCachePolicy } from '../middleware/cacheHeaders';
 import { D1FaceSearchRepository } from '../repositories/faceSearchRepository';
 import type { FaceSearchRepository } from '../repositories/faceSearchRepository';
 import { CloudflareFaceVectorService } from '../services/faceVectorSearch';
@@ -43,10 +43,10 @@ function positiveInteger(value: string | undefined, fallback: number): number {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-async function requireSearchableEvent(context: Context<AppEnv>, locator: string) {
+async function requireSearchableEvent(context: Context<AppEnv>, locator: string, now: string) {
   const event = await findEvent(context.env.DB, locator);
-  if (!event || !isEventAvailable(event)) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
-  applyCachePolicy(context, event.access === 'public' ? 'event-public' : 'event-protected');
+  if (!event || !isEventAvailable(event, Date.parse(now))) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
+  applyCachePolicy(context, galleryCachePolicy(event));
   if (!(await hasCurrentEventAccess(context, event))) {
     throw new ApiException('EVENT_ACCESS_REQUIRED', 'errors.eventAccessRequired', 401);
   }
@@ -94,7 +94,7 @@ export function registerFaceSearchRoutes(
   app.post('/api/v1/galleries/:eventId/face-search', async (context) => {
     const input = FaceSearchRequestSchema.safeParse(await context.req.json<unknown>().catch(() => null));
     if (!input.success) throw new ApiException('INVALID_FACE_SEARCH', 'errors.invalidFaceSearch', 400);
-    const event = await requireSearchableEvent(context, context.req.param('eventId'));
+    const event = await requireSearchableEvent(context, context.req.param('eventId'), dependencies.now());
     // Search responses are derived from biometric input and are never shared,
     // even when the underlying event gallery is public.
     applyCachePolicy(context, 'event-protected');
@@ -136,7 +136,7 @@ export function registerFaceSearchRoutes(
   });
 
   app.get('/api/v1/galleries/:eventId/photos/:photoId/related', async (context) => {
-    const event = await requireSearchableEvent(context, context.req.param('eventId'));
+    const event = await requireSearchableEvent(context, context.req.param('eventId'), dependencies.now());
     if (!event.nearbySearchEnabled) throw new ApiException('NEARBY_SEARCH_DISABLED', 'errors.faceSearchDisabled', 409);
     const photoId = IdSchema.safeParse(context.req.param('photoId'));
     if (!photoId.success) throw new ApiException('INVALID_PHOTO_ID', 'errors.invalidPhotoId', 400);
