@@ -58,7 +58,10 @@ You do not need to prepare Cloudflare keys first: the assistant guides those ste
 
 GitHub environment availability depends on repository visibility and account plan.
 Repository administrator access is required. Organization restrictions, protected
-branches and required environment approvals remain in force. The assistant stops
+branches and required environment approvals remain in force. Setup adds an
+exact branch rule only when creating a new environment. An existing custom
+allow-list must explicitly include the selected branch. A tag alone or an
+unverified pattern does not authorize publication. The assistant stops
 with guidance instead of removing those protections or force-pushing.
 
 ## Configuration and future updates

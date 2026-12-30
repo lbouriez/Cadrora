@@ -125,6 +125,19 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     const { signature } = credentialSettings(config);
     return { changed: signature !== state.secretSignature || Boolean(state.refreshRequired) };
   }
+  function checkPolicy(base, environmentPath, config, policy) {
+    if (policy === null) return; // GitHub explicitly allows all branches.
+    if (policy?.protected_branches === true && !policy.custom_branch_policies) {
+      const branch = api(base + '/branches/' + encodeURIComponent(config.branch));
+      if (branch?.protected === true) return;
+    } else if (policy?.custom_branch_policies === true && !policy.protected_branches) {
+      const policies = api(environmentPath + '/deployment-branch-policies?per_page=100').branch_policies;
+      if (Array.isArray(policies) && policies.some((item) => item.type === 'branch' && item.name === config.branch)) return;
+    }
+    // Do not expand an existing environment's branch/tag allow-list. Unknown
+    // patterns require review by its administrator, including empty policies.
+    throw new Error('githubBranchPolicy');
+  }
   function configure(config) {
     config = validateDeployment(config);
     const scope = bind(config);
@@ -132,9 +145,9 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     const base = `repos/${config.repository}`;
     const environmentPath = `${base}/environments/${config.environment}`;
     const existing = api(environmentPath, 'GET', undefined, true);
-    if (!existing) api(environmentPath, 'PUT', { deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } });
-    const variables = api(`${environmentPath}/variables?per_page=100`).variables;
-    const secretList = api(`${environmentPath}/secrets?per_page=100`).secrets;
+    if (existing) checkPolicy(base, environmentPath, config, existing.deployment_branch_policy);
+    const variables = existing ? api(`${environmentPath}/variables?per_page=100`).variables : [];
+    const secretList = existing ? api(`${environmentPath}/secrets?per_page=100`).secrets : [];
     const oldVariables = Object.fromEntries(variables.map((item) => [item.name, item.value]));
     const desired = desiredVariables(config);
     for (const key of ['CADRORA_SITE', 'CADRORA_INSTANCE', 'CADRORA_HOSTNAME', 'CLOUDFLARE_ACCOUNT_ID']) {
@@ -151,13 +164,11 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     const secretDates = Object.fromEntries(secretList.filter((item) => Object.hasOwn(secrets, item.name)).sort((a, b) => a.name.localeCompare(b.name)).map((item) => [item.name, item.updated_at]));
     if (state.secretSignature === signature && state.configuringSignature !== signature && state.secretDates
       && JSON.stringify(state.secretDates) !== JSON.stringify(secretDates)) throw new Error('githubSecretsChanged');
-    const policy = existing?.deployment_branch_policy;
-    if (policy?.protected_branches) {
-      const branch = api(`${base}/branches/${encodeURIComponent(config.branch)}`);
-      if (!branch.protected) throw new Error('githubBranchPolicy');
-    } else if (!existing || policy?.custom_branch_policies) {
-      const policies = api(`${environmentPath}/deployment-branch-policies?per_page=100`).branch_policies;
-      if (!policies.some((item) => item.name === config.branch && item.type !== 'tag')) api(`${environmentPath}/deployment-branch-policies`, 'POST', { name: config.branch, type: 'branch' });
+    if (!existing) {
+      const policy = { protected_branches: false, custom_branch_policies: true };
+      api(environmentPath, 'PUT', { deployment_branch_policy: policy });
+      api(environmentPath + '/deployment-branch-policies', 'POST', { name: config.branch, type: 'branch' });
+      checkPolicy(base, environmentPath, config, policy);
     }
     // Persist intent before the first variable/secret write. A restart after
     // partial configuration still knows that a new publication is required.

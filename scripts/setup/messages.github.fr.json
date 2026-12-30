@@ -33,7 +33,7 @@
   "githubEnvironmentInUse": "Cet environnement GitHub contient déjà des clés sans identification de cette installation. Elles ne seront pas remplacées. Utilisez un nouveau nom d'installation.",
   "githubCredentialsMissing": "GitHub possède déjà les clés administrateur, mais leur fichier local a disparu. Restaurez admin-credentials.env depuis votre sauvegarde. Le mot de passe ne sera pas régénéré.",
   "githubSecretsChanged": "Les clés GitHub ont été modifiées depuis la dernière configuration. Vérifiez l'environnement et restaurez les valeurs attendues avant de reprendre ; l'assistant ne les remplacera pas silencieusement.",
-  "githubBranchPolicy": "Cet environnement exige une branche protégée. Protégez la branche choisie dans GitHub, ou adaptez vous-même cette règle avant de reprendre.",
+  "githubBranchPolicy": "La branche choisie ne satisfait pas une règle que l’assistant peut vérifier dans cet environnement GitHub. Utilisez la branche autorisée ou demandez à son responsable de vérifier les règles. Aucune autorisation n’a été ajoutée.",
   "githubSettingsUnverified": "Les variables ou clés GitHub n'ont pas pu être confirmées. La publication n'a pas démarré. Vérifiez l'environnement puis reprenez.",
   "githubUnsafeFiles": "Le profil contient un fichier caché ou une clé privée. Retirez-le du dossier du profil avant de continuer ; il ne sera pas envoyé à GitHub.",
   "githubUnrelatedChanges": "Ce dossier contient d'autres modifications que les fichiers du profil et de cette installation. Enregistrez-les et poussez-les séparément, ou mettez-les de côté, puis reprenez. L'assistant ne les inclura pas dans son commit.",

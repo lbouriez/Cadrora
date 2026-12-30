@@ -75,9 +75,10 @@ function fixture() {
     if (path.endsWith('/secrets?per_page=100')) return ok({ secrets });
     if (path.endsWith(`/environments/${config.environment}`)) {
       if (method === 'PUT') { remote.exists = true; return ok({}); }
-      return remote.exists ? ok({ deployment_branch_policy: { custom_branch_policies: true } }) : { code: 1, stdout: '', stderr: 'HTTP 404' };
+      return remote.exists ? ok({ deployment_branch_policy: remote.policy ?? { custom_branch_policies: true } }) : { code: 1, stdout: '', stderr: 'HTTP 404' };
     }
-    if (path.includes('deployment-branch-policies')) return ok({ branch_policies: [{ name: 'main', type: 'branch' }] });
+    if (path.includes('deployment-branch-policies')) return ok({ branch_policies: remote.policies ?? [{ name: 'main', type: 'branch' }] });
+    if (path.includes('/branches/')) return ok({ protected: Boolean(remote.protected) });
     if (path.endsWith('/actions/permissions')) return ok({ enabled: true });
     if (path.endsWith('/enable')) { remote.events.push('enable'); return ok(); }
     if (path.includes('/runs?')) return ok({ workflow_runs: remote.runs });
@@ -145,6 +146,22 @@ describe('profile and GitHub deployment setup', () => {
     expect(f.calls.filter((call) => call.args[0] === 'secret')).toHaveLength(before);
     f.secrets[0].updated_at = 'external change';
     expect(() => f.service().configure(f.config)).toThrow('githubSecretsChanged');
+  });
+  it.each([
+    { policies: [{ name: 'release', type: 'branch' }] }, { policies: [{ name: 'main', type: 'tag' }] },
+    { policy: { protected_branches: true }, protected: false }, { policies: [] }, { policy: {} },
+  ])('leaves incompatible existing branch restrictions intact %j', (settings) => {
+    const f = fixture();
+    Object.assign(f.remote, { exists: true }, settings);
+    f.service().prepare(f.config);
+    expect(() => f.service().configure(f.config)).toThrow('githubBranchPolicy');
+    expect(f.calls.filter(({ args }) => ['secret', 'variable'].includes(args[0]) || args.includes('POST') || args.includes('PUT'))).toEqual([]);
+  });
+  it('sets only the first new environment policy and preserves that policy on retry', () => {
+    const f = fixture();
+    f.service().prepare(f.config); f.service().configure(f.config); f.service().configure(f.config);
+    const writes = f.calls.filter(({ args }) => args.includes('POST') && args[5]?.endsWith('/deployment-branch-policies'));
+    expect(writes).toHaveLength(1);
   });
   it('does not regenerate lost administrator credentials or adopt an unrelated environment', () => {
     const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);
