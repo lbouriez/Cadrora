@@ -5,10 +5,11 @@ import { checkSourceAssets } from './profileAssets.mjs';
 
 const sitePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
-// The same name becomes one VITE_APP_NAME line in GitHub's environment file.
-// Validate hand-edited profiles before the installer configures the fork.
+// The name becomes one VITE_APP_NAME line and can seed site_settings.site_name.
+// Match SiteSettingsSchema before npm ci, when Zod is not yet available.
 export function assertProfileName(name) {
-  if (typeof name !== 'string' || !name.trim() || [...name].some((character) => character.codePointAt(0) < 32)) {
+  if (typeof name !== 'string' || !name.trim() || name.length > 120
+    || [...name].some((character) => character.codePointAt(0) < 32)) {
     throw new Error('profileNameInvalid');
   }
 }
