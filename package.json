@@ -21,6 +21,7 @@
     "pilot:local": "node --experimental-strip-types scripts/pilot/session.mjs",
     "pilot:showcase": "node --experimental-strip-types scripts/pilot/showcase.mjs",
     "pilot:sheet": "node scripts/pilot/build.mjs",
+    "profile:review": "node scripts/setup/reviewStudio.mjs",
     "release:deploy": "node scripts/release/deploy.mjs",
     "release:migrate": "node scripts/release/migrate.mjs",
     "setup": "node scripts/setup/index.mjs",
