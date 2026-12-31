@@ -174,7 +174,7 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
           onChange={event => {
             const value = event.target.value;
             setCopy(previous => ({ ...previous, mobilePhotoAlignment: value ? ServicePhotoAlignmentSchema.parse(value) : undefined }));
-            setSaved(false);
+            setSaved(null);
           }} value={copy.mobilePhotoAlignment ?? ''}>
           <option value="">{t('admin.serviceEditor.sameAlignment')}</option>
           {ServicePhotoAlignmentSchema.options.map(alignment => <option key={alignment} value={alignment}>{t(`admin.serviceEditor.alignment.${alignment}`)}</option>)}

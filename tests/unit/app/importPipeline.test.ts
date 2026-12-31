@@ -176,7 +176,7 @@ describe('ImportPipeline chunk journal and resume', () => {
     const { journal, api, snapshots, encoder, pipeline } = localImport();
     const waiting = deferred<void>();
     const proceed = deferred<void>();
-    const encode = encoder.encode;
+    const encode = encoder.encode.bind(encoder);
     let started = 0;
     encoder.encode = async (file) => {
       if (++started === 2) waiting.resolve();

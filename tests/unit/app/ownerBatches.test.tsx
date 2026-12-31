@@ -10,6 +10,7 @@ import { ImportPage } from '../../../src/app/admin/ImportPage';
 import { adminImportResources } from '../../../src/app/admin/ImportResources';
 import { adminResourceFragment } from '../../../src/app/admin/resources';
 import { i18n } from '../../../src/app/i18n';
+import type * as PhotoDownloads from '../../../src/app/public/downloadPhotos';
 import { createPhotoZip } from '../../../src/app/public/downloadPhotos';
 import type { ImportPipelineSnapshot } from '../../../src/browser/jobs';
 import { EventSchema } from '../../../src/shared/schemas';
@@ -27,7 +28,7 @@ vi.mock('../../../src/app/admin/adminEventsApi', () => ({
   replaceFavoritePhoto: vi.fn(),
 }));
 vi.mock('../../../src/app/public/downloadPhotos', async (original) => ({
-  ...await original<typeof import('../../../src/app/public/downloadPhotos')>(),
+  ...await original<typeof PhotoDownloads>(),
   createPhotoZip: vi.fn(), supportsSeparatePhotoDownloads: () => false,
 }));
 vi.mock('../../../src/browser/jobs', () => ({

@@ -88,9 +88,9 @@ const adminEventSelect = `SELECT e.*, (SELECT COUNT(*) FROM photos p WHERE p.eve
     JOIN photo_variants v ON v.photo_id = p.id WHERE p.event_id = e.id) AS storage_bytes
   FROM events e`;
 
-function adminEventFromRow(row: AdminEventRow) {
+function adminEventFromRow(row: AdminEventRow, faceSearchAvailable?: boolean) {
   return AdminEventSchema.parse({ ...eventFromRow(row), retouchSelectionCount: row.retouch_selection_count,
-    photoCount: row.photo_count, storageBytes: row.storage_bytes });
+    photoCount: row.photo_count, storageBytes: row.storage_bytes, faceSearchAvailable });
 }
 
 function readAdminCursor(value: string) {
@@ -147,7 +147,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     const rows = result.results.slice(0, query.data.limit);
     const last = rows.at(-1);
     const output = AdminEventListSchema.safeParse({
-      events: rows.map(adminEventFromRow),
+      events: rows.map(row => adminEventFromRow(row)),
       faceSearchAvailable: faceSearchConfigured(context.env),
       nextCursor: result.results.length > query.data.limit && last ? adminCursor(last) : null,
     });
@@ -163,7 +163,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     const row = await context.env.DB.prepare(`${adminEventSelect} WHERE e.id = ?1`)
       .bind(eventId.data).first<AdminEventRow>();
     if (!row) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
-    return context.json({ ...adminEventFromRow(row), faceSearchAvailable: faceSearchConfigured(context.env) });
+    return context.json(adminEventFromRow(row, faceSearchConfigured(context.env)));
   });
 
   routes.post('/galleries/:eventId/view', async (context) => {
