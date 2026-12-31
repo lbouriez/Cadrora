@@ -28,6 +28,10 @@ The result experience remains event-scoped after the API call. The client stores
 
 ## Indexing and retention
 
+When the owner returns from an import, the index panel refreshes D1 progress even if the previous result is still in the browser query cache. The existing published index remains searchable while the owner decides whether to scan any additions. Continuing processes the remaining photos with the existing expiry. Publishing additions never starts a scan.
+
+While `face_state = 'indexing'`, `photos.updated_at` identifies the active scan. Use `photoUpdatedAtSql` for publication, hearts, retouch selections and notes. Those writes keep the timestamp intact until the scan finishes, then resume updating it normally. Purge and deletion keep their own state transitions. A full purge takes priority over a late provider response, which triggers compensating deletion.
+
 D1 remains authoritative. Face/vector IDs are deterministic for retry safety, natural face keys are idempotent, and a retry does not consume quota again. Partition capacity is conditionally reserved in D1 and cannot exceed 100. One conditional insert records up to 100 references for a group photo using ten bound values and a JSON array of IDs. No embeddings enter that array. A single Vectorize upsert follows. A provider failure leaves the photo in `failed` state with its references intact for an idempotent retry. Model generation is part of the Vectorize namespace and partition record.
 
 An embedding expiry cannot exceed `startsAt + retentionDays` when event retention is configured. The scheduled path creates a `purge_expired_faces` job per affected event, deletes only vectors at or before the captured cutoff, and then removes the matching D1 rows and repairs partition counts. Only photos losing their last reference become expired. Unrelated failed scans, empty scans and live leases keep their state. A manual whole-event purge first disables event search and marks photo face state as deleting, then enqueues `purge_event_faces`. Both provider cleanup paths remain retryable through maintenance.

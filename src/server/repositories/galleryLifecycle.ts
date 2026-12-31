@@ -1,5 +1,10 @@
 import { DAY_MS, MAX_GALLERY_INSTANT } from '../../shared/galleryLifecycle';
 
+/** Publication and guest choices must preserve the timestamp that owns an in-flight face scan. */
+export function photoUpdatedAtSql(now: `?${number}`): string {
+  return `CASE WHEN face_state = 'indexing' THEN updated_at ELSE ${now} END`;
+}
+
 /**
  * D1 equivalent of isGalleryAvailable. Apply BEFORE pagination and inside write
  * guards. The bound Worker time and the start instant both use epoch milliseconds.

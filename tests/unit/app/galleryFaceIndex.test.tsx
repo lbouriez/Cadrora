@@ -9,6 +9,7 @@ import { indexGalleryFaces } from '../../../src/app/admin/faceIndexApi';
 import { adminResourceFragment } from '../../../src/app/admin/resources';
 import { i18n } from '../../../src/app/i18n';
 import { useFaceSearchAccess } from '../../../src/app/public/useFaceSearchAccess';
+import { DAY_MS, galleryDeadlineLabel } from '../../../src/shared/galleryLifecycle';
 import type { AdminEvent, PublicEvent } from '../../../src/shared/schemas/gallery';
 import type { AdminFaceIndex } from '../../../src/shared/schemas/face';
 
@@ -33,6 +34,7 @@ const close = vi.fn();
 
 beforeAll(async () => {
   i18n.addResourceBundle('en', 'translation', adminResourceFragment.en, true, true);
+  i18n.addResourceBundle('fr', 'translation', adminResourceFragment.fr, true, true);
   await i18n.changeLanguage('en');
 });
 
@@ -74,6 +76,125 @@ function mount(readOnly = false) {
 }
 
 describe('manual portrait indexing', () => {
+  it('offers removal of a retained index after gallery access has already ended', async () => {
+    const calls = backend();
+    calls.mockResolvedValueOnce(Response.json({ ...initial, state: 'expired', storedFaces: 1,
+      expiresAt: new Date(Date.now() + DAY_MS).toISOString(), candidates: [] }));
+    render(<QueryClientProvider client={new QueryClient()}>
+      <AdminAccessProvider readOnly={false}>
+        <GalleryFaceIndexPanel event={{ ...gallery, startsAt: new Date(Date.now() - 2 * DAY_MS).toISOString(), retentionDays: 1 }} />
+      </AdminAccessProvider>
+    </QueryClientProvider>);
+    const message = await screen.findByRole('alert', {}, { timeout: 5000 });
+    expect(message).toHaveTextContent(/Gallery access ended/);
+    expect(message).toHaveTextContent(/Purge portrait index/);
+    expect(screen.getByRole('button', { name: 'Purge portrait index' })).toBeEnabled();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(calls).toHaveBeenCalledOnce();
+  });
+
+  it('explains a shortened gallery window in both languages and requires a purge before reindexing', async () => {
+    const start = Date.now();
+    const deadline = start + DAY_MS;
+    const expiry = start + 2 * DAY_MS;
+    const original: AdminFaceIndex = { ...initial, scanned: 1, total: 2, publishedFaces: 1,
+      storedFaces: 1, expiresAt: new Date(expiry).toISOString(), candidates: [] };
+    const shortened = { ...gallery, startsAt: new Date(start).toISOString(), retentionDays: 1, photoCount: 2 };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const calls = backend();
+    calls.mockResolvedValueOnce(Response.json(original));
+    const view = (enabled: boolean) => <QueryClientProvider client={client}>
+      <AdminAccessProvider readOnly={false}>
+        <GalleryFaceIndexPanel event={{ ...shortened, faceSearchEnabled: enabled }} />
+      </AdminAccessProvider>
+    </QueryClientProvider>;
+    const { rerender } = render(view(true));
+    const message = await screen.findByRole('alert', {}, { timeout: 5000 });
+    expect(message).toHaveTextContent(/Purge portrait index/);
+    expect(message).toHaveTextContent(galleryDeadlineLabel(deadline, 'en', 'UTC'));
+    expect(message).toHaveTextContent(galleryDeadlineLabel(expiry, 'en', 'UTC'));
+    expect(screen.queryByText(/^To index\.|Choose a positive number|Continue indexing/)).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+    try {
+      await act(async () => { await i18n.changeLanguage('fr'); });
+      expect(screen.getByRole('alert')).toHaveTextContent(/Purger l’index des portraits/);
+      expect(screen.getByRole('alert')).toHaveTextContent(/réactivez la recherche par portrait/);
+    } finally {
+      await act(async () => { await i18n.changeLanguage('en'); });
+    }
+    expect(calls).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByText('Purge portrait index'));
+    expect(calls).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getAllByText('Purge portrait index').at(-1)!);
+    expect(await screen.findByText('Search disabled. Purge queued.', {}, { timeout: 5000 })).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    rerender(view(false));
+    await screen.findByText('Search disabled. Purge queued.');
+    calls.mockResolvedValueOnce(Response.json({ ...initial, purge: 'completed', total: 2 }));
+    rerender(view(true));
+    const restart = await screen.findByText('Index portraits', {}, { timeout: 5000 });
+    expect(restart).toBeDisabled();
+    expect(screen.getByText(/Index expiry on/)).toHaveTextContent(galleryDeadlineLabel(deadline, 'en', 'UTC'));
+    fireEvent.click(screen.getByLabelText(/I have informed/));
+    expect(restart).toBeEnabled();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('stops local work and asks for fresh permission if the gallery deadline moves before the first scan finishes', async () => {
+    const calls = backend();
+    const client = new QueryClient();
+    const startsAt = new Date().toISOString();
+    let finish!: () => void;
+    engine.detect.mockImplementationOnce(() => new Promise<never[]>((resolve) => { finish = () => resolve([]); }));
+    const view = (retentionDays: number | null) => <QueryClientProvider client={client}>
+      <AdminAccessProvider readOnly={false}>
+        <GalleryFaceIndexPanel event={{ ...gallery, startsAt, retentionDays }} />
+      </AdminAccessProvider>
+    </QueryClientProvider>;
+    const { rerender } = render(view(null));
+    fireEvent.click(await screen.findByLabelText(/I have informed/, {}, { timeout: 5000 }));
+    expect(screen.getByText('Index portraits')).toBeEnabled();
+    fireEvent.click(screen.getByText('Index portraits'));
+    await waitFor(() => expect(engine.detect).toHaveBeenCalledOnce(), { timeout: 5000 });
+    rerender(view(1));
+    expect(screen.getByLabelText(/I have informed/)).not.toBeChecked();
+    finish();
+    expect(await screen.findByText(/Indexing stopped/, {}, { timeout: 5000 })).toBeVisible();
+    expect(engine.release).toHaveBeenCalledOnce();
+    expect(screen.getByText('Index portraits')).toBeDisabled();
+    expect(calls.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+
+  it('refreshes a recently completed index on return from import and scans only the addition with the existing expiry', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false } } });
+    const expiry = new Date(Date.now() + 86_400_000).toISOString();
+    const ready: AdminFaceIndex = { ...initial, state: 'ready', scanned: 1, publishedFaces: 1,
+      storedFaces: 1, candidates: [], expiresAt: expiry };
+    client.setQueryData(['admin-face-index', gallery.id, true], ready);
+    const pending: AdminFaceIndex = { ...ready, state: 'pending', total: 2, candidates: [{ id: 'photo-2', revision: 0 }] };
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(Response.json(pending))
+      .mockResolvedValueOnce(new Response('second prepared photo'))
+      .mockResolvedValueOnce(Response.json({ photoId: 'photo-2', indexed: 1 }))
+      .mockImplementation(() => Promise.resolve(Response.json({ ...ready, scanned: 2, total: 2, storedFaces: 2 })));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<QueryClientProvider client={client}>
+      <AdminAccessProvider readOnly={false}><GalleryFaceIndexPanel event={{ ...gallery, photoCount: 2 }} /></AdminAccessProvider>
+    </QueryClientProvider>);
+    expect(await screen.findByText(/1 of 2 photos scanned/)).toBeVisible();
+    expect(screen.queryByLabelText('Index duration in days')).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText(/I have informed/));
+    fireEvent.click(screen.getByText('Continue indexing'));
+    expect(await screen.findByText(/2 of 2 photos scanned/)).toBeVisible();
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/v1/admin/galleries/event-1/face-index/photos/photo-2');
+    const writes = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.[0]).toBe('/api/v1/admin/photos/photo-2/faces');
+    expect(JSON.parse(writes[0]?.[1]?.body as string)).toMatchObject({ expiresAt: expiry, revision: 0 });
+  });
+
   it('offers indexing immediately after the owner saves the opt-in', async () => {
     const calls = backend();
     calls.mockResolvedValueOnce(Response.json({ ...initial, state: 'disabled', candidates: [] }));

@@ -2,7 +2,7 @@ import { ORDINARY_IMPORT, PUBLICATION_SUMMARY_SQL, READY_PHOTO } from './publica
 import type { PublicationState, PublicationSummary, UpdatePublicationInput, UsageSnapshot } from '../../shared/schemas';
 import { galleryCachePurgeStatement } from '../services/galleryCachePurge';
 import { galleryDeadline } from '../../shared/galleryLifecycle';
-import { galleryWindowSql } from './galleryLifecycle';
+import { galleryWindowSql, photoUpdatedAtSql } from './galleryLifecycle';
 
 interface CountRow {
   total: number;
@@ -164,7 +164,7 @@ export class D1PublicationRepository implements PublicationRepository {
         // Keep adjacent to the guarded event update. SQLite changes() reports
         // that single statement within this atomic D1 batch.
         this.database.prepare(
-          `UPDATE photos AS p SET state = 'published', updated_at = ?2
+          `UPDATE photos AS p SET state = 'published', updated_at = ${photoUpdatedAtSql('?2')}
             WHERE changes() = 1 AND p.event_id = ?1 AND p.state = 'variants_ready' AND ${ORDINARY_GALLERY_PHOTO}`,
         ).bind(eventId, now),
       );
