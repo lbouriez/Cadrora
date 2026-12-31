@@ -115,6 +115,21 @@ describe('public photographer website', () => {
     expect(document.querySelector('a[href$="/services"], a[href$="/about"], a[href="/galleries"]')).toBeNull();
   });
 
+  it('keeps an explicit setup action when the showcase was compiled without a demo', async () => {
+    const copy = { label: 'Studio', title: 'Titre', description: 'Texte', imageAlt: 'Photo', caption: 'Une légende' };
+    const homeHeroCopy = { fr: copy, en: copy, buttons: [
+      { href: '#demo', labels: { fr: 'Ouvrir la galerie démo', en: 'Open demo gallery' }, variant: 'primary' },
+      { href: '#installation', labels: { fr: 'Mes étapes', en: 'My steps' }, variant: 'secondary' },
+    ] };
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(url === '/api/v1/site'
+      ? { ...runtimeSettings, homeHeroCopy, homeGalleries: { enabled: false, limit: 6 } } : []))));
+    const { container } = renderPage(<HomePage />);
+    await waitFor(() => expect(container.querySelector('.site-hero a[aria-label="Mes étapes"]')).toHaveAttribute('href', '#installation'));
+    expect(container.querySelectorAll('.site-hero .button')).toHaveLength(1);
+    expect(container.querySelector('.site-hero figcaption')).toHaveTextContent('Une légende');
+    expect(container.querySelector('a[href="#demo"], a[href^="/e/"], #demo')).toBeNull();
+  });
+
   it('hides About from shared navigation when the owner disables the page', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(
       url === '/api/v1/site' ? { ...runtimeSettings, aboutEnabled: false }

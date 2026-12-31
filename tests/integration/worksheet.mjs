@@ -28,6 +28,7 @@ try {
       for (const [key, values] of Object.entries(fields)) {
         row[key] = String(values[0]);
         if (key === 'help' && index === 2) row[key] = 'technical';
+        if (key === 'followupHelp' && index === 4) row[key] = 'technical';
         if (key === 'host' && index === 3) row[key] = 'no';
         if (key === 'active') row[key] = String(60 + 60 * index);
         const field = page.locator('[name=' + key + ']');
@@ -41,9 +42,11 @@ try {
   assert.equal(await page.locator('[data-metric=completed]').textContent(), '5 / 5');
   assert.equal(await page.locator('[data-metric=verified]').textContent(), '4');
   assert.equal(await page.locator('[data-metric=median]').textContent(), '180 s');
+  assert.equal(await page.locator('[data-metric=cycles]').textContent(), '3');
+  assert.equal(await page.locator('[data-metric=helpedAfter]').textContent(), '1');
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.primary').click()]);
   const raw = await readFile(await download.path());
-  assert.deepEqual(JSON.parse(raw.toString()).rows, data);
+  assert.deepEqual(JSON.parse(raw.toString()), { format: 'cadrora-pilot-3', rows: data });
   await page.locator('[name=privacyStop]').selectOption('yes');
   assert.equal(await page.locator('[name=verified]').isDisabled(), true);
   assert.equal(await page.locator('[name=verified]').inputValue(), 'no');
@@ -55,6 +58,16 @@ try {
   await picker.setFiles({ name: 'synthetic.json', mimeType: 'application/json', buffer: raw });
   await page.getByText('Results loaded.').waitFor();
   assert.equal(await page.locator('[data-metric=verified]').textContent(), '4');
+  const earlier = structuredClone(data);
+  for (const row of earlier) delete row.followupHelp;
+  const [legacyPicker] = await Promise.all([page.waitForEvent('filechooser'), page.getByText('Resume a study').click()]);
+  await legacyPicker.setFiles({ name: 'earlier.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ format: 'cadrora-pilot-2', rows: earlier })) });
+  await page.locator('[data-metric=completed]').filter({ hasText: '0 / 5' }).waitFor();
+  await page.locator('#tab-2').click();
+  await page.getByText('Earlier record, overall help with no timing · Technical intervention').waitFor();
+  assert.equal(await page.locator('[name=help]').inputValue(), '');
+  assert.equal(await page.locator('[name=followupHelp]').inputValue(), '');
   assert.deepEqual(errors, []);
   console.log('Offline sheet only. Fictional inputs, two thresholds, mobile widths and private save/reload verified.');
 } finally { await browser.close(); }

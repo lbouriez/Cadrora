@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
+import { SERVICE_VARIANT_WIDTHS } from '../../../src/shared/constants/index.ts';
+import { pilotPhoto } from '../../../scripts/pilot/photos.mjs';
 import { pilotModel } from '../../../scripts/pilot/metrics.mjs';
 import { pilotDocument } from '../../../scripts/pilot/build.mjs';
 
@@ -14,6 +17,13 @@ function observations() {
     return row;
   });
 }
+
+it('provides an actual kit photo wide enough for the owner homepage uploader', async () => {
+  const cover = await sharp(await pilotPhoto(0)).metadata();
+  expect(cover.format).toBe('jpeg');
+  expect(cover.width).toBeGreaterThanOrEqual(SERVICE_VARIANT_WIDTHS.large);
+  expect(cover.width / cover.height).toBe(1.5);
+});
 
 describe('independent studio pilot scoring', () => {
   it('starts blank and cannot classify a partial study', () => {
@@ -37,6 +47,32 @@ describe('independent studio pilot scoring', () => {
     expect(model.count(rows)).toMatchObject({ recall: 3, comprehension: 'review' });
   });
 
+  it('keeps later help separate and never counts an unverified setup or an early stop', () => {
+    const rows = observations();
+    rows[0].help = 'technical';
+    rows[1].followupHelp = 'technical';
+    rows[2].followupHelp = 'clarification';
+    rows[3].followupHelp = 'unobserved';
+    rows[3].stoppedAt = 'choices';
+    expect(model.count(rows)).toMatchObject({
+      verified: 4, helped: 1, helpedAfter: 1, cycles: 2, autonomy: 'met',
+    });
+    for (const stage of ['auth', 'settings', 'upload', 'publish', 'link', 'unlock', 'other']) {
+      rows[3].stoppedAt = stage;
+      expect(model.count(rows)).toMatchObject({ verified: 3, cycles: 2, autonomy: 'review' });
+    }
+    for (const stage of ['choices', 'addition', 'withdrawal']) {
+      rows[3].stoppedAt = stage;
+      expect(model.count(rows)).toMatchObject({ verified: 4, cycles: 2, autonomy: 'met' });
+    }
+    rows[3].stoppedAt = 'none';
+    expect(model.count(rows)).toMatchObject({ verified: 4, cycles: 2 });
+    for (const configured of ['no', 'unobserved']) {
+      rows[3].configured = configured;
+      expect(model.count(rows)).toMatchObject({ verified: 3, autonomy: 'review' });
+    }
+  });
+
   it('stops on any disclosure even if the link is later fixed and four others deliver', () => {
     const rows = observations();
     rows[1].privacyStop = 'yes';
@@ -56,16 +92,42 @@ describe('independent studio pilot scoring', () => {
   it('reopens previous results without inventing privacy answers or counting an incomplete study', () => {
     const rows = observations();
     for (const row of rows) {
-      for (const key of ['privacyStop', 'configured', 'ownerChoices', 'fourth', 'withdrawn', 'requests', 'mismatches', 'stoppedAt']) {
+      for (const key of ['followupHelp', 'privacyStop', 'configured', 'ownerChoices', 'fourth', 'withdrawn', 'requests', 'mismatches', 'stoppedAt']) {
         delete row[key];
       }
     }
     const study = model.restore({ format: 'cadrora-pilot-1', rows });
     expect(study[0]).toMatchObject({ site: 'yes', verified: 'yes', privacyStop: '', stoppedAt: '' });
     expect(model.count(study)).toMatchObject({ completed: 0, autonomy: 'pending' });
-    expect(model.restore({ format: 'cadrora-pilot-2', rows: study })).toEqual(study);
+    expect(model.restore({ format: model.format, rows: study })).toEqual(study);
     rows[0].extra = 'hidden field';
     expect(model.restore({ format: 'cadrora-pilot-1', rows })).toBeNull();
+  });
+
+  it('retains a v2 observation and privacy stop across v3 saves without guessing when help was given', () => {
+    const rows = observations();
+    for (const row of rows) delete row.followupHelp;
+    rows[0].help = 'technical';
+    rows[1].help = 'clarification';
+    rows[2].help = '';
+    rows[3].privacyStop = 'yes';
+    rows[3].verified = 'no';
+    const original = structuredClone(rows);
+    const study = model.restore({ format: 'cadrora-pilot-2', rows });
+    expect(rows).toEqual(original);
+    expect(model.format).toBe('cadrora-pilot-3');
+    for (const [index, { help, ...record }] of original.entries()) {
+      expect(study[index]).toEqual({ ...record, help: '', followupHelp: '', ...(help ? { previousHelp: help } : {}) });
+    }
+    expect(model.count(study)).toMatchObject({ completed: 0, verified: 0, privacyStops: 1, autonomy: 'review' });
+    study[0].help = 'none';
+    study[0].followupHelp = 'technical';
+    expect(model.restore({ format: model.format, rows: study })).toEqual(study);
+    expect(model.count(study)).toMatchObject({ completed: 1, verified: 1, cycles: 0, autonomy: 'review' });
+    study[0].previousHelp = 'private note';
+    expect(model.accept(study)).toBe(false);
+    rows[0].help = 'unknown';
+    expect(model.restore({ format: 'cadrora-pilot-2', rows })).toBeNull();
   });
 
   it('rejects identities and impossible times instead of loading extra fields', () => {
@@ -85,6 +147,15 @@ describe('independent studio pilot scoring', () => {
       expect(Object.keys(labels.fr[packageName])).toEqual(Object.keys(labels.en[packageName]));
     }
     expect(Object.keys(labels.fr)).toEqual(Object.keys(labels.en));
+    for (const text of Object.values(labels)) {
+      for (const [, fields] of model.sectionsByName) {
+        for (const [key, choices] of Object.entries(fields)) {
+          expect(text[key]).toBeTruthy();
+          if (typeof choices[0] === 'string') for (const choice of choices) expect(text.options[choice]).toBeTruthy();
+        }
+      }
+      for (const key of Object.keys(text.metrics)) expect(model.count(model.blank())).toHaveProperty(key);
+    }
     const html = await pilotDocument();
     expect(html).toContain("default-src 'none'");
     expect(html).not.toMatch(/https?:\/\/|localStorage|sessionStorage|fetch\(/u);

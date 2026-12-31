@@ -8,7 +8,7 @@ import type { AdminSiteSettings, HomeHeroCopy, Language } from '../../shared/sch
 import { homeHeroSources } from '../../shared/homeHeroPhoto';
 import { ServicePhotoAlignmentSchema } from '../../shared/schemas/services';
 import { Button, ProgressivePhoto, Select } from '../components';
-import { siteProfile } from '../public/siteProfile';
+import { isDefaultDemoButton, siteProfile } from '../public/siteProfile';
 import { LocalizedTextField } from './LocalizedTextField';
 import { useAdminDraft } from './useAdminDraft';
 import { uploadMarketingPhoto } from './uploadMarketingPhoto';
@@ -63,6 +63,7 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
   const [saved, setSaved] = useState<'text' | 'photo' | null>(null);
   const [compression, setCompression] = useState<MarketingPhotoCompression>('balanced');
   const studio = siteProfile.home.layout === 'studio';
+  const demoAvailable = siteProfile.demo.enabled && settings.galleryDirectoryEnabled;
   const destinations = HomeHeroDestinationSchema.options.filter((destination) =>
     (!studio || !['#demo', '#installation', '#galleries'].includes(destination))
     && (destination !== '/e/find-your-photos/find' || siteProfile.home.primaryAction.href === destination));
@@ -152,9 +153,15 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
           <Select disabled={busy || readOnly} label={t('admin.homeHero.buttonDestination', { number: index + 1 })}
             onChange={(event) => updateButton(index, { href: event.target.value as HomeHeroCopy['buttons'][number]['href'] })} value={button.href}>
             {!destinations.includes(button.href) ? <option disabled value={button.href}>{button.href}</option> : null}
-            {destinations.map((destination) => <option disabled={!settings.galleryDirectoryEnabled
-              && (destination === '/galleries' || destination === '#galleries' || destination.startsWith('/e/'))}
-              key={destination} value={destination}>{t(`admin.homeHero.destinations.${destination.replaceAll('/', '_').replace('#', 'section_')}`)}</option>)}
+            {destinations.map((destination) => {
+              const unavailable = destination === '#demo' && !demoAvailable;
+              const label = unavailable ? 'demoUnavailable'
+                : destination === '#demo' && isDefaultDemoButton(button, index, i18n) ? 'demoGallery'
+                : destination.replaceAll('/', '_').replace('#', 'section_');
+              return <option disabled={unavailable || (!settings.galleryDirectoryEnabled
+                && (destination === '/galleries' || destination === '#galleries' || destination.startsWith('/e/')))}
+                key={destination} value={destination}>{t(`admin.homeHero.destinations.${label}`)}</option>;
+            })}
           </Select>
           <Select disabled={busy || readOnly} label={t('admin.homeHero.buttonStyle', { number: index + 1 })}
             onChange={(event) => updateButton(index, { variant: event.target.value as HomeHeroCopy['buttons'][number]['variant'] })} value={button.variant}>

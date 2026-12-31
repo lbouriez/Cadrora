@@ -15,7 +15,7 @@ import { serviceText } from './serviceCatalog';
 import { ServicePhotoHeader } from './ServicePhotoHeader';
 import { SessionScrollStory } from './SessionScrollStory';
 import { SessionDetailsModal } from './SessionDetailsModal';
-import { siteProfile } from './siteProfile';
+import { isDefaultDemoButton, siteProfile } from './siteProfile';
 import { StudioWork } from './StudioWork';
 import { studioActions, studioLayout, useStudioLinks } from './studioLinks';
 import { usePublicServiceCatalog } from './usePublicServiceCatalog';
@@ -74,6 +74,7 @@ export function DefaultHomePage() {
   const title = heroText?.title ?? t('gallery.heroTitle');
   const emphasis = !heroText && siteProfile.home.layout ? t('gallery.heroEmphasis') : '';
   const caption = heroText?.caption ?? t('gallery.heroArtCaption');
+  const defaultCaption = product && caption === t('gallery.heroArtCaption');
   const galleryActionHidden = (href: string) => !galleryDirectoryEnabled
     && (href === '#galleries' || href === '/galleries' || href.startsWith('/e/'));
   const demoActionHidden = (href: string) => href === '#demo' && (!siteProfile.demo.enabled || !galleryDirectoryEnabled);
@@ -86,8 +87,15 @@ export function DefaultHomePage() {
   const showServices = !studioLayout || services.isPending || featuredServices.length > 0;
   const heroActions: { action?: SiteAction; href: string; label: string; variant: 'primary' | 'secondary' }[] = studioLayout
     ? studioActions(links, showServices, hero, language, key => t(key)) : (hero
-    ? hero.buttons.map((button) => ({ href: resolveAction(button.href),
-      label: demoActionHidden(button.href) ? t('gallery.installCadrora') : galleryActionHidden(button.href) ? portfolioLabel : button.labels[language], variant: button.variant }))
+    ? hero.buttons.flatMap((button, index) => {
+      // Never let a fallback overwrite an owner's explicit setup link.
+      if (demoActionHidden(button.href) && hero.buttons.some(item => item.href === '#installation')) return [];
+      return [{
+        href: demoGallery && isDefaultDemoButton(button, index, i18n) ? demoGallery : resolveAction(button.href),
+        label: demoActionHidden(button.href) ? t('gallery.installCadrora') : galleryActionHidden(button.href) ? portfolioLabel : button.labels[language],
+        variant: button.variant,
+      }];
+    })
     : [siteProfile.home.primaryAction, siteProfile.home.secondaryAction].map((action, index) => ({
       action: galleryActionHidden(action.href) || demoActionHidden(action.href) ? undefined : action,
       href: product && action.href === '#demo' && demoGallery ? demoGallery : resolveAction(action.href),
@@ -124,13 +132,13 @@ export function DefaultHomePage() {
                 height={853} immediate onVisualReady={markHeroPhotoReady} visualReadyAt="display" priority sizes={editorial ? '100vw' : '(max-width: 48rem) 100vw, 42vw'} width={1280}
                 responsiveSizes={editorial ? HOME_HERO_RESPONSIVE_SIZES : undefined}
                 sources={homeHeroSources(settings.data)} />
-              {product && demoGallery && !heroText ? <figcaption>
+              {defaultCaption && demoGallery && heroActions.some(action => action.href === demoGallery) ? <figcaption>
                 <Link data-marketing-action="demo_public" to={demoGallery}>
                   <span>{caption}</span>
                   <strong>{t('gallery.heroCollection')}</strong>
                   <ChevronRightIcon />
                 </Link>
-              </figcaption> : caption && (!product || heroText) ? <figcaption>{caption}</figcaption> : null}
+              </figcaption> : caption && !defaultCaption ? <figcaption>{caption}</figcaption> : null}
               {siteProfile.heroAccentImageUrl && !editorial ? <div className="site-hero__ai-card">
                 <BrandPhoto alt="" className="site-hero__accent-photo" immediate sizes="56px" src={siteProfile.heroAccentImageUrl} />
                 <div><span>{t('gallery.heroAiLabel')}</span><strong>{t('gallery.heroAiValue')}</strong></div>

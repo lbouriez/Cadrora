@@ -27,7 +27,7 @@ export function worksheet(model, translations) {
       root.querySelector('[role=status]').textContent = strings.invalid;
       return;
     }
-    const value = { format: 'cadrora-pilot-2', rows };
+    const value = { format: model.format, rows };
     const blob = new Blob([JSON.stringify(value, null, 2) + '\n'], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = create(root, 'a');
@@ -130,6 +130,9 @@ export function worksheet(model, translations) {
       const card = create(work, 'fieldset');
       create(card, 'legend', t[section]);
       create(card, 'p', t[section + 'Text']);
+      if (section === 'observation' && rows[selected].previousHelp) {
+        create(card, 'p', t.previousHelp + ' · ' + t.options[rows[selected].previousHelp], 'privacy');
+      }
       const grid = create(card, 'div', '', 'grid');
       for (const [key, range] of Object.entries(fields)) {
         const label = create(grid, 'label', t[key]);
@@ -149,13 +152,11 @@ export function worksheet(model, translations) {
         input.value = rows[selected][key];
         input.addEventListener('input', () => {
           rows[selected][key] = input.value;
-          if (key === 'privacyStop') {
-            rows[selected].verified = input.value === 'yes' ? 'no' : '';
-            if (input.value === 'yes') {
-              for (const field of ['configured', 'ownerChoices', 'fourth', 'withdrawn']) {
-                const control = work.querySelector('[name=' + field + ']');
-                if (!control.value) control.value = rows[selected][field] = 'unobserved';
-              }
+          if (key === 'privacyStop' && input.value === 'yes') {
+            rows[selected].verified = 'no';
+            for (const field of ['configured', 'ownerChoices', 'fourth', 'withdrawn', 'followupHelp']) {
+              const control = work.querySelector('[name=' + field + ']');
+              if (!control.value) control.value = rows[selected][field] = 'unobserved';
             }
           }
           input.setAttribute('aria-invalid', String(numeric && !!input.value && (!input.validity.valid || !/^(0|[1-9]\d*)$/u.test(input.value))));
