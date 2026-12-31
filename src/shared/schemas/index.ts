@@ -14,3 +14,5 @@ export * from './primitives';
 export * from './site';
 export * from './services';
 export * from './workerErrors';
+
+export * from './selection';

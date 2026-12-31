@@ -20,6 +20,7 @@ export interface EventRow {
   nearby_search_enabled: number;
   show_photo_metadata: number;
   retouch_selection_enabled: number;
+  selection_quota?: number | null;
   show_on_gallery_page: number;
   keep_originals: number;
   retention_days: number | null;
@@ -56,6 +57,7 @@ export function eventFromRow(row: EventRow): Event {
     nearbySearchEnabled: row.nearby_search_enabled === 1,
     showPhotoMetadata: row.show_photo_metadata === 1,
     retouchSelectionEnabled: row.retouch_selection_enabled === 1,
+    ...(row.selection_quota && row.access === 'protected' ? { selectionQuota: row.selection_quota } : {}),
     showOnGalleryPage: row.show_on_gallery_page === 1,
     keepOriginals: row.keep_originals === 1,
     retentionDays: row.retention_days,
@@ -95,6 +97,8 @@ export function toPublicEvent(event: Event, coverRevision: number | null = null)
     nearbySearchEnabled: event.nearbySearchEnabled,
     showPhotoMetadata: event.showPhotoMetadata,
     retouchSelectionEnabled: event.retouchSelectionEnabled,
+    ...(event.selectionQuota && event.access === 'protected' && event.retouchSelectionEnabled
+      ? { selectionQuota: event.selectionQuota } : {}),
     createdAt: event.createdAt,
     retentionDays: event.retentionDays,
     ...deadlineFields(event),

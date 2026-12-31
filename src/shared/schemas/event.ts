@@ -1,5 +1,6 @@
 import { z } from '../zod';
 
+import { SelectionQuotaSchema } from './selection';
 import { IdSchema, IsoDateTimeSchema, SlugSchema } from './primitives';
 
 export const EventVisibilitySchema = z.enum(['draft', 'published', 'unlisted']);
@@ -27,6 +28,7 @@ export const EventSchema = z.object({
   nearbySearchEnabled: z.boolean(),
   showPhotoMetadata: z.boolean(),
   retouchSelectionEnabled: z.boolean(),
+  selectionQuota: SelectionQuotaSchema.optional(),
   showOnGalleryPage: z.boolean(),
   keepOriginals: z.boolean(),
   retentionDays: z.number().int().positive().nullable(),

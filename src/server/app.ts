@@ -20,6 +20,7 @@ import {
 } from './middleware';
 import { ogMetadata } from './middleware/ogMetadata';
 import { runMaintenance } from './maintenance';
+import { registerSharedSelectionRoutes } from './routes/sharedSelection';
 import { registerAdminEventRoutes } from './routes/admin/galleries';
 import { registerAdminWorkerErrorRoutes } from './routes/admin/workerErrors';
 import { adminAuthRouter } from './routes/admin/auth';
@@ -81,6 +82,7 @@ registerPublicRoutes(app, {
     );
   },
 });
+registerSharedSelectionRoutes(app);
 registerAdminEventRoutes(app);
 registerAdminWorkerErrorRoutes(app);
 registerMaintenanceRoutes(app);

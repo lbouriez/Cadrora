@@ -20,6 +20,7 @@ export const PublicEventSchema = EventSchema.pick({
   nearbySearchEnabled: true,
   showPhotoMetadata: true,
   retouchSelectionEnabled: true,
+  selectionQuota: true,
   createdAt: true,
   retentionDays: true,
   revision: true,
