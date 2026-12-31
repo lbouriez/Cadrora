@@ -30,6 +30,12 @@ La suite `compact-header-site-profile.spec.ts` couvre le header compact sur les 
 
 ## Couverture actuelle
 
+### Accueil d’Atelier Giulia
+
+Le profil suit [ADR-055](../decisions/ADR-055-atelier-direction-a.md). La première séance présente son titre et son bouton dans la langue choisie, sans paragraphe d’introduction. `showcase-copy-site-profile.spec.ts` vérifie ce contenu en français et en anglais lorsque le catalogue est indisponible.
+
+`site-profile.spec.ts` vérifie qu’une impulsion de molette suivie de trois impulsions résiduelles avance d’une seule séance. Elles sont envoyées ensemble pour que la latence du pilote ne les transforme pas en gestes distincts. Sur téléphone, un glissement de plus de 300 ms avance ou recule lorsque la distance retenue par Swiper atteint 10 % de la hauteur de la diapositive. Une petite dérive du doigt durant un appui doit laisser la séance en place. Le test vérifie les deux distances et la navigation avec réduction des animations.
+
 ### Premier rendu du build de production
 
 Le serveur de developpement ne contient pas le HTML localise genere apres le build. La suite ciblee `startup-build.spec.ts` utilise donc `vite preview` pour verifier le premier affichage : JavaScript retarde puis libere, couleurs du profil, FR/EN, bureau/mobile, API indisponible et navigation au clavier sans JavaScript.

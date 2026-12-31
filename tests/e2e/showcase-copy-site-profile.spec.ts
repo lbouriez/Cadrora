@@ -26,8 +26,13 @@ for (const language of ['fr', 'en'] as const) {
     await assertNoHorizontalOverflow(page);
     if (atelier) {
       await expect(page.locator('.session-story')).toBeVisible();
-      await expect(page.locator('.session-story__introduction')).toContainText(language === 'fr'
-        ? 'racontez-nous votre projet' : 'tell us about your plans');
+      // ADR-055 keeps Atelier's introduction in the page metadata, outside the slide.
+      await expect(page.locator('.session-story__introduction')).toHaveCount(0);
+      const active = page.locator('.swiper-slide-active');
+      await expect(active.getByRole('heading', { level: 1 })).toHaveText(language === 'fr'
+        ? 'Mariages et événements' : 'Weddings & events');
+      await expect(active.getByRole('button', { name: language === 'fr'
+        ? 'Découvrir cette séance' : 'Explore this session', exact: true })).toBeVisible();
       await expect(page.locator('#demo')).toHaveCount(0);
     } else {
       const french = language === 'fr';

@@ -195,7 +195,9 @@ export function VerticalStorySlider({ label, slides, className, slideClassName,
       direction={direction}
       enabled={!interactionDisabled}
       followFinger={false}
-      longSwipes={false}
+      // Swiper treats a drag over 300 ms as a long swipe. Keep deliberate
+      // slow gestures usable while ignoring a small drift during a press.
+      longSwipesRatio={0.1}
       modules={[Mousewheel, Parallax]}
       mousewheel={{ forceToAxis: direction === 'vertical', releaseOnEdges: false }}
       observeParents

@@ -388,7 +388,7 @@ test('even strong wheel or finger gestures settle on exactly one session', async
   await expect(footer).toHaveAttribute('inert');
   const viewport = page.viewportSize();
   const height = viewport?.height ?? 844;
-  const gesture = async (direction: 1 | -1) => {
+  const gesture = async (direction: 1 | -1, touch: 'flick' | 'slow' | 'drift' = 'flick') => {
     await expect.poll(() => page.locator('.vertical-story-slider').evaluate(element =>
       (element as HTMLElement & { swiper: { animating: boolean } }).swiper.animating)).toBe(false);
     const mastheadBox = (await page.locator('.public-masthead').boundingBox())!;
@@ -401,9 +401,11 @@ test('even strong wheel or finger gestures settle on exactly one session', async
     if (testInfo.project.name === 'mobile-chromium') {
       const session = await page.context().newCDPSession(page);
       const width = viewport?.width ?? 390;
-      const travel = Math.min(180, (contentBox.y - photoTop) * 0.7);
+      const travel = Math.min(touch === 'drift' ? 36 : 180, (contentBox.y - photoTop) * 0.7);
       const startY = y + direction * travel / 2;
       await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: width / 2, y: startY, id: 0 }] });
+      // Exercise both sides of Swiper's distance threshold after its 300 ms cutoff.
+      if (touch !== 'flick') await page.waitForTimeout(350);
       for (let step = 1; step <= 5; step += 1) {
         await session.send('Input.dispatchTouchEvent', {
           type: 'touchMove', touchPoints: [{ x: width / 2, y: startY - direction * travel * step / 5, id: 0 }],
@@ -414,11 +416,9 @@ test('even strong wheel or finger gestures settle on exactly one session', async
       await session.detach();
     } else {
       await page.mouse.move((viewport?.width ?? 1_440) / 2, y);
-      await page.mouse.wheel(0, direction * height * 3);
-      for (let pulse = 0; pulse < 3; pulse += 1) {
-        await page.mouse.wheel(0, direction * 150);
-        await page.waitForTimeout(40);
-      }
+      // Queue one burst. Waiting for every browser round trip can stretch
+      // the last pulse beyond the transition and start a second gesture.
+      await Promise.all([height * 3, 150, 150, 150].map(delta => page.mouse.wheel(0, direction * delta)));
     }
     await page.waitForTimeout(1_300);
   };
@@ -426,15 +426,19 @@ test('even strong wheel or finger gestures settle on exactly one session', async
     await expect(page.locator('.session-story__panel').nth(index)).toHaveClass(/swiper-slide-active/u);
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   };
+  if (testInfo.project.name === 'mobile-chromium') {
+    await gesture(1, 'drift');
+    await settledAt(0);
+  }
   await gesture(1);
   await settledAt(1);
   await expect(page.locator('.session-story__panel').nth(1).locator('.session-story__content'))
     .toHaveCSS('opacity', '1');
-  await gesture(1);
+  await gesture(1, 'slow');
   await settledAt(2);
   await expect(footer).toBeVisible();
   await expect(footer).not.toHaveAttribute('inert');
-  await gesture(-1);
+  await gesture(-1, 'slow');
   await settledAt(1);
   await expect(footer).toBeHidden();
   await expect(footer).toHaveAttribute('inert');
