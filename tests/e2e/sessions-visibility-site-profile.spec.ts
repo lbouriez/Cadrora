@@ -79,6 +79,10 @@ for (const language of ['fr', 'en'] as const) {
 
 for (const enabled of [false, true]) {
   test(`optional page links stay hidden during a slow settings load then follow enabled=${enabled}`, async ({ page }) => {
+    // Count the simulated delay from the loaded page. Cold compilation can
+    // otherwise consume the separate 15 s metadata deadline before this test.
+    await page.clock.install({ time: 0 });
+    await page.clock.pauseAt(60_000);
     let release = () => {};
     const ready = new Promise<void>((resolve) => { release = resolve; });
     await page.route('**/api/v1/site', async (route) => {
@@ -97,9 +101,10 @@ for (const enabled of [false, true]) {
       await page.goto('/', { waitUntil: 'domcontentloaded' });
       await expect(page.locator('.site-startup--overlay')).toBeVisible();
       await expect(optional).toHaveCount(0);
-      await page.waitForTimeout(2100);
+      await page.clock.runFor(2100);
       await expect(optional).toHaveCount(0);
       release();
+      await page.clock.resume();
       await expect(page.locator('.public-brand__name')).toHaveText('Studio');
       if (enabled) {
         await expect(page.locator('.public-nav a[href$="/services"]')).toHaveCount(1);
