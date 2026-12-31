@@ -47,9 +47,23 @@ describe.skipIf(process.platform !== 'linux')('Ubuntu workflow shell commands', 
     const result = run('npx() { printf "%s\\n" "$@"; }\n' + spec, { CADRORA_SITE: site });
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout.trim().split('\n')).toEqual([
-      'playwright', 'test', 'performance-site-profile', 'request-policy-site-profile', 'service-loading-site-profile',
-      ...(site === 'studio' ? ['selected-site-profile', 'editorial-site-profile', 'studio-site-profile']
+      'playwright', 'test', 'performance-site-profile', 'request-policy-site-profile', 'service-loading-site-profile', 'contact-site-profile',
+      ...(site === 'studio' ? ['selected-site-profile', 'editorial-site-profile', 'studio-site-profile',
+        'service-photo-site-profile', 'session-pricing-site-profile', 'session-details-site-profile']
         : ['public-website', 'public-quality', 'editorial-site-profile', 'showcase-copy-site-profile', 'import-journal-storage']),
+      '--project=desktop-chromium', '--project=mobile-chromium', '--reporter=dot',
+    ]);
+  });
+
+  it('keeps both browser sizes and the session and contact checks in the extended publication smoke test', () => {
+    const script = step('publish-site', 'Check the selected studio on desktop and phone');
+    const result = run('npx() { printf "%s\\n" "$@"; }\n' + script, {});
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim().split('\n')).toEqual([
+      'playwright', 'test', 'tests/e2e/site-profile.spec.ts', 'tests/e2e/service-photo-site-profile.spec.ts',
+      'tests/e2e/sessions-visibility-site-profile.spec.ts', 'tests/e2e/session-pricing-site-profile.spec.ts',
+      'tests/e2e/session-details-site-profile.spec.ts', 'tests/e2e/contact-site-profile.spec.ts',
+      'tests/e2e/showcase-copy-site-profile.spec.ts',
       '--project=desktop-chromium', '--project=mobile-chromium', '--reporter=dot',
     ]);
   });

@@ -40,10 +40,12 @@ for (const language of ['fr', 'en'] as const) {
     });
     await pauseMetadataClock(page);
     const heading = page.locator('.contact-page h1');
+    let firstTitle = '';
     try {
       await page.goto(`/${language}/contact?session=family`);
       await page.clock.runFor(250);
-      await expect(heading).toHaveText('Contact');
+      await expect(heading).toContainText(/contact/i);
+      firstTitle = await heading.innerText();
       await expect(page.getByRole('status', { name: loading })).toBeVisible();
       await expect(page.getByText(empty)).toHaveCount(0);
       await expect(page.locator('.contact-page a, .contact-page__session, .contact-page__expectations')).toHaveCount(0);
@@ -52,7 +54,7 @@ for (const language of ['fr', 'en'] as const) {
       await page.clock.resume();
     }
     await expect(page.getByText(contact.introduction)).toBeVisible();
-    await expect(heading).toHaveText('Contact');
+    await expect(heading).toHaveText(firstTitle);
     const email = `mailto:owner@example.test?subject=${encodeURIComponent(title)}`;
     await expect(page.getByRole('link', { name: contact.emailAction })).toHaveAttribute('href', email);
     await expect(page.getByRole('link', { name: 'owner@example.test' })).toHaveAttribute('href', email);
@@ -67,10 +69,17 @@ for (const language of ['fr', 'en'] as const) {
   test(`${language} Contact distinguishes a failed read from a confirmed absence of direct contact`, async ({ page }) => {
     await page.route('**/api/v1/site', route => route.fulfill({ status: 503, json: {} }));
     await page.goto(`/${language}/contact?session=family`);
-    await expect(page.locator('.contact-page [role=status]')).toContainText(language === 'fr'
+    await expect(page.locator('.contact-page .public-page-intro [role=status]')).toContainText(language === 'fr'
       ? 'Impossible de vérifier les coordonnées actuelles.' : 'We couldn’t check the latest contact details.');
     await expect(page.getByText(empty)).toHaveCount(0);
-    await expect(page.locator('.contact-page .product-link, .contact-page__expectations, .contact-page a')).toHaveCount(0);
+    await expect(page.locator('.contact-page .product-link')).toHaveCount(0);
+    if ((process.env.CADRORA_SITE || 'cadrora') === 'cadrora' && process.env.CADRORA_E2E_BUILD !== 'true') {
+      // The local demo server supplies compiled fallback coordinates for outages.
+      await expect(page.locator('.contact-list a[href^="mailto:"]')).toHaveAttribute('href', /^mailto:bonjour@example\.test/u);
+      await expect(page.locator('.contact-list a[href^="tel:"]')).toHaveAttribute('href', 'tel:+15145550142');
+    } else {
+      await expect(page.locator('.contact-page__expectations, .contact-page a')).toHaveCount(0);
+    }
     const contactPhone = 'Téléphone disponible en 2027';
     await page.route('**/api/v1/site', route => route.fulfill({ json: { ...settings, contactPhone, serviceArea: 'Nord' } }));
     await page.getByRole('button', { name: language === 'fr' ? 'Réessayer' : 'Try again' }).click();

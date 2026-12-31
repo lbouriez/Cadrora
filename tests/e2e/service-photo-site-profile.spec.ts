@@ -1,4 +1,5 @@
-import { assertNoHorizontalOverflow, expect, test } from './fixtures';
+import { assertNoHorizontalOverflow, expect, sessionButtonName, test } from './fixtures';
+import { simulateMissingHomeSnapshot } from './homeDocument';
 
 const siteSettings = {
   siteName: 'Photo studio', defaultLanguage: 'fr', enabledLanguages: ['fr', 'en'],
@@ -113,7 +114,8 @@ test('owner can preview and save a phone focal point without another image uploa
   await expect(compression).toHaveValue('lighter');
   const mobile = editor.getByLabel(english ? 'Phone focal point' : 'Point d’ancrage sur téléphone', { exact: true });
   await expect(mobile).toHaveValue('');
-  await page.getByLabel(english ? 'Default focal point' : 'Point d’ancrage par défaut', { exact: true }).selectOption('top');
+  const desktop = editor.getByLabel(english ? 'Default focal point' : 'Point d’ancrage par défaut', { exact: true });
+  await desktop.selectOption('top');
   await mobile.selectOption('bottom');
   const preview = editor.locator('.session-story--preview');
   await expect(preview.locator('img')).toHaveCount(2);
@@ -128,7 +130,7 @@ test('owner can preview and save a phone focal point without another image uploa
   expect(fontSize).toBeLessThanOrEqual((box?.width ?? 0) * 0.13);
   await assertNoHorizontalOverflow(page);
   await preview.screenshot({ path: testInfo.outputPath('phone-preview.png') });
-  await page.getByRole('button', { name: english ? 'Save session' : 'Enregistrer la séance', exact: true }).click();
+  await editor.getByRole('button', { name: english ? 'Save session' : 'Enregistrer la séance', exact: true }).click();
   await expect.poll(() => card.mobilePhotoAlignment).toBe('bottom');
   expect(card.photoAlignment).toBe('top');
   expect(writes).toEqual(['/api/v1/admin/services/maternity']);
@@ -137,22 +139,43 @@ test('owner can preview and save a phone focal point without another image uploa
   await editor.locator('summary').focus();
   await page.keyboard.press('Space');
   await expect(editor).toHaveAttribute('open', '');
+  await expect(desktop).toHaveValue('top');
   await expect(mobile).toHaveValue('bottom');
+  await expect(preview.locator('img')).toHaveCount(2);
+  for (const image of await preview.locator('img').all()) await expect(image).toHaveCSS('object-position', '50% 100%');
 });
 
-
-test('Home-only session stays public on Home and Contact and is absent from Sessions', async ({ page }) => {
-  const card = { ...session(), enabled: false };
-  await page.route('**/api/v1/site', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...siteSettings, sessionsPageEnabled: true }) }));
-  await page.route('**/api/v1/services', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify([card]) }));
-  await page.route('**/service-media/**', (route) => route.fulfill({ contentType: 'image/svg+xml',
-    body: '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="853"><rect width="1280" height="853" fill="#aaa"/></svg>',
-  }));
-  await page.goto('/fr/');
-  await page.getByRole('button', { name: /nécessaire seulement|necessary only/i }).click();
-  await expect(page.getByRole('heading', { name: 'Maternité', exact: true })).toBeVisible();
-  await page.goto('/fr/contact?session=maternity');
-  await expect(page.locator('.contact-page__session')).toContainText('Maternité');
-  await page.goto('/fr/services');
-  await expect(page.locator('.service-detail-card')).toHaveCount(0);
-});
+for (const reachable of [true, false]) {
+  test(`Home-only session with ${reachable ? 'email' : 'no contact'} stays off Sessions`, async ({ page }) => {
+    const card = { ...session(), enabled: false };
+    await simulateMissingHomeSnapshot(page);
+    await page.route('**/api/v1/site', route => route.fulfill({ json: {
+      ...siteSettings, sessionsPageEnabled: true, contactEmail: reachable ? 'studio@example.org' : '', contactPhone: '',
+    } }));
+    await page.route('**/api/v1/services', route => route.fulfill({ json: [card] }));
+    await page.route('**/service-media/**', route => route.fulfill({ contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="853"><rect width="1280" height="853" fill="#aaa"/></svg>',
+    }));
+    await page.goto('/fr/');
+    await page.getByRole('button', { name: /nécessaire seulement|necessary only/i }).click();
+    await expect(page.getByRole('heading', { name: 'Maternité', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: sessionButtonName('fr', 'Maternité'), exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Maternité' });
+    await expect(dialog).toBeVisible();
+    const link = dialog.locator('a[href*="/contact"]');
+    if (reachable) {
+      await expect(link).toHaveAttribute('href', '/fr/contact?session=maternity');
+      await link.click();
+      await expect(page.locator('.contact-page__session')).toContainText('Maternité');
+      await expect(page.locator('.contact-list a[href^="mailto:"]')).toHaveAttribute('href', 'mailto:studio@example.org?subject=Maternit%C3%A9');
+    } else {
+      await expect(link).toHaveCount(0);
+      await page.goto('/fr/contact?session=maternity');
+      await expect(page.locator('.contact-page .product-link')).toHaveAttribute('href', '/fr');
+      await expect(page.locator('.contact-page__session, .contact-page a[href^="mailto:"], .contact-page a[href^="tel:"]')).toHaveCount(0);
+    }
+    await page.goto('/fr/services');
+    await expect(page.locator('.gallery-notice')).toContainText('Aucune séance à afficher');
+    await expect(page.locator('.service-detail-card')).toHaveCount(0);
+  });
+}
