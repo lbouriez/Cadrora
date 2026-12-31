@@ -5,7 +5,9 @@ import { useTranslation } from 'react-i18next';
 
 import { AdminSiteSettingsSchema, HomeHeroCopySchema, HomeHeroDestinationSchema, LanguageSchema } from '../../shared/schemas';
 import type { AdminSiteSettings, HomeHeroCopy, Language } from '../../shared/schemas';
-import { Button, Select } from '../components';
+import { homeHeroSources } from '../../shared/homeHeroPhoto';
+import { ServicePhotoAlignmentSchema } from '../../shared/schemas/services';
+import { Button, ProgressivePhoto, Select } from '../components';
 import { siteProfile } from '../public/siteProfile';
 import { LocalizedTextField } from './LocalizedTextField';
 import { useAdminDraft } from './useAdminDraft';
@@ -60,8 +62,10 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
   const [error, setError] = useState(false);
   const [saved, setSaved] = useState<'text' | 'photo' | null>(null);
   const [compression, setCompression] = useState<MarketingPhotoCompression>('balanced');
+  const studio = siteProfile.home.layout === 'studio';
   const destinations = HomeHeroDestinationSchema.options.filter((destination) =>
-    destination !== '/e/find-your-photos/find' || siteProfile.home.primaryAction.href === destination);
+    (!studio || !['#demo', '#installation', '#galleries'].includes(destination))
+    && (destination !== '/e/find-your-photos/find' || siteProfile.home.primaryAction.href === destination));
   const updateField = (language: Language, field: HeroField, value: string) => {
     setCopy((previous) => ({ ...previous, [language]: { ...previous[language], [field]: value } }));
     setSaved(null);
@@ -147,6 +151,7 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
             primaryLanguage={primaryLanguage} required values={button.labels} />
           <Select disabled={busy || readOnly} label={t('admin.homeHero.buttonDestination', { number: index + 1 })}
             onChange={(event) => updateButton(index, { href: event.target.value as HomeHeroCopy['buttons'][number]['href'] })} value={button.href}>
+            {!destinations.includes(button.href) ? <option disabled value={button.href}>{button.href}</option> : null}
             {destinations.map((destination) => <option disabled={!settings.galleryDirectoryEnabled
               && (destination === '/galleries' || destination === '#galleries' || destination.startsWith('/e/'))}
               key={destination} value={destination}>{t(`admin.homeHero.destinations.${destination.replaceAll('/', '_').replace('#', 'section_')}`)}</option>)}
@@ -164,7 +169,21 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
       <label className="field"><span className="field__label">{t('admin.homeHero.photo')}</span>
         <input accept="image/jpeg,image/png,image/webp" className="field__input" disabled={busy || readOnly} onChange={(event) => { void upload(event); }} type="file" />
       </label>
-      <img alt="" className="admin-service-editor__preview" src={`/home-hero-image/preview?v=${settings.homeHeroImageRevision ?? 0}`} />
+      {studio ? <>
+        <Select disabled={busy || readOnly} label={t('admin.serviceEditor.mobileAlignment')}
+          onChange={event => {
+            const value = event.target.value;
+            setCopy(previous => ({ ...previous, mobilePhotoAlignment: value ? ServicePhotoAlignmentSchema.parse(value) : undefined }));
+            setSaved(false);
+          }} value={copy.mobilePhotoAlignment ?? ''}>
+          <option value="">{t('admin.serviceEditor.sameAlignment')}</option>
+          {ServicePhotoAlignmentSchema.options.map(alignment => <option key={alignment} value={alignment}>{t(`admin.serviceEditor.alignment.${alignment}`)}</option>)}
+        </Select>
+        <figure className="studio-crop" data-phone-focus={copy.mobilePhotoAlignment ?? (settings.homeHeroImageRevision ? 'center' : 'sample')}>
+          <ProgressivePhoto alt="" height={853} sizes="360px" sources={homeHeroSources(settings)} width={1280} />
+          <figcaption>{t('admin.serviceEditor.mobilePreview')}</figcaption>
+        </figure>
+      </> : <img alt="" className="admin-service-editor__preview" src={`/home-hero-image/preview?v=${settings.homeHeroImageRevision ?? 0}`} />}
       <p className="field__hint">{t('admin.homeHero.photoHint')}</p>
       <div className="admin-service-editor__actions">
         <Button disabled={busy || readOnly} onClick={() => { void save(); }}>{t('admin.homeHero.save')}</Button>

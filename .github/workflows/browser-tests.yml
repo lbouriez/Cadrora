@@ -37,6 +37,6 @@ jobs:
           if [ "$CADRORA_SITE" = "cadrora" ]; then
             specs="$specs public-website public-quality editorial-site-profile showcase-copy-site-profile"
           else
-            specs="$specs selected-site-profile"
+            specs="$specs selected-site-profile editorial-site-profile studio-site-profile"
           fi
           npx playwright test $specs --project=desktop-chromium --project=mobile-chromium --reporter=dot

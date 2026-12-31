@@ -1,5 +1,18 @@
 export const homeHeroResources = {
   en: { admin: { homeHero: {
+    launch: {
+      title: 'Before sharing your site',
+      contact: 'Add a public email address or phone number to enable contact links.',
+      configured: 'Check your public contact details.',
+      area: 'Add your service area to the introduction.',
+      home: 'Replace the example cover photo and write its description.',
+      frame: 'Review the cover and phone crop.',
+      sessions: 'Choose your featured sessions, replace sample photos and check prices, currency and inclusions.',
+      portrait: 'Choose your own portrait. About shows text alone until you add a photo.',
+      about: 'Check your portrait and introduction.',
+      work: 'Publish a collection with photos to show your work. Empty galleries and portfolios stay out of the menu.',
+      preview: 'Preview your site',
+    },
     sectionTitle: 'Home introduction',
     hint: 'Edit the opening text, buttons and photo. Save this section separately from the other site settings. The photo is resized in your browser before upload.',
     label: 'Small heading', title: 'Title', description: 'Introductory text',
@@ -21,6 +34,19 @@ export const homeHeroResources = {
     },
   } } },
   fr: { admin: { homeHero: {
+    launch: {
+      title: 'Avant de partager votre site',
+      contact: 'Ajoutez un courriel public ou un téléphone pour activer les liens de contact.',
+      configured: 'Vérifiez vos coordonnées publiques.',
+      area: 'Ajoutez votre zone de déplacement à l’introduction.',
+      home: 'Remplacez la photo d’accueil et rédigez sa description.',
+      frame: 'Vérifiez la photo d’accueil et son cadrage sur téléphone.',
+      sessions: 'Choisissez vos séances à la une, remplacez les photos d’exemple et vérifiez les tarifs, la devise et les prestations incluses.',
+      portrait: 'Choisissez votre portrait. La page À propos reste sans photo en attendant votre choix.',
+      about: 'Vérifiez votre portrait et votre présentation.',
+      work: 'Publiez une collection avec des photos pour montrer votre travail. Les galeries et portfolios vides restent hors du menu.',
+      preview: 'Prévisualisez votre site',
+    },
     sectionTitle: 'Introduction de l’accueil',
     hint: 'Modifiez le texte d’ouverture, les boutons et la photo. Enregistrez cette section séparément des autres réglages du site. La photo est redimensionnée dans votre navigateur avant l’envoi.',
     label: 'Petit titre', title: 'Titre', description: 'Texte d’introduction',

@@ -691,3 +691,22 @@
 
 .admin-service-framing__default { width: min(100%, 20rem); aspect-ratio: 3 / 2; }
 .admin-service-framing__default .admin-service-editor__preview { width: 100%; height: 100%; }
+
+.studio-launch {
+  padding: var(--space-5);
+  margin: var(--space-4) 0;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+.studio-launch h2 { font-size: 1.2rem; margin: 0; }
+.studio-launch ol { display: grid; margin-bottom: 0; gap: var(--space-3); padding-inline-start: var(--space-5); }
+.studio-launch p { margin: var(--space-1) 0; color: var(--color-text-muted); }
+.studio-launch a { color: var(--color-primary); text-decoration: underline; text-underline-offset: .18em; }
+.studio-launch a[target] { padding-inline: var(--space-2); }
+.studio-sample { display: inline-block; margin-left: var(--space-2); font-size: .875rem; color: var(--color-text-muted); }
+.studio-crop { max-width: 23rem; margin: 0; }
+.studio-crop .progressive-photo { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.studio-crop .progressive-photo img { object-position: var(--phone-position); }
+.studio-crop figcaption { color: var(--color-text-muted); font-size: .875rem; }

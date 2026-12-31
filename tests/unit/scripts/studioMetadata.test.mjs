@@ -33,6 +33,7 @@ describe('studio documents before JavaScript', () => {
           const url = (language) => 'https://photos.example.test/' + language + '/' + path;
           const copy = metadata.pages[page][lang];
           expect(document.documentElement.lang).toBe(lang);
+          expect(document.querySelector('a[href*="/contact"], a[href*="/portfolio"]')).toBeNull();
           expect(document.title).toBe(copy.title);
           expect(document.title).toContain(name);
           expect(attr('meta[name=description]')).toBe(copy.description);

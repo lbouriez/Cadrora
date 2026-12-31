@@ -19,6 +19,10 @@ try {
     await db.batch([...statements(sql), db.prepare('INSERT INTO d1_migrations(name) VALUES (?)').bind(file)]);
   }
 
+  if (process.env.CADRORA_SITE === 'studio') {
+    await db.batch(statements(await readFile('sites/studio/initial-settings.sql', 'utf8')));
+  }
+
   // The portfolio document resolves in D1 before browser API interception.
   // Keep its initial metadata consistent with the public-website fixture.
   if ((process.env.CADRORA_SITE || 'cadrora') === 'cadrora') await db.batch(statements(`

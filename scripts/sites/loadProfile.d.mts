@@ -1,5 +1,6 @@
 export interface SiteManifest {
   id: string;
+  heroImageUrl: string;
   name: string;
   document: { description: string; themeColor: string; icon: string | null; fonts?: readonly string[] };
   defaultLanguage?: 'fr' | 'en';

@@ -5,13 +5,17 @@ import { Modal } from '../components';
 import type { ServiceCard } from '../../shared/schemas/services';
 import { localizedMarketingPath } from './localizedMarketingPath';
 import { serviceText } from './serviceCatalog';
+import { studioLayout } from './studioLinks';
 import { siteProfile } from './siteProfile';
 
 /** One session-detail experience for Home cards, Home slides, and the full catalog. */
-export function SessionDetailsModal({ card, onClose }: { card: ServiceCard | null; onClose: () => void }) {
+export function SessionDetailsModal({ card, onClose, contactAvailable = true }: { card: ServiceCard | null; contactAvailable?: boolean; onClose: () => void }) {
   const { i18n, t } = useTranslation();
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
   const copy = card ? serviceText(card, language, (key) => t(key)) : null;
+  const sample = studioLayout && card?.isBuiltin && !card.copy;
+  const duration = sample ? '' : copy?.duration;
+  const price = sample ? contactAvailable ? t('gallery.priceOnRequest') : '' : copy?.priceRange;
   const contactPath = (tariff?: number) => `${localizedMarketingPath('/contact', language)}?${new URLSearchParams({
     session: card?.id ?? '', ...(tariff === undefined ? {} : { tariff: String(tariff) }),
   })}`;
@@ -21,18 +25,18 @@ export function SessionDetailsModal({ card, onClose }: { card: ServiceCard | nul
     {copy && card ? <div className="service-details-modal__body">
       <div className="service-details-modal__summary">
         <p>{copy.shortDescription}</p>
-        {copy.duration || copy.priceRange ? <dl className="service-details-modal__facts">
-          {copy.duration ? <div><dt>{t('gallery.servicesPage.durationLabel')}</dt><dd>{copy.duration}</dd></div> : null}
-          {copy.priceRange ? <div><dt>{t('gallery.servicesPage.priceLabel')}</dt><dd>{copy.priceRange}</dd></div> : null}
+        {duration || price ? <dl className="service-details-modal__facts">
+          {duration ? <div><dt>{t('gallery.servicesPage.durationLabel')}</dt><dd>{duration}</dd></div> : null}
+          {price ? <div><dt>{t('gallery.servicesPage.priceLabel')}</dt><dd>{price}</dd></div> : null}
         </dl> : null}
         {card.bookingUrl ? <>
           <a className="button button--primary" href={card.bookingUrl} rel="noopener noreferrer" referrerPolicy="no-referrer">
             {t('gallery.servicesPage.booking')}
           </a>
           <small>{t('gallery.servicesPage.bookingSite', { host: new URL(card.bookingUrl).hostname })}</small>
-        </> : <Link className="button button--primary" onClick={onClose} to={contactPath()}>{contactLabel}</Link>}
+        </> : contactAvailable ? <Link className="button button--primary" onClick={onClose} to={contactPath()}>{contactLabel}</Link> : null}
       </div>
-      {copy.illustrativeExample ? <p className="service-details-modal__example-note">{t('gallery.servicesPage.exampleNotice')}</p> : null}
+      {copy.illustrativeExample && !sample ? <p className="service-details-modal__example-note">{t('gallery.servicesPage.exampleNotice')}</p> : null}
       {copy.tariffs.length ? <section className="service-details-modal__pricing" aria-label={t('gallery.servicesPage.tariffsLabel')}>
           <h3>{t('gallery.servicesPage.tariffsLabel')}</h3>
           <ul className="service-details-modal__tariffs">
@@ -40,10 +44,10 @@ export function SessionDetailsModal({ card, onClose }: { card: ServiceCard | nul
               <h4>{tariff.name}</h4>
               <p className="service-details-modal__price">{tariff.price}</p>
               <p>{tariff.summary}</p>
-              <Link aria-label={t('gallery.servicesPage.tariffContactName', { tariff: tariff.name })}
+              {contactAvailable ? <Link aria-label={t('gallery.servicesPage.tariffContactName', { tariff: tariff.name })}
                 className="button button--secondary" onClick={onClose} to={contactPath(index)}>
                 {t(siteProfile.demo.enabled ? 'gallery.sampleContact' : 'gallery.servicesPage.tariffContact')}
-              </Link>
+              </Link> : null}
             </li>)}
           </ul>
         </section> : null}

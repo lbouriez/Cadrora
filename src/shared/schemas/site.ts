@@ -1,5 +1,6 @@
 import { z } from '../zod';
 
+import { ServicePhotoAlignmentSchema } from './services';
 import { IdSchema, IsoDateTimeSchema, LanguageSchema } from './primitives';
 
 export const ThemeModeSchema = z.enum(['light', 'dark', 'both', 'system']);
@@ -50,6 +51,7 @@ const CurrentHomeHeroCopySchema = z.object({
   fr: HomeHeroLanguageSchema,
   en: HomeHeroLanguageSchema,
   buttons: z.array(HomeHeroButtonSchema).max(6),
+  mobilePhotoAlignment: ServicePhotoAlignmentSchema.optional(),
 }).strict();
 const LegacyHomeHeroLanguageSchema = HomeHeroLanguageSchema.extend({
   primaryButtonLabel: z.string().min(1).max(60),
@@ -73,7 +75,7 @@ export const HomeHeroCopySchema = z.union([CurrentHomeHeroCopySchema, LegacyHome
       ...(legacy.showSecondary ? [{ labels: { fr: secondaryFr, en: secondaryEn }, href: legacy.secondaryHref, variant: 'secondary' as const }] : []),
     ],
   };
-})]);
+})]).pipe(CurrentHomeHeroCopySchema);
 
 export const SiteCopyLanguageSchema = z.object({
   description: z.string().min(1).max(300).optional(),

@@ -48,10 +48,12 @@ export default defineConfig(({ command, isPreview }) => ({
     cloudflare({
       ...(command === 'serve' && process.env.CADRORA_E2E_STATE
         ? { persistState: { path: process.env.CADRORA_E2E_STATE }, remoteBindings: false } : {}),
-      ...(command === 'serve' && !isPreview ? {
+      config: worker => ({
+        // Match the selected profile even when previewing a build outside the installer.
+        vars: { ...worker.vars, SITE_HERO_IMAGE_URL: site.heroImageUrl },
         // Localized documents and 404 files are generated only after a build.
-        config: { assets: { not_found_handling: 'single-page-application' } },
-      } : {}),
+        ...(command === 'serve' && !isPreview ? { assets: { not_found_handling: 'single-page-application' as const } } : {}),
+      }),
     }),
   ],
   server: {

@@ -30,6 +30,7 @@ import { selectionFence, useSelection } from '../selection/api';
 import { GuestSelection } from '../selection/GuestSelection';
 import { browserFavoritesKey, readBrowserFavorites, writeBrowserFavorites } from './browserFavorites';
 import { PublicLayout } from './PublicLayout';
+import { studioLayout, useStudioLinks } from './studioLinks';
 import { siteProfile } from './siteProfile';
 import { DemoSelections } from './DemoSelections';
 import { usePhotoColumns } from './usePhotoColumns';
@@ -129,9 +130,10 @@ export function GalleryPage() {
   const downloadAbort = useRef<AbortController | null>(null);
   const selectionToolbar = useRef<HTMLElement | null>(null);
   const siteSettings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, staleTime: 60_000 });
-  const backDestination = siteSettings.data?.galleryDirectoryEnabled === false
-    ? localizedMarketingPath('/portfolio', i18n.language) : '/galleries';
-  const backLabel = t(siteSettings.data?.galleryDirectoryEnabled === false ? 'gallery.backPortfolio' : 'gallery.backGalleries');
+  const links = useStudioLinks(siteSettings.data);
+  const showDirectory = studioLayout ? links.galleries : siteSettings.data?.galleryDirectoryEnabled !== false;
+  const backDestination = showDirectory ? '/galleries' : localizedMarketingPath(links.portfolio ? '/portfolio' : '/', i18n.language);
+  const backLabel = t(showDirectory ? 'gallery.backGalleries' : links.portfolio ? 'gallery.backPortfolio' : 'gallery.backHome');
   const event = useQuery({ queryKey: ['public-event', slug], queryFn: () => getPublicEvent(slug), enabled: slug.length > 0,
     retry: retryPublicGalleryRead });
   const lockedGalleryPreview = useQuery({

@@ -218,7 +218,13 @@
 .product-hosting__safeguards { margin-block: var(--space-2); line-height: 1.5; font-size: var(--text-sm); }
 .public-shell--editorial .service-card { display: flex; flex-direction: column; }
 .public-shell--editorial .service-card__copy { display: flex; flex: 1; flex-direction: column; align-items: start; }
+.public-shell--editorial .service-card__copy p { margin-bottom: var(--space-5); }
 .public-shell--editorial .service-card__copy .button { margin-top: auto; }
+.public-main:has(.site-hero--studio) .service-card__copy .button {
+  width: 100%;
+  padding-inline: var(--space-2);
+  font-size: .9375rem;
+}
 .demo-selections .site-eyebrow { color: var(--color-primary); }
 .demo-selections p { line-height: 1.6; }
 .demo-selections h3 { display: flex; align-items: center; justify-content: space-between; }
@@ -273,4 +279,45 @@
   .site-hero--split h1 { margin-block: .4rem .6rem; }
   .site-hero--split .site-hero__lead { font-size: .94rem; line-height: 1.35; }
   .site-hero--split .site-actions { margin-top: .7rem; }
+}
+
+.studio-work__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(18rem,100%),1fr));
+  gap: var(--space-6);
+}
+.studio-work__story { color: var(--color-text); text-decoration: none; overflow-wrap: anywhere; }
+.studio-work__story .progressive-photo { width: 100%; height: clamp(16rem,32vw,27rem); border-radius: var(--radius-sm); }
+.studio-work__story h3 { font-family: var(--font-display); font-size: clamp(1.6rem,2.8vw,2.25rem); font-weight: 400; margin: var(--space-4) 0; }
+.studio-work__story:hover h3 { color: var(--color-primary); text-decoration: underline; text-underline-offset: .18em; }
+.studio-work__story p { max-width: 58ch; color: var(--color-text-muted); line-height: 1.6; }
+.studio-work .product-link { margin-top: var(--space-4); }
+.site-hero--studio .site-eyebrow { overflow-wrap: anywhere; }
+.site-hero--studio .site-hero__art:not([data-phone-focus="sample"]) img { object-position: center; }
+.public-main:has(.site-hero--studio) .site-statement {
+  margin: 0;
+  padding: clamp(2.6rem,6vw,5rem) 5%;
+  background: var(--color-background);
+  text-align: center;
+  color: var(--color-text);
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+}
+.public-main:has(.site-hero--studio) .site-statement h2 {
+  max-width: 22ch; margin-inline: auto; font-size: clamp(2rem,4vw,3.6rem); color: var(--color-primary);
+}
+.public-main:has(.site-hero--studio) .site-statement p { margin-inline: auto; max-width: 55ch; color: var(--color-text); }
+.public-main:has(.site-hero--studio) .site-statement .site-eyebrow { color: var(--color-primary); }
+.public-main:has(.site-hero--studio) .site-contact-callout { margin: 0 0 var(--space-6); }
+.about-page--text .about-page__hero {
+  min-height: 0;
+  grid-template-columns: 1fr;
+  text-align: center;
+  padding-top: clamp(2rem,5vw,4.5rem);
+}
+.about-page--text .about-page__hero-copy { padding: 0; grid-row: 1; }
+.about-page--text h1 { max-width: 18ch; margin-inline: auto; color: var(--color-primary); }
+.about-page--text .about-page__story { max-width: 58ch; padding-top: var(--space-4); }
+@media (max-width: 54rem) {
+  .site-hero--studio .site-hero__art[data-phone-focus] img { object-position: var(--phone-position); }
 }
