@@ -27,6 +27,26 @@ async function saveCover(owner, gallery) {
   assert.equal(saved.coverPhotoId, cover.coverPhotoId);
   assert.equal((await request(owner, api)).body.title, title);
   console.log('A cover change preserved the draft and both edits survived a server read.');
+
+  const second = await owner.context().newPage();
+  try {
+    await second.goto(owner.url());
+    await second.locator('.admin-event-settings [name=title]').waitFor();
+    const revisedTitle = 'Titre du premier onglet';
+    await field.fill(revisedTitle);
+    const remote = await request(second, api, 'PATCH', { retentionDays: 7, expectedRevision: saved.revision });
+    assert.equal(remote.status, 200);
+    const [result] = await Promise.all([
+      owner.waitForResponse(r => r.url().endsWith(api) && r.request().method() === 'PATCH' && r.status() === 200),
+      form.locator('button[type=submit]').click(),
+    ]);
+    assert.deepEqual(result.request().postDataJSON(), { title: revisedTitle, expectedRevision: remote.body.revision });
+    const after = (await request(second, api)).body;
+    assert.equal(after.title, revisedTitle);
+    assert.equal(after.retentionDays, 7);
+    assert.equal(after.coverPhotoId, cover.coverPhotoId);
+    console.log('Two tabs preserved a title, a separate seven-day deadline and the selected cover.');
+  } finally { await second.close(); }
 }
 
 async function downloadBatch(owner, start, end) {

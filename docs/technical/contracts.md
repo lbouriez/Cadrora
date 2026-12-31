@@ -67,6 +67,8 @@ Hono implements the error boundary through `app.onError`; its module occupies th
 
 [ADR-060](../decisions/ADR-060-gallery-editor-and-sharing.md) changes the default `showOnGalleryPage` for new protected galleries and public-to-protected changes to false. Existing explicit listing choices remain valid. The owner preview mirrors the metadata available to anyone with the active link.
 
+[ADR-072](../decisions/ADR-072-gallery-edit-revisions.md) adds optional `expectedRevision` to gallery updates. The owner editor sends the revision and changed fields. A stale update returns 409 `GALLERY_REVISION_CONFLICT` without changing the gallery, visitor credentials or cache purge queue.
+
 ## Cache policy
 
 [ADR-058](../decisions/ADR-058-gallery-access-deadline.md) overrides the defaults below for galleries with a finite access window. Gallery responses, including media and directory pages containing such galleries, use `private, no-store`. Public events and protected previews gain optional `accessEndsAt` in UTC. A timed gallery is inaccessible from that instant even with a current grant.

@@ -67,6 +67,8 @@ Create a gallery before declaring an import. Creation accepts title, optional sl
 
 Gallery edits stay in memory in the current tab when you change the cover or revisit the gallery. Save before closing the tab. Signing out discards drafts. Re-enter any unsaved password after leaving the page.
 
+If another tab changes the gallery, independent edits can be saved together. For example, changing the title preserves a new access deadline. When the same options change in both tabs, choose **Use the latest settings** or **Keep my version**, check the result, then save. Re-enter a new guest password after resolving a conflict.
+
 After importing, open **Settings → Gallery cover** to choose one of that gallery's ready photos. For public galleries, the selected photo appears on the card once published and listed. The compact gallery header omits the cover. Draft and unlisted galleries remain absent from the public gallery listing. Listed password-protected galleries have generic locked cards. Anyone with an active link can read the title, date and description, even after the owner hides the card. Visitors still need a password to see the photos. Admin cover thumbnails stay behind admin authentication. If no cover is selected, a public card uses a neutral theme-based placeholder. Removing a cover photo from the gallery also clears its selection. Inside a gallery, photos load automatically in bounded groups as visitors scroll; each tile starts with a small blurred preview and sharpens when its larger version arrives.
 
 ### Delete one gallery photo

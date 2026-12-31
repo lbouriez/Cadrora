@@ -504,6 +504,9 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     const event = await findEvent(context.env.DB, context.req.param('eventId'));
     if (!event) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
     if (event.deletingAt) throw new ApiException('EVENT_DELETION_PENDING', 'errors.eventNotFound', 409);
+    if (input.data.expectedRevision !== undefined && input.data.expectedRevision !== event.revision) {
+      throw new ApiException('GALLERY_REVISION_CONFLICT', 'errors.invalidRequest', 409);
+    }
     const nextFaceSearchEnabled = input.data.faceSearchEnabled ?? event.faceSearchEnabled;
     if (nextFaceSearchEnabled && !event.faceSearchEnabled) {
       if (!faceSearchConfigured(context.env)) throw new ApiException('FACE_INDEX_UNAVAILABLE', 'errors.faceSearchUnavailable', 503);
@@ -587,26 +590,34 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     }
     columns.push('revision = revision + 1', `updated_at = ?${values.length + 1}`);
     values.push(now);
-    values.push(event.id);
+    // The preflight above can race a second tab, even for older clients that
+    // send no revision. Fence the event and its dependent writes in one batch.
+    values.push(event.id, event.revision);
     const statements: D1PreparedStatement[] = [context.env.DB.prepare(
-      `UPDATE events SET ${columns.join(', ')} WHERE id = ?${values.length}`,
+      `UPDATE events SET ${columns.join(', ')} WHERE id = ?${values.length - 1}
+       AND revision = ?${values.length} AND deleting_at IS NULL`,
     ).bind(...values)];
+    // changes() refers to the preceding statement on this D1 connection.
+    // A lost revision race must not change the password or queue a purge.
     if (nextAccess === 'public') {
-      statements.push(context.env.DB.prepare('DELETE FROM event_credentials WHERE event_id = ?1').bind(event.id));
+      statements.push(context.env.DB.prepare('DELETE FROM event_credentials WHERE event_id = ?1 AND changes() = 1').bind(event.id));
     } else if (input.data.password) {
       const hash = await hashEventPassword(input.data.password, requiredAuthPepper(context.env.AUTH_PEPPER));
       statements.push(existingVersion
         ? context.env.DB.prepare(
-            'UPDATE event_credentials SET password_hash = ?1, access_version = access_version + 1, updated_at = ?2 WHERE event_id = ?3',
+            `UPDATE event_credentials SET password_hash = ?1, access_version = access_version + 1, updated_at = ?2
+             WHERE event_id = ?3 AND changes() = 1`,
           ).bind(hash, now, event.id)
         : context.env.DB.prepare(
-            'INSERT INTO event_credentials (event_id, password_hash, access_version, updated_at) VALUES (?1, ?2, 1, ?3)',
+            `INSERT INTO event_credentials (event_id, password_hash, access_version, updated_at)
+             SELECT ?1, ?2, 1, ?3 WHERE changes() = 1`,
           ).bind(event.id, hash, now));
     }
     const cachePurge = event.access === 'public' && nextAccess === 'protected'
-      ? galleryCachePurgeStatement(context.env.DB, event.id, now) : null;
+      ? galleryCachePurgeStatement(context.env.DB, event.id, now, { afterSingleWrite: true }) : null;
     if (cachePurge) statements.push(cachePurge.statement);
-    await context.env.DB.batch(statements);
+    const [write] = await context.env.DB.batch(statements);
+    if (!write?.meta.changes) throw new ApiException('GALLERY_REVISION_CONFLICT', 'errors.invalidRequest', 409);
     if (cachePurge) {
       await tryImmediateGalleryCachePurge(context.env.DB, edgeExecutionContext(context), event.id, cachePurge.jobId, now);
     }

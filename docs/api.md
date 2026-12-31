@@ -52,7 +52,7 @@ All these routes require a manage-capable owner session and return `no-store`; t
 | `GET /admin/galleries?cursor=&limit=` | Admin | Paginated galleries, including draft, unlisted, offline, and deletion-pending. Returns `{ events, nextCursor }`, ordered by event date and ID. `limit` defaults to 24 and must be 1–48. Each item includes `storageBytes` and `photoCount`; the count excludes photo rows in `deleting` or `deleted` state. |
 | `POST /admin/galleries/:eventId/view` | Owner admin | For a published, online gallery, returns `{ slug }`. For protected galleries it also issues a current gallery-scoped grant cookie, so the owner can open the ordinary viewer without entering the visitor password. Read-only demo sessions cannot use it. |
 | `POST /admin/galleries` | Admin | Creates a gallery; returns `201` with the full internal event record. |
-| `PATCH /admin/galleries/:eventId` | Admin | Partial gallery update; slug is intentionally absent from the update schema. A deletion-pending gallery rejects updates. |
+| `PATCH /admin/galleries/:eventId` | Admin | Send one or more changed fields and optionally the last read `expectedRevision`. A stale revision returns 409 `GALLERY_REVISION_CONFLICT`. Read the latest settings before retrying. Slug changes and updates during deletion are refused. |
 | `DELETE /admin/galleries/:eventId` | Admin | Body `{ "confirmation": "Exact gallery title" }`; returns `202 { "deletionQueued": true }`, removes visitor access immediately, and queues complete gallery-owned D1/R2/Vectorize cleanup. |
 
 Gallery creation accepts:

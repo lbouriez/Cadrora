@@ -146,7 +146,7 @@ export function AdminEventSettingsPage({ eventId }: { eventId: string }) {
         readOnly={readOnly}
         summary={publication.data}
       />
-      <GalleryEditor event={event} faceSearchAvailable={event.faceSearchAvailable} key={`${event.id}-${event.faceSearchEnabled}`} />
+      <GalleryEditor event={event} faceSearchAvailable={event.faceSearchAvailable} key={event.id} />
       <GalleryFaceIndexPanel event={event} key={`index-${event.id}`} />
       {event.access === 'protected' ? <section className="admin-card"><h2 className="admin-card__title">{t('admin.favorites.sectionTitle')}</h2><p className="admin-card__description">{t('admin.favorites.sectionDescription')}</p><Link className="button button--secondary" to={`/admin/galleries/${event.id}/selections`}>{t('admin.favorites.open')}</Link></section> : null}
       <OriginalsCleanupPanel event={event} />

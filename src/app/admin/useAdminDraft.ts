@@ -55,5 +55,8 @@ export function useAdminDraft<T>(key: string, initial: T, enabled = true) {
   const setValue = (next: SetStateAction<T>) => update({ ...latest.current,
     value: typeof next === 'function' ? (next as (value: T) => T)(latest.current.value) : next });
   const markSaved = (value: T) => update({ ...latest.current, saved: value });
-  return { value: draft.value, setValue, markSaved, dirty };
+  // Editors with a revisioned server record can preserve local changes while
+  // moving the draft base to the latest confirmed version.
+  const rebase = (saved: T, value: T) => update({ saved, value });
+  return { value: draft.value, saved: draft.saved, setValue, markSaved, rebase, dirty };
 }

@@ -6,13 +6,14 @@ import type { Event } from '../../shared/schemas';
 import { Button, ConfirmDialog, ProgressivePhoto, Spinner } from '../components';
 import { useAdminAccess } from './AdminAccessContext';
 import { AdminCoverPhotoPicker } from './AdminCoverPhotoPicker';
-import { deleteGalleryPhoto, getCoverPhotos, updateEvent } from './adminEventsApi';
+import { deleteGalleryPhoto, GalleryRevisionConflict, getCoverPhotos, updateEvent } from './adminEventsApi';
 
 export function GalleryPhotosPanel({ event }: { event: Event }) {
   const { t } = useTranslation();
   const { readOnly } = useAdminAccess();
   const queryClient = useQueryClient();
-  const [selectedId, setSelectedId] = useState<string | null>(event.coverPhotoId);
+  const [previewId, setPreviewId] = useState<string | null>(event.coverPhotoId);
+  const selectedId = readOnly ? previewId : event.coverPhotoId;
   const [deleteMode, setDeleteMode] = useState(false);
   const [target, setTarget] = useState<{ id: string; filename: string; thumbnailUrl: string } | null>(null);
   const candidates = useInfiniteQuery({
@@ -25,10 +26,9 @@ export function GalleryPhotosPanel({ event }: { event: Event }) {
   const cleanup = candidates.data?.pages[0]?.cleanup;
   const deletion = useMutation({
     mutationFn: deleteGalleryPhoto,
-    onSuccess: async (_, id) => {
+    onSuccess: async () => {
       setTarget(null);
       setDeleteMode(false);
-      if (selectedId === id) setSelectedId(null);
       const keys = [['admin-cover-photos', event.id], ['admin-events'], ['admin-event', event.id],
         ['publication-summary', event.id], ['admin-originals', event.id], ['admin-favorites', event.id],
         ['admin-face-index', event.id], ['public-event'], ['public-photos'], ['public-events'], ['public-gallery-index']];
@@ -36,9 +36,13 @@ export function GalleryPhotosPanel({ event }: { event: Event }) {
     },
   });
   const update = useMutation({
-    mutationFn: (coverPhotoId: string | null) => updateEvent(event.id, { coverPhotoId }),
-    onSuccess: async (updated) => {
-      setSelectedId(updated.coverPhotoId);
+    mutationFn: (coverPhotoId: string | null) => updateEvent(event.id, { coverPhotoId, expectedRevision: event.revision }),
+    onError: async (error) => {
+      if (error instanceof GalleryRevisionConflict) {
+        await queryClient.invalidateQueries({ queryKey: ['admin-event', event.id] });
+      }
+    },
+    onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['admin-events'] }),
         queryClient.invalidateQueries({ queryKey: ['admin-event', event.id] }),
@@ -53,7 +57,7 @@ export function GalleryPhotosPanel({ event }: { event: Event }) {
     if (deleteMode && !readOnly) {
       deletion.reset();
       setTarget(photos.find((photo) => photo.id === id) ?? null);
-    } else if (readOnly) setSelectedId(id);
+    } else if (readOnly) setPreviewId(id);
     else update.mutate(id);
   };
   return (

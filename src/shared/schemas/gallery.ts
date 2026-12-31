@@ -197,6 +197,7 @@ export const CreateEventRequestSchema = z.object({
 }));
 
 export const UpdateEventRequestSchema = z.object({
+  expectedRevision: z.number().int().nonnegative().optional(),
   coverPhotoId: IdSchema.nullable().optional(),
   title: z.string().trim().min(1).max(160).optional(),
   description: z.string().trim().max(5_000).nullable().optional(),
@@ -213,7 +214,9 @@ export const UpdateEventRequestSchema = z.object({
   showOnGalleryPage: z.boolean().optional(),
   keepOriginals: z.boolean().optional(),
   retentionDays: z.number().int().positive().nullable().optional(),
-}).strict().refine((value) => Object.keys(value).length > 0, { message: 'at least one field is required' });
+}).strict().refine((value) => Object.keys(value).some(key => key !== 'expectedRevision'), {
+  message: 'at least one field is required',
+});
 
 export const DeleteGalleryRequestSchema = z.object({
   confirmation: z.string().min(1).max(160),

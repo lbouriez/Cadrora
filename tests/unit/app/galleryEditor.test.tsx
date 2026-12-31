@@ -38,7 +38,7 @@ afterEach(() => { cleanup(); clearAdminDrafts(); vi.unstubAllGlobals(); });
 function setup() {
   let gallery = { ...original };
   let deleting = false;
-  const changes: Partial<AdminEvent>[] = [];
+  const changes: (Partial<AdminEvent> & { expectedRevision?: number })[] = [];
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url.endsWith('/publication')) return Promise.resolve(Response.json({
       eventId: gallery.id, totalPhotos: 1, readyPhotos: 1, publishedPhotos: 0,
@@ -57,8 +57,11 @@ function setup() {
       nextOffset: null,
     }));
     if (init?.method === 'PATCH' && typeof init.body === 'string') {
-      const patch = JSON.parse(init.body) as Partial<AdminEvent>;
+      const patch = JSON.parse(init.body) as Partial<AdminEvent> & { expectedRevision?: number };
       changes.push(patch);
+      if (patch.expectedRevision !== gallery.revision) return Promise.resolve(Response.json({
+        code: 'GALLERY_REVISION_CONFLICT', requestId: 'test-request', message: 'errors.invalidRequest',
+      }, { status: 409 }));
       gallery = { ...gallery, ...patch, updatedAt: '2029-01-02T12:00:00Z', revision: gallery.revision + 1 };
     }
     return Promise.resolve(Response.json(gallery));
@@ -69,7 +72,10 @@ function setup() {
   const mount = (create = false) => render(<QueryClientProvider client={client}><MemoryRouter>
     {create ? <GalleryEditor /> : <AdminEventSettingsPage eventId={gallery.id} />}
   </MemoryRouter></QueryClientProvider>);
-  return { changes, mount, fetchMock };
+  const elsewhere = (update: Partial<AdminEvent>) => {
+    gallery = { ...gallery, ...update, revision: gallery.revision + 1 };
+  };
+  return { changes, mount, fetchMock, elsewhere, current: () => gallery };
 }
 
 describe('shared gallery settings', () => {
@@ -103,15 +109,49 @@ describe('shared gallery settings', () => {
     fireEvent.change(title, { target: { value: 'Unsaved title' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Use a.jpg as the gallery cover' }));
     await screen.findByText('Current cover');
-    expect(changes).toEqual([{ coverPhotoId: 'photo-1' }]);
+    expect(changes).toEqual([{ coverPhotoId: 'photo-1', expectedRevision: 0 }]);
     expect(screen.getByLabelText('Gallery title')).toHaveValue('Unsaved title');
     expect(within(preview).getByText(original.title)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() => expect(changes).toHaveLength(2));
-    expect(changes[1]).toMatchObject({ title: 'Unsaved title', startsAt: original.startsAt, timezone: original.timezone });
+    expect(changes[1]).toEqual({ title: 'Unsaved title', expectedRevision: 1 });
     expect(changes[1]).not.toHaveProperty('coverPhotoId');
     expect(await within(preview).findByText('Unsaved title')).toBeVisible();
     expect(screen.getByText('Current cover')).toBeVisible();
+  });
+
+  it('retries only the edited field after a concurrent deadline and listing change', async () => {
+    const { changes, mount, elsewhere, current } = setup();
+    mount();
+    fireEvent.change(await screen.findByLabelText('Gallery title'), { target: { value: 'My edit' } });
+    elsewhere({ retentionDays: 7, showOnGalleryPage: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(changes).toHaveLength(2));
+    expect(changes).toEqual([{ title: 'My edit', expectedRevision: 0 }, { title: 'My edit', expectedRevision: 1 }]);
+    expect(current()).toMatchObject({ title: 'My edit', retentionDays: 7, showOnGalleryPage: true, revision: 2 });
+    expect(screen.getByLabelText('Show in public gallery lists')).toBeChecked();
+  });
+
+  it.each([false, true])('asks before overwriting overlapping edits and keeps independent work (keep local %s)', async (local) => {
+    const { changes, mount, elsewhere, current } = setup();
+    mount();
+    fireEvent.change(await screen.findByLabelText('Gallery title'), { target: { value: 'My title' } });
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'My note' } });
+    fireEvent.change(screen.getByLabelText(/New guest password/), { target: { value: 'temporary-only' } });
+    elsewhere({ title: 'Other title', retentionDays: 5 });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await screen.findByText(/Another editor changed/);
+    expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+    expect(changes).toHaveLength(1);
+    expect(current().title).toBe('Other title');
+    fireEvent.click(screen.getByRole('button', { name: local ? 'Keep my version' : 'Use the latest settings' }));
+    expect(screen.getByLabelText('Gallery title')).toHaveValue(local ? 'My title' : 'Other title');
+    expect(screen.getByLabelText('Description')).toHaveValue('My note');
+    expect(screen.getByLabelText(/New guest password/)).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(changes).toHaveLength(2));
+    expect(changes[1]).toEqual({ expectedRevision: 1, description: 'My note', ...(local ? { title: 'My title' } : {}) });
+    expect(current().retentionDays).toBe(5);
   });
 
   it('restores only non-secret fields in a tab and removes them on logout', async () => {

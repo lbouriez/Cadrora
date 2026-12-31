@@ -1,5 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import { galleryListingDefault } from '../../shared/galleryLifecycle';
@@ -7,12 +6,10 @@ import type { Event } from '../../shared/schemas';
 import { Button, InfoTooltip, Input, Select, Textarea } from '../components';
 import { getPublicSiteSettings } from '../public/api';
 import { useAdminAccess } from './AdminAccessContext';
-import { createEvent, updateEvent } from './adminEventsApi';
 import { GalleryAccessWindow } from './GalleryAccessWindow';
-import { galleryEditorFields, galleryPayload } from './galleryEditorFields';
 import type { GalleryFields } from './galleryEditorFields';
 import { GalleryServiceField } from './GalleryServiceField';
-import { useAdminDraft } from './useAdminDraft';
+import { useGalleryEditor } from './useGalleryEditor';
 
 interface OptionsProps {
   fields: GalleryFields;
@@ -63,39 +60,27 @@ function GalleryOptions({ fields, change, directory, faceSearchAvailable }: Opti
 export function GalleryEditor({ event, faceSearchAvailable }: { event?: Event; faceSearchAvailable?: boolean | undefined }) {
   const { t } = useTranslation();
   const { readOnly } = useAdminAccess();
-  const client = useQueryClient();
   const site = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'] });
   const directory = site.data?.galleryDirectoryEnabled === true;
-  const { value: fields, setValue, markSaved, dirty } = useAdminDraft(
-    event ? `gallery:edit:${event.id}` : 'gallery:create', galleryEditorFields(event), !readOnly,
-  );
-  const change = (patch: Partial<GalleryFields>) => setValue((current) => ({ ...current, ...patch }));
-  const [password, setPassword] = useState('');
-  const save = useMutation({
-    mutationFn: () => {
-      const payload = galleryPayload(fields, password, directory, event);
-      return event ? updateEvent(event.id, payload) : createEvent(payload);
-    },
-    onSuccess: async (updated) => {
-      setPassword('');
-      const saved = galleryEditorFields(event ? updated : undefined);
-      setValue(saved);
-      markSaved(saved);
-      const keys = [['admin-events'], ['admin-event', updated.id], ['publication-summary', updated.id], ['admin-face-index', updated.id],
-        ['public-event'], ['public-photos'], ['protected-gallery-preview'], ['public-events'], ['public-gallery-index']];
-      await Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey })));
-    },
-  });
+  const { fields, change, password, setPassword, save, unsaved, conflict, conflicts, resolve } = useGalleryEditor(event, directory, readOnly);
   const heading = event ? 'event-settings-title' : 'event-create-title';
-  const unsaved = !readOnly && (dirty || password !== '');
   return <section aria-labelledby={heading} className={event ? 'admin-card admin-event-settings' : 'admin-card'}>
     <h2 className="admin-card__title" id={heading}>{t(event ? 'admin.events.settingsSectionTitle' : 'admin.events.createTitle')}</h2>
     {!event ? <p className="admin-card__description">{t('admin.events.createDescription')}</p> : null}
     <form className="admin-event-form" onSubmit={(submit) => {
       submit.preventDefault();
-      if (!readOnly && !save.isPending) save.mutate();
+      if (!readOnly && !save.isPending && !conflict) save.mutate();
     }}>
-      <fieldset className="admin-event-form__fields" disabled={save.isPending}>
+      {conflict ? <div className="admin-event-form__conflict">
+        <p role="alert">{t('admin.events.conflict')} {conflicts.map(key => t(`admin.events.${key}`)).join(' · ')}</p>
+        {password ? <p>{t('admin.events.conflictPassword')}</p> : null}
+        <div className="admin-event-form__choices">
+          <Button type="button" disabled={save.isPending} onClick={() => resolve(false)}>{t('admin.events.acceptRemote')}</Button>
+          {conflicts.length > 0 ? <Button type="button" disabled={save.isPending} variant="secondary"
+            onClick={() => resolve(true)}>{t('admin.events.keepDraft')}</Button> : null}
+        </div>
+      </div> : null}
+      <fieldset className="admin-event-form__fields" disabled={save.isPending || conflict}>
         <Input label={t('admin.events.title')} maxLength={160} name="title" required value={fields.title}
           onChange={(e) => change({ title: e.target.value })} />
         <GalleryAccessWindow event={event} value={fields.window} onChange={(window) => change({ window })} />
@@ -118,11 +103,11 @@ export function GalleryEditor({ event, faceSearchAvailable }: { event?: Event; f
         </> : null}
         <GalleryOptions change={change} directory={directory} fields={fields} faceSearchAvailable={readOnly || faceSearchAvailable === true} />
       </fieldset>
-      {save.isError ? <p role="alert">{t(event ? 'admin.events.updateError' : 'admin.events.createError')}</p> : null}
+      {save.isError && !conflict ? <p role="alert">{t(event ? 'admin.events.updateError' : 'admin.events.createError')}</p> : null}
       {unsaved ? <p role="status">{t('admin.events.unsaved')}</p>
         : event && save.isSuccess ? <p role="status">{t('admin.events.updated')}</p> : null}
       {readOnly ? <p className="admin-card__description">{t('admin.demo.formPlayground')}</p> : null}
-      <Button disabled={readOnly || save.isPending} type="submit">{t(event ? 'admin.events.save' : 'admin.events.create')}</Button>
+      <Button disabled={readOnly || save.isPending || conflict} type="submit">{t(event ? 'admin.events.save' : 'admin.events.create')}</Button>
     </form>
   </section>;
 }

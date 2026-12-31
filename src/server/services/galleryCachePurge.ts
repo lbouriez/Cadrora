@@ -11,7 +11,9 @@ export function edgeExecutionContext(context: Context<AppEnv>): unknown {
 }
 
 /** The D1 update and this outbox insert must be committed in the same batch. */
-export function galleryCachePurgeStatement(database: D1Database, eventId: string, now: string) {
+export function galleryCachePurgeStatement(
+  database: D1Database, eventId: string, now: string, options?: { afterSingleWrite: true },
+) {
   const jobId = crypto.randomUUID();
   const afterInFlightRequests = new Date(Date.parse(now) + 5 * 60_000).toISOString();
   return {
@@ -19,7 +21,8 @@ export function galleryCachePurgeStatement(database: D1Database, eventId: string
     statement: database.prepare(
       `INSERT INTO maintenance_jobs
          (id, kind, state, payload_json, idempotency_key, attempts, available_at, created_at, updated_at)
-       VALUES (?1, 'purge_gallery_cache', 'pending', ?2, ?3, 0, ?4, ?5, ?5)`,
+       SELECT ?1, 'purge_gallery_cache', 'pending', ?2, ?3, 0, ?4, ?5, ?5
+       ${options?.afterSingleWrite ? 'WHERE changes() = 1' : ''}`,
     ).bind(jobId, JSON.stringify({ eventId }), `purge-gallery-cache:${jobId}`, afterInFlightRequests, now),
   };
 }

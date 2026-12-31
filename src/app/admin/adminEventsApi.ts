@@ -1,4 +1,4 @@
-import { AdminEventListSchema, AdminEventSchema, DeleteGalleryResponseSchema, EventSchema } from '../../shared/schemas';
+import { AdminEventListSchema, AdminEventSchema, ApiErrorSchema, DeleteGalleryResponseSchema, EventSchema } from '../../shared/schemas';
 import type { Event } from '../../shared/schemas';
 import { AdminCoverPhotosSchema, AdminFavoritePhotosSchema, AdminGalleryViewResponseSchema, AdminOriginalsStatusSchema, ReplacePhotoResponseSchema } from '../../shared/schemas/gallery';
 
@@ -84,6 +84,8 @@ export async function createEvent(payload: unknown): Promise<Event> {
   return EventSchema.parse(await response.json());
 }
 
+export class GalleryRevisionConflict extends Error {}
+
 export async function updateEvent(eventId: string, payload: unknown): Promise<Event> {
   const response = await fetch(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}`, {
     body: JSON.stringify(payload),
@@ -91,7 +93,13 @@ export async function updateEvent(eventId: string, payload: unknown): Promise<Ev
     headers: { 'Content-Type': 'application/json' },
     method: 'PATCH',
   });
-  if (!response.ok) throw new Error(`Event update returned ${response.status}`);
+  if (!response.ok) {
+    const error = ApiErrorSchema.safeParse(await response.json().catch(() => null));
+    if (response.status === 409 && error.success && error.data.code === 'GALLERY_REVISION_CONFLICT') {
+      throw new GalleryRevisionConflict();
+    }
+    throw new Error(`Event update returned ${response.status}`);
+  }
   return EventSchema.parse(await response.json());
 }
 

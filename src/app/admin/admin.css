@@ -283,6 +283,17 @@
   gap: var(--space-4);
 }
 
+.admin-event-form__conflict {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.admin-event-form__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .admin-event-form__textarea {
   min-height: 7rem;
   resize: vertical;

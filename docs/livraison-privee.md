@@ -32,6 +32,8 @@ Pour cet essai, gardez la protection par mot de passe, choisissez un mot de pass
 - **Reprise d’un import.** Le navigateur peut conserver temporairement les sources dans son stockage local pour reprendre un transfert. Utilisez un profil privé au studio. Une fin ou une annulation définitive nettoie les sources correspondantes. Après une interruption, reprenez le lot sur le même navigateur ou effacez les reprises devenues inutiles depuis l’import. La suppression locale ne retire pas les fichiers déjà publiés.
 - **Recherche par portrait.** Laissez-la inactive pour cette première livraison. Avant de l’activer, vérifiez les autorisations, la durée de conservation, les informations remises aux personnes concernées et la procédure d’effacement. Les images de la galerie sont analysées pour construire un index. Le portrait de recherche reste sur l’appareil de l’invité. Sa représentation numérique est transmise au serveur puis à Cloudflare Vectorize pour trouver des correspondances dans cette galerie. L’index est distinct des originaux. La mise hors ligne ne l’efface pas. [Fonctionnement et protection des données](face-search.md).
 
+Si deux onglets modifient la galerie, changer le titre conserve la date de fin enregistrée dans l’autre onglet. En cas de conflit sur les mêmes réglages, choisissez **Utiliser les réglages récents** ou **Garder ma version**. Relisez le résultat, saisissez à nouveau le mot de passe si vous le changez, puis enregistrez.
+
 ## Publier et contrôler depuis le second navigateur
 
 1. Importez une photo, attendez qu’elle soit prête, choisissez une couverture et vérifiez les téléchargements. Choisissez **Non répertoriée**, puis **Publier la galerie**. Relisez **Visible avant le mot de passe** avant de copier le lien.
