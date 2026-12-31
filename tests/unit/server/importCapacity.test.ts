@@ -85,20 +85,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function holdImportInsert(db: D1Database) {
+  const gate = barrier();
+  const prepare = db.prepare.bind(db);
+  vi.spyOn(db, 'prepare').mockImplementation(sql => {
+    const statement = prepare(sql);
+    if (/INSERT INTO imports/u.test(sql)) {
+      const run = statement.run.bind(statement);
+      statement.run = async () => { await gate.block(); return run(); };
+    }
+    return statement;
+  });
+  return gate;
+}
+
 describe('gallery import admission', () => {
   it.each([true, false])('does not admit late originals when creation commits first = %s', async (createFirst) => {
     const { db, sqlite, create, declare, send, upload, bucket } = f;
     sqlite.exec("UPDATE events SET retention_days = NULL, visibility = 'draft'; UPDATE photos SET state='variants_ready'");
-    const gate = barrier();
-    const prepare = db.prepare.bind(db);
-    vi.spyOn(db, 'prepare').mockImplementation(sql => {
-      const statement = prepare(sql);
-      if (/INSERT INTO imports/u.test(sql)) {
-        const run = statement.run.bind(statement);
-        statement.run = async () => { await gate.block(); return run(); };
-      }
-      return statement;
-    });
+    const gate = holdImportInsert(db);
     const inFlight = create('late', { keepOriginals: true });
     await gate.waiting;
     if (createFirst) {
@@ -142,11 +147,77 @@ describe('gallery import admission', () => {
     expect((await declare('fast', ['first'])).status).toBe(200);
   });
 
-  it('permits a single replacement at capacity and replays concurrent identical declarations once', async () => {
-    const { create, declare, env, sqlite } = f;
-    env.MAX_PHOTOS_PER_EVENT = '1';
-    sqlite.exec(`UPDATE photos SET selected_for_retouch=1;
+  function selectTargetAtCapacity() {
+    f.env.MAX_PHOTOS_PER_EVENT = '1';
+    f.sqlite.exec(`UPDATE photos SET selected_for_retouch=1;
       UPDATE photo_variants SET storage_key='events/event-1/photos/photo-1/1/' || variant || '.jpg';`);
+  }
+
+  it.each([true, false])('keeps a replacement and target withdrawal mutually exclusive when creation commits first = %s', async createFirst => {
+    const { db, sqlite, create, declare, send, bucket } = f;
+    selectTargetAtCapacity();
+    const gate = holdImportInsert(db);
+    const creation = create('replacement', { replacementPhotoId: 'photo-1' });
+    const withdraw = () => send('photos/photo-1', undefined, 'DELETE');
+    await gate.waiting;
+    if (createFirst) {
+      gate.release();
+      expect((await creation).status).toBe(200);
+      expect((await withdraw()).status).toBe(404);
+      expect((await declare('replacement', ['edited'])).status).toBe(200);
+      expect((await send('imports/replacement/cancel', {})).status).toBe(200);
+      expect((await withdraw()).status).toBe(204);
+    } else {
+      expect((await withdraw()).status).toBe(204);
+      gate.release();
+      expect((await creation).status).toBe(409);
+      expect((await declare('replacement', ['edited'])).status).toBe(404);
+      expect(sqlite.prepare("SELECT id FROM imports WHERE id='replacement'").get()).toBeUndefined();
+    }
+    expect(bucket.put).not.toHaveBeenCalled();
+    expect((await create('regular')).status).toBe(200);
+    expect((await declare('regular', ['new'])).status).toBe(200);
+  });
+
+  it.each([
+    ['deselected', 'UPDATE photos SET selected_for_retouch=0'],
+    ['replaced', 'UPDATE photos SET revision=revision+1'],
+    ['made public', "UPDATE events SET access='public'"],
+  ])('rejects a late replacement when the target was %s', async (_, update) => {
+    const { db, sqlite, create } = f;
+    selectTargetAtCapacity();
+    const gate = holdImportInsert(db);
+    const creation = create('replacement', { replacementPhotoId: 'photo-1' });
+    await gate.waiting;
+    sqlite.exec(update);
+    gate.release();
+    expect((await creation).status).toBe(409);
+    expect(sqlite.prepare("SELECT id FROM imports WHERE id='replacement'").get()).toBeUndefined();
+  });
+
+  it('lets the owner discard a completed replacement after a later deselection', async () => {
+    const { create, declare, send, sqlite, upload } = f;
+    selectTargetAtCapacity();
+    expect((await create('replacement', { replacementPhotoId: 'photo-1' })).status).toBe(200);
+    expect((await declare('replacement', ['edited'])).status).toBe(200);
+    sqlite.exec('UPDATE photos SET selected_for_retouch=0');
+    for (const variant of ['thumb', 'small', 'medium', 'large', 'download']) {
+      expect((await upload('edited', variant)).status).toBe(200);
+    }
+    expect((await send('photos/edited/finalize', {})).status).toBe(200);
+    expect(await (await send('galleries/event-1/cover-photos')).json()).toMatchObject({
+      photos: [{ id: 'photo-1', pendingReplacement: { stagedPhotoId: 'edited', canApply: false } }],
+    });
+    const path = 'galleries/event-1/photos/photo-1/replace';
+    const decision = { importId: 'replacement', review: { stagedPhotoId: 'edited', expectedRevision: 1, action: 'discard' } };
+    expect((await send(path, decision)).status).toBe(200);
+    expect((await send('photos/photo-1', undefined, 'DELETE')).status).toBe(204);
+    expect((await create('regular')).status).toBe(200);
+  });
+
+  it('permits a single replacement at capacity and replays concurrent identical declarations once', async () => {
+    const { create, declare, sqlite } = f;
+    selectTargetAtCapacity();
     expect((await create('replacement', { replacementPhotoId: 'photo-1' })).status).toBe(200);
     const statuses = await Promise.all([declare('replacement', ['edited']), declare('replacement', ['edited'])]);
     expect(statuses.map(r => r.status)).toEqual([200, 200]);

@@ -158,6 +158,11 @@ adminImportRoutes.get('/galleries/:eventId/import-recovery', async (context) => 
   }));
 });
 
+const replacementTarget = `p.state = 'published' AND p.selected_for_retouch = 1 AND EXISTS (
+  SELECT 1 FROM photo_variants v WHERE v.photo_id = p.id
+    AND substr(v.storage_key, 1, length('events/' || p.event_id || '/photos/')) = 'events/' || p.event_id || '/photos/'
+)`;
+
 adminImportRoutes.post('/galleries/:eventId/imports', async (context) => {
   const eventId = parseInput(IdSchema, context.req.param('eventId'));
   const payload = parseInput(ImportCreateRequestSchema, await readJson(context));
@@ -179,16 +184,14 @@ adminImportRoutes.post('/galleries/:eventId/imports', async (context) => {
   const event = await context.env.DB.prepare('SELECT id, keep_originals, access FROM events WHERE id = ? AND deleting_at IS NULL').bind(eventId).first<IdRow & { keep_originals: number; access: string }>();
   if (!event) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
   if (payload.keepOriginals && event.keep_originals !== 1) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 409);
+  let targetRevision: number | null = null;
   if (payload.replacementPhotoId) {
     if (payload.totalPhotos !== 1 || event.access !== 'protected') throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 409);
     const target = await context.env.DB.prepare(
-      `SELECT p.id FROM photos p WHERE p.id = ?1 AND p.event_id = ?2 AND p.state = 'published'
-       AND p.selected_for_retouch = 1 AND EXISTS (
-         SELECT 1 FROM photo_variants v WHERE v.photo_id = p.id
-           AND substr(v.storage_key, 1, length('events/' || p.event_id || '/photos/')) = 'events/' || p.event_id || '/photos/'
-       )`,
-    ).bind(payload.replacementPhotoId, eventId).first<IdRow>();
+      `SELECT p.revision FROM photos p WHERE p.id = ?1 AND p.event_id = ?2 AND ${replacementTarget}`,
+    ).bind(payload.replacementPhotoId, eventId).first<{ revision: number }>();
     if (!target) throw new ApiException('PHOTO_NOT_FOUND', 'errors.photoNotFound', 404);
+    targetRevision = target.revision;
   }
 
   const limit = requiredLimit(context.env.MAX_PHOTOS_PER_EVENT, 'MAX_PHOTOS_PER_EVENT');
@@ -199,14 +202,18 @@ adminImportRoutes.post('/galleries/:eventId/imports', async (context) => {
   await assertStorageAvailable(context.env);
 
   const now = new Date().toISOString();
-  // The gallery may have disabled original delivery and abandoned every
-  // earlier import while this request was waiting for D1.
+  // Recheck both delivery and the selected revision at admission. Once the
+  // replacement exists, the photo withdrawal guard protects its target.
   const inserted = await context.env.DB.prepare(
     `INSERT INTO imports (id, event_id, state, total_photos, completed_photos, keep_originals, replacement_photo_id, created_at, updated_at)
      SELECT ?1, id, 'pending', ?3, 0, ?4, ?5, ?6, ?6 FROM events
      WHERE id = ?2 AND deleting_at IS NULL AND (?4 = 0 OR (keep_originals = 1 AND allow_downloads = 1))
+       AND (?5 IS NULL OR (access = 'protected' AND EXISTS (
+         SELECT 1 FROM photos p WHERE p.id = ?5 AND p.event_id = ?2 AND p.revision = ?7 AND ${replacementTarget}
+       )))
      ON CONFLICT DO NOTHING`,
-  ).bind(payload.id, eventId, payload.totalPhotos, Number(payload.keepOriginals), payload.replacementPhotoId ?? null, now).run();
+  ).bind(payload.id, eventId, payload.totalPhotos, Number(payload.keepOriginals),
+    payload.replacementPhotoId ?? null, now, targetRevision).run();
   const created = await getImport(context.env.DB, payload.id);
   if (!inserted.meta.changes) {
     if (created) return replay(created);
