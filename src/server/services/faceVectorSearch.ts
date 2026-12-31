@@ -1,3 +1,5 @@
+import { CloudflareVectorDeleteService, validVectorId } from './vectorize';
+
 export const FACE_VECTOR_DIMENSIONS = 128;
 export const FACE_QUERY_TOP_K = 100;
 export const FACE_COSINE_THRESHOLD = 0.363;
@@ -59,8 +61,7 @@ export class CloudflareFaceVectorService implements FaceVectorService {
   }
 
   async deleteBatch(ids: string[]): Promise<void> {
-    if (!this.index) throw new Error('FACE_INDEX_UNAVAILABLE');
-    await this.index.deleteByIds(ids);
+    await new CloudflareVectorDeleteService(this.index).deleteMany(ids);
   }
 
   async upsert(id: string, embedding: number[], metadata: FaceVectorMetadata): Promise<void> {
@@ -70,7 +71,7 @@ export class CloudflareFaceVectorService implements FaceVectorService {
   async upsertBatch(writes: FaceVectorWrite[]): Promise<void> {
     if (!this.index) throw new Error('FACE_INDEX_UNAVAILABLE');
     const vectors = await Promise.all(writes.map(async ({ id, embedding, metadata }) => {
-      if (!id || new TextEncoder().encode(id).byteLength > 64) throw new Error('INVALID_FACE_VECTOR_ID');
+      if (!validVectorId(id)) throw new Error('INVALID_FACE_VECTOR_ID');
       if (embedding.length !== FACE_VECTOR_DIMENSIONS || embedding.some((value) => !Number.isFinite(value))) {
         throw new Error('INVALID_FACE_EMBEDDING');
       }

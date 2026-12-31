@@ -3,6 +3,7 @@ import type { AdminFaceInputSchema, FaceSearchMatch } from '../../shared/schemas
 import type { z } from 'zod';
 import type { FaceVectorMatch, FaceVectorService } from '../services/faceVectorSearch';
 import { activeFaceIndex, activeFaceSql } from './activeFaceIndex';
+import { faceGenerationSql, unclaimedVectorIds } from './faceGeneration';
 import { checkFaceReservations, reservePhotoFaces } from './faceReservations';
 import { MANAGEABLE_PHOTO } from './publicationSummarySql';
 
@@ -11,6 +12,7 @@ type AdminFaceInput = z.infer<typeof AdminFaceInputSchema>;
 interface PhotoEventRow {
   event_id: string;
   face_search_enabled: number;
+  generation: number;
   retention_days: number | null;
   starts_at: string;
 }
@@ -71,13 +73,15 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
     maxFacesTotal = maxFacesPerEvent,
   ): Promise<number> {
     const photo = await this.database.prepare(
-      `SELECT p.event_id, e.face_search_enabled, e.retention_days, e.starts_at
+      `SELECT p.event_id, e.face_search_enabled, e.retention_days, e.starts_at,
+              ${faceGenerationSql('p.event_id')} AS generation
        FROM photos p JOIN events e ON e.id = p.event_id
        JOIN imports i ON i.id = p.import_id AND i.event_id = p.event_id
        WHERE p.id = ?1 AND e.deleting_at IS NULL AND ${MANAGEABLE_PHOTO}`,
     ).bind(photoId).first<PhotoEventRow>();
     if (!photo) throw new Error('PHOTO_NOT_FOUND');
     if (photo.face_search_enabled !== 1) throw new Error('FACE_SEARCH_DISABLED');
+    if (photo.generation !== input.generation) throw new Error('FACE_GENERATION_CONFLICT');
     const deadline = galleryDeadline({ startsAt: photo.starts_at, retentionDays: photo.retention_days });
     if (deadline !== null && Date.parse(input.expiresAt) > deadline) throw new Error('FACE_EXPIRY_EXCEEDS_RETENTION');
     const expiresAt = new Date(input.expiresAt).toISOString();
@@ -93,8 +97,9 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
             AND (face_state <> 'indexing' OR updated_at < ?4)
             AND (?3 IS NULL OR revision = ?3)
             AND NOT EXISTS (SELECT 1 FROM faces WHERE photo_id = ?1)
+            AND ${faceGenerationSql('photos.event_id')} = ?5
             AND EXISTS (SELECT 1 FROM events WHERE id = photos.event_id AND face_search_enabled = 1 AND deleting_at IS NULL)`,
-      ).bind(photoId, now, input.revision ?? null, stale).run();
+      ).bind(photoId, now, input.revision ?? null, stale, input.generation).run();
       if (!scanned.meta.changes) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
       return 0;
     }
@@ -108,36 +113,40 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
           AND face_state <> 'deleting'
           AND (face_state <> 'indexing' OR updated_at < ?3)
           AND (?4 IS NULL OR revision = ?4)
+          AND ${faceGenerationSql('photos.event_id')} = ?5
           AND EXISTS (SELECT 1 FROM events WHERE id = photos.event_id AND face_search_enabled = 1 AND deleting_at IS NULL)`,
-    ).bind(photoId, now, stale, input.revision ?? null).run();
+    ).bind(photoId, now, stale, input.revision ?? null, input.generation).run();
     if ((acquired.meta.changes ?? 0) !== 1) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
 
     try {
       const writes = await reservePhotoFaces(this.database, scan, previous);
-      if (previous.size > 0 && !(await this.ownsPhotoLease(photoId, now))) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
+      if (previous.size > 0 && !(await this.ownsPhotoLease(photoId, now, input.generation))) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
       // Record every reference before one provider call. Failed writes reuse
       // the same IDs, and a purge that wins the race can find every vector.
       if (vectors.upsertBatch) await vectors.upsertBatch(writes);
       else for (const write of writes) await vectors.upsert(write.id, write.embedding, write.metadata);
-      if (!(await this.ownsPhotoLease(photoId, now))) {
-        const ids = writes.map((write) => write.id);
-        try {
-          if (vectors.deleteBatch) await vectors.deleteBatch(ids);
-          else for (const id of ids) await vectors.delete(id);
-        } catch {
-          await this.enqueueVectorCleanup(ids, now);
-        }
-        throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
-      }
       const completed = await this.database.prepare(
         `UPDATE photos
             SET face_state = 'ready', updated_at = ?2
           WHERE id = ?1
             AND state NOT IN ('deleting', 'deleted')
             AND face_state = 'indexing'
-            AND updated_at = ?2`,
-      ).bind(photoId, now).run();
-      if ((completed.meta.changes ?? 0) !== 1) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
+            AND updated_at = ?2 AND ${faceGenerationSql('photos.event_id')} = ?3`,
+      ).bind(photoId, now, input.generation).run();
+      if (completed.meta.changes !== 1) {
+        const written = writes.map((write) => write.id);
+        try {
+          const ids = await unclaimedVectorIds(this.database, written);
+          if (ids.length) {
+            if (vectors.deleteBatch) await vectors.deleteBatch(ids);
+            else for (const id of ids) await vectors.delete(id);
+          }
+        } catch {
+          // The job repeats the ownership check, including after a D1 read failure.
+          await this.enqueueVectorCleanup(written, now);
+        }
+        throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
+      }
       return writes.length;
     } catch (error) {
       await this.database.prepare(
@@ -146,8 +155,8 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
           WHERE id = ?1
             AND state NOT IN ('deleting', 'deleted')
             AND face_state = 'indexing'
-            AND updated_at = ?2`,
-      ).bind(photoId, now).run();
+            AND updated_at = ?2 AND ${faceGenerationSql('photos.event_id')} = ?3`,
+      ).bind(photoId, now, input.generation).run();
       throw error;
     }
   }
@@ -248,14 +257,14 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
     ).bind(now).run();
   }
 
-  private async ownsPhotoLease(photoId: string, leaseTimestamp: string): Promise<boolean> {
+  private async ownsPhotoLease(photoId: string, leaseTimestamp: string, generation: number): Promise<boolean> {
     const lease = await this.database.prepare(
       `SELECT 1 AS owned FROM photos
         WHERE id = ?1
           AND state NOT IN ('deleting', 'deleted')
           AND face_state = 'indexing'
-          AND updated_at = ?2`,
-    ).bind(photoId, leaseTimestamp).first<{ owned: number }>();
+          AND updated_at = ?2 AND ${faceGenerationSql('photos.event_id')} = ?3`,
+    ).bind(photoId, leaseTimestamp, generation).first<{ owned: number }>();
     return Boolean(lease);
   }
 

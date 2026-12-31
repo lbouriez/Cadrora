@@ -23,6 +23,7 @@ function repositoryFor(job: MaintenanceJobRecord) {
   const retryJob = vi.fn();
   const originalCleanupBatch = vi.fn().mockResolvedValue({ shouldDelete: true, rows: [{ photoId: 'photo-original', storageKey: 'gallery/original' }] });
   const repository: MaintenanceRepository = {
+    canCompensateVector: vi.fn().mockResolvedValue(true),
     claimNext: vi.fn().mockImplementation(() => {
       if (claimed) return Promise.resolve(null);
       claimed = true;

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { IdSchema, IsoDateTimeSchema } from '../../shared/schemas';
 import type { MaintenanceKind } from '../../shared/schemas/maintenance';
+import { unclaimedVectorIds } from './faceGeneration';
 export type { MaintenanceKind } from '../../shared/schemas/maintenance';
 
 const DeletePhotoPayloadSchema = z.object({ eventId: IdSchema, photoId: IdSchema });
@@ -34,6 +35,12 @@ const DeletePortfolioMediaPayloadSchema = z.object({
   storageKeys: z.array(z.string().min(1).max(1_024)).min(1).max(4),
 }).refine((value) => value.storageKeys.every((key) => key.startsWith(`site/portfolio/${value.photoId}/`) &&
   /^site\/portfolio\/[^/]+\/(preview|small|medium|large)\.(jpg|webp)$/u.test(key)));
+
+// A delayed runner may resume after another lease has completed the purge
+// and the owner has already indexed a new generation in this gallery.
+const runningFacePurge = `EXISTS (SELECT 1 FROM maintenance_jobs
+  WHERE id = ?2 AND kind = 'purge_event_faces' AND state = 'running'
+    AND json_extract(payload_json, '$.eventId') = ?1)`;
 
 export const MAINTENANCE_LEASE_MS = 15 * 60_000;
 
@@ -68,6 +75,7 @@ export type GalleryCleanupBatch =
 export interface OriginalCleanupRow { photoId: string; storageKey: string }
 
 export interface MaintenanceRepository {
+  canCompensateVector(vectorId: string): Promise<boolean>;
   claimNext(now: string): Promise<MaintenanceJobRecord | null>;
   completeEventFacePurge(jobId: string, eventId: string, now: string): Promise<void>;
   completeExpiredFacePurge(jobId: string, eventId: string, expiresBefore: string, now: string): Promise<void>;
@@ -76,7 +84,7 @@ export interface MaintenanceRepository {
   completeOriginalCleanupBatch(jobId: string, rows: OriginalCleanupRow[], now: string): Promise<void>;
   completeJob(jobId: string, now: string): Promise<void>;
   completePhotoDeletion(jobId: string, photoId: string, now: string): Promise<void>;
-  eventFaceVectorIds(eventId: string): Promise<string[]>;
+  eventFaceVectorIds(eventId: string, jobId: string): Promise<string[]>;
   expiredFaceVectorIds(eventId: string, expiresBefore: string): Promise<string[]>;
   galleryCleanupBatch(eventId: string): Promise<GalleryCleanupBatch>;
   originalCleanupBatch(eventId: string): Promise<{ shouldDelete: boolean; rows: OriginalCleanupRow[] }>;
@@ -87,6 +95,10 @@ export interface MaintenanceRepository {
 
 export class D1MaintenanceRepository implements MaintenanceRepository {
   constructor(private readonly database: D1Database) {}
+
+  async canCompensateVector(vectorId: string): Promise<boolean> {
+    return (await unclaimedVectorIds(this.database, [vectorId])).length === 1;
+  }
 
   async claimNext(now: string): Promise<MaintenanceJobRecord | null> {
     const staleBefore = new Date(Date.parse(now) - MAINTENANCE_LEASE_MS).toISOString();
@@ -301,10 +313,10 @@ export class D1MaintenanceRepository implements MaintenanceRepository {
     ]);
   }
 
-  async eventFaceVectorIds(eventId: string): Promise<string[]> {
+  async eventFaceVectorIds(eventId: string, jobId: string): Promise<string[]> {
     const result = await this.database
-      .prepare('SELECT vector_id FROM faces WHERE event_id = ?1')
-      .bind(eventId)
+      .prepare(`SELECT vector_id FROM faces WHERE event_id = ?1 AND ${runningFacePurge}`)
+      .bind(eventId, jobId)
       .all<{ vector_id: string }>();
     return result.results.map((row) => row.vector_id);
   }
@@ -321,14 +333,14 @@ export class D1MaintenanceRepository implements MaintenanceRepository {
 
   async completeEventFacePurge(jobId: string, eventId: string, now: string): Promise<void> {
     await this.database.batch([
-      this.database.prepare('DELETE FROM faces WHERE event_id = ?1').bind(eventId),
-      this.database.prepare('DELETE FROM face_partitions WHERE event_id = ?1').bind(eventId),
-      this.database
-        .prepare("UPDATE photos SET face_state = 'disabled', updated_at = ?2 WHERE event_id = ?1")
-        .bind(eventId, now),
-      this.database
-        .prepare("UPDATE maintenance_jobs SET state = 'completed', last_error = NULL, updated_at = ?2 WHERE id = ?1")
-        .bind(jobId, now),
+      this.database.prepare(`DELETE FROM faces WHERE event_id = ?1 AND ${runningFacePurge}`).bind(eventId, jobId),
+      this.database.prepare(`DELETE FROM face_partitions WHERE event_id = ?1 AND ${runningFacePurge}`).bind(eventId, jobId),
+      this.database.prepare(
+        `UPDATE photos SET face_state = 'disabled', updated_at = ?3 WHERE event_id = ?1 AND ${runningFacePurge}`,
+      ).bind(eventId, jobId, now),
+      this.database.prepare(
+        `UPDATE maintenance_jobs SET state = 'completed', last_error = NULL, updated_at = ?3 WHERE id = ?2 AND ${runningFacePurge}`,
+      ).bind(eventId, jobId, now),
     ]);
   }
 

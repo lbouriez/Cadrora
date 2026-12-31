@@ -4,6 +4,7 @@ import type { AdminFaceIndex } from '../../shared/schemas/face';
 import { FACE_MODEL_ID } from '../../shared/schemas/face';
 import { optionalRead } from '../http/optionalRead';
 import { faceSearchProvider } from '../services/faceCapability';
+import { faceGenerationSql } from './faceGeneration';
 import { MANAGEABLE_PHOTO } from './publicationSummarySql';
 
 const eligible = `FROM photos p JOIN imports i ON i.id = p.import_id AND i.event_id = p.event_id
@@ -19,7 +20,7 @@ interface References {
   stored: number;
   published: number;
   expires_at: string | null;
-  generation: number | null;
+  generation: number;
 }
 
 export async function ownerFaceIndex(env: CloudflareBindings, event: Event, now: string): Promise<AdminFaceIndex> {
@@ -34,7 +35,8 @@ export async function ownerFaceIndex(env: CloudflareBindings, event: Event, now:
          COUNT(*) FILTER (WHERE p.state = 'published' AND p.face_state = 'ready'
             AND f.model_id = ?2 AND (julianday(f.expires_at) > julianday(?3)
               OR (f.event_id = 'demo-ai-face-search' AND f.expires_at IS NULL))) AS published,
-         MIN(f.expires_at) AS expires_at, MAX(fp.generation) AS generation
+         MIN(f.expires_at) AS expires_at,
+         ${faceGenerationSql('?1')} AS generation
        FROM faces f JOIN photos p ON f.photo_id = p.id AND p.event_id = f.event_id
        JOIN face_partitions fp ON fp.id = f.partition_id AND fp.event_id = f.event_id
        WHERE f.event_id = ?1`).bind(event.id, FACE_MODEL_ID, now).first<References>(),
@@ -68,7 +70,7 @@ export async function ownerFaceIndex(env: CloudflareBindings, event: Event, now:
   return {
     state, source, purge, total: counts.total, scanned: counts.scanned,
     storedFaces: references.stored, publishedFaces: references.published,
-    generation: references.generation ?? 1, expiresAt, candidates: candidates?.results ?? [],
+    generation: references.generation, expiresAt, candidates: candidates?.results ?? [],
   };
 }
 

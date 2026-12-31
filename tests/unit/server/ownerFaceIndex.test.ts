@@ -113,7 +113,9 @@ describe('owner-triggered gallery index', () => {
     expect((await request(owner, { faceSearchEnabled: true })).status).toBe(200);
     expect(await status()).toMatchObject({ expiresAt: null, scanned: 0, total: 2,
       candidates: [{ id: 'photo-1' }, { id: 'photo-2' }] });
-    for (const path of [save, next]) expect((await request(path, { ...payload, expiresAt: earlier })).status).toBe(200);
+    const { generation } = await status();
+    expect(generation).toBe(2);
+    for (const path of [save, next]) expect((await request(path, { ...payload, generation, expiresAt: earlier })).status).toBe(200);
     expect(await status()).toMatchObject({ state: 'ready', expiresAt: earlier, scanned: 2 });
     vi.setSystemTime(new Date(earlier));
     expect((await request(gallery)).status).toBe(404);
@@ -176,6 +178,94 @@ describe('owner-triggered gallery index', () => {
     expect(ids.size).toBe(0);
     expect(await status()).toMatchObject({ state: 'disabled', storedFaces: 0, purge: 'completed' });
     expect(await details()).toMatchObject({ faceSearchEnabled: false });
+  });
+
+  it.each([
+    { first: 'old', other: false, deferred: false },
+    { first: 'fresh', other: false, deferred: false },
+    { first: 'old', other: true, deferred: true },
+    { first: 'fresh', other: true, deferred: true },
+  ])('keeps the replacement index with the same deadline and clock tick ($first response first, other gallery $other, deferred $deferred)',
+    async ({ first, other, deferred }) => {
+      const { sqlite } = data;
+      const { request, status, details, runner, deleteMany, delayNextWrite, ids } = application();
+      const capped = { ...payload, expiresAt: new Date(Date.parse(startsAt) + 86_400_000).toISOString() };
+      if (other) {
+        sqlite.exec(`INSERT INTO events (id,slug,title,starts_at,timezone,visibility,access,face_search_enabled,created_at,updated_at)
+            SELECT 'elsewhere','elsewhere','other',starts_at,timezone,visibility,access,1,created_at,updated_at FROM events;
+          INSERT INTO imports (id,event_id,state,total_photos,completed_photos,created_at,updated_at)
+            SELECT 'other','elsewhere','completed',1,1,created_at,updated_at FROM imports;
+          INSERT INTO photos (id,event_id,import_id,filename,content_type,width,height,sort_key,revision,state,created_at,updated_at)
+            SELECT 'other','elsewhere','other','other.jpg',content_type,width,height,'1',1,'published',created_at,updated_at FROM photos`);
+        expect((await request('/api/v1/admin/photos/other/faces', capped)).status).toBe(200);
+      }
+      const foreign = [...ids];
+      const currentId = () => String(sqlite.prepare("SELECT vector_id FROM faces WHERE event_id='event-1'").get()?.vector_id);
+      const old = delayNextWrite();
+      const original = request(save, capped);
+      await old.started;
+      const oldId = currentId();
+      expect((await request(owner + '/purge-faces', {})).status).toBe(202);
+      expect(await runner.run()).toBe(1);
+      expect((await request(owner, { faceSearchEnabled: true })).status).toBe(200);
+      const { generation } = await status();
+      expect(generation).toBe(2);
+      for (const stale of [capped, { ...capped, faces: [] }]) {
+        const refused = await request(save, stale);
+        expect(refused.status).toBe(409);
+        expect(await refused.json()).toMatchObject({ code: 'FACE_GENERATION_CONFLICT' });
+      }
+      const fresh = delayNextWrite();
+      const replacement = request(save, { ...capped, generation });
+      await fresh.started;
+      const id = currentId();
+      expect(id).not.toBe(oldId);
+      expect(await details()).toMatchObject({ faceSearchEnabled: false });
+      if (deferred) deleteMany.mockRejectedValueOnce(new Error('retry'));
+      if (first === 'fresh') {
+        fresh.release();
+        expect((await replacement).status).toBe(200);
+      }
+      old.release();
+      expect((await original).status).toBe(409);
+      if (first === 'old') {
+        expect(await status()).toMatchObject({ state: 'indexing', scanned: 0 });
+        fresh.release();
+        expect((await replacement).status).toBe(200);
+      }
+      expect(ids.has(oldId)).toBe(deferred);
+      expect(await runner.run()).toBe(Number(deferred));
+      expect(ids).toEqual(new Set([...foreign, id]));
+      // A stale runner that lost its lease must not enumerate or clear this new index.
+      const job = String(sqlite.prepare("SELECT id FROM maintenance_jobs WHERE kind='purge_event_faces'").get()?.id);
+      const cleanup = new D1MaintenanceRepository(data.db);
+      expect(await cleanup.eventFaceVectorIds('event-1', job)).toEqual([]);
+      await cleanup.completeEventFacePurge(job, 'event-1', now);
+      expect(await status()).toMatchObject({ state: 'ready', generation, scanned: 1, storedFaces: 1, expiresAt: capped.expiresAt });
+      expect(await details()).toMatchObject({ faceSearchEnabled: true, faceSearchExpiresAt: capped.expiresAt });
+      expect(await (await request(gallery + '/face-search', { embedding })).json()).toMatchObject({
+        matches: [{ photoId: 'photo-1' }],
+      });
+      expect(sqlite.prepare('SELECT SUM(face_count) AS n FROM face_partitions').get()?.n).toBe(1 + Number(other));
+    });
+
+  it('protects IDs reused by a reclaimed lease from immediate and queued compensation', async () => {
+    const { request, status, runner, delayNextWrite, deleteMany, ids } = application();
+    const stale = delayNextWrite();
+    const saving = request(save, payload);
+    await stale.started;
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+    expect((await request(save, payload)).status).toBe(200);
+    const [vectorId] = ids;
+    expect(vectorId).toBeDefined();
+    stale.release();
+    expect((await saving).status).toBe(409);
+    data.sqlite.prepare(`INSERT INTO maintenance_jobs (id, kind, state, payload_json, idempotency_key, available_at, created_at, updated_at)
+      VALUES ('orphan','delete_face_vector','pending',?,'orphan',?,?,?)`).run(JSON.stringify({ vectorId }), now, now, now);
+    expect(await runner.run()).toBe(1);
+    expect(deleteMany).not.toHaveBeenCalled();
+    expect(ids).toEqual(new Set([vectorId]));
+    expect(await status()).toMatchObject({ state: 'ready', generation: 1, purge: 'idle' });
   });
 
   it('requires new owner action to reindex an isolated restored protected gallery', async () => {
@@ -261,7 +351,9 @@ describe('owner-triggered gallery index', () => {
     const { request, details, status, runner, ids, upsert } = application();
     for (let attempt = 0; attempt < 2; attempt++) {
       data.sqlite.exec("UPDATE events SET face_search_enabled = 1");
-      expect((await request(save, payload)).status).toBe(200);
+      const { generation } = await status();
+      expect(generation).toBe(attempt + 1);
+      expect((await request(save, { ...payload, generation })).status).toBe(200);
       if (!attempt) {
         data.sqlite.prepare('UPDATE faces SET vector_id = ?').run('x'.repeat(71));
         expect((await request(save, payload)).status).toBe(200);
