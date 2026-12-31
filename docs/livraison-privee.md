@@ -47,6 +47,8 @@ Si deux onglets modifient la galerie, changer le titre conserve la date de fin e
 
 Dans une galerie protégée, activez la sélection pour retouche puis ouvrez les sélections dans l’administration. Dans **Validation par vos clients**, indiquez un nombre exact de photos entre 1 et 200, par exemple 12 sur une série de 13. Sans quota, les choix restent libres. Le cœur reste indépendant.
 
+Le quota doit inclure toutes les photos déjà cochées. Si les invités en ont choisi plus de 200 en mode libre, demandez-leur de décocher des photos pour revenir à 200 ou moins. Cliquez ensuite sur **Actualiser la sélection** pour pouvoir fixer le quota. Vous pouvez aussi conserver le choix libre.
+
 Les invités utilisent la coche, puis **Relire les choix et ajouter des notes**. Chacun peut voir et modifier la liste commune et ses notes. En cas de modification concurrente, choisissez **Actualiser la sélection**, vérifiez les choix puis recommencez l’action. Si deux personnes ont modifié la même note, comparez la version reçue à votre brouillon. Choisissez **Garder la note reçue** ou **Remplacer par mon brouillon**. Enregistrez chaque note avant **Valider la sélection**. Une fois le nombre atteint et la remise confirmée, la liste est datée et bloquée.
 
 Le studio peut **Copier pour Lightroom** pour filtrer les noms sans extension dans Lightroom Classic. Contrôlez le nombre de résultats. Le fichier TXT contient les noms exacts, le fichier JSON distingue les doublons et contient la date, les identifiants et les notes. **Rouvrir la sélection** permet une nouvelle remise et conserve la version précédente dans l’historique. Un nom et une note déjà remis peuvent y rester après retrait du cliché, jusqu’à la suppression de la galerie. Évitez toute information sensible.

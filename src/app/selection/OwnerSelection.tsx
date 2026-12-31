@@ -41,9 +41,15 @@ function Delivery({ board, slug }: { board: SharedSelection; slug: string }) {
   </div>;
 }
 
-function QuotaForm({ board, controls, selected }: { board: SharedSelection; controls: SelectionControls; selected: number }) {
+function QuotaForm({ board, controls, openCount }: { board: SharedSelection; controls: SelectionControls; openCount: number }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
+  // Open selection has no size limit and the board omits its photo list.
+  const selected = board.quota === null ? openCount : board.photos.length;
+  if (selected > MAX_SELECTION) return <p role="status" className="selection-board__notice">
+    {t('selection.tooManyChoices', { selected, max: MAX_SELECTION, refresh: t('selection.refresh') })}
+  </p>;
+  const minimum = Math.max(1, selected);
   const disabled = controls.busy || controls.conflict;
   const suggestion = board.capacity ? Math.min(board.capacity, Math.max(12, selected)) : '';
   const value = draft ?? String(board.quota ?? suggestion);
@@ -52,9 +58,9 @@ function QuotaForm({ board, controls, selected }: { board: SharedSelection; cont
     e.preventDefault();
     controls.change({ action: 'configure', ...selectionFence(board), quota: Number(value) });
   }}>
-    <Input type="number" name="quota" disabled={disabled} min={Math.max(1, board.photos.length)}
+    <Input type="number" name="quota" disabled={disabled} min={minimum}
       max={MAX_SELECTION} value={value} onChange={e => setDraft(e.target.value)} required
-      label={t('selection.quota')} hint={t('selection.quotaHint', { max: MAX_SELECTION })} />
+      label={t('selection.quota')} hint={t('selection.quotaHint', { selected, max: MAX_SELECTION })} />
     <Button type="submit" disabled={disabled}>{t('selection.configure')}</Button>
     {board.quota ? <Button variant="secondary" disabled={disabled} onClick={() =>
       controls.change({ action: 'configure', ...selectionFence(board), quota: null })}>
@@ -94,7 +100,7 @@ export function OwnerSelection({ event }: { event: Event }) {
           <option key={id} value={id}>{t('selection.version', { version: id })}</option>)}
       </Select> : null}
       {version === null && !locked && event.retouchSelectionEnabled ?
-        <QuotaForm key={board.quota ?? 'default'} board={board} controls={controls} selected={event.retouchSelectionCount ?? 0} /> : null}
+        <QuotaForm key={board.quota ?? 'default'} board={board} controls={controls} openCount={event.retouchSelectionCount ?? 0} /> : null}
       {display?.quota ? <Delivery key={version ?? 'current'} board={display} slug={event.slug} /> : null}
       {version !== null && history.isPending ? <p role="status">{t('selection.loading')}</p> : null}
       {locked && version === null ? <div>
