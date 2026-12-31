@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 
-import { Spinner } from '../components';
+import startupCopy from '../../shared/i18n/publicStartup.json';
+import { Button, Spinner } from '../components';
 import { getPublicServices, getPublicSiteSettings } from './api';
 import { PublicLayout } from './PublicLayout';
 import { PublicPageIntro } from './PublicPageIntro';
@@ -11,7 +12,7 @@ import { ServiceAreaMap } from './ServiceAreaMap';
 import { siteProfile } from './siteProfile';
 import { localizedMarketingPath } from './localizedMarketingPath';
 import { ServiceIdSchema, ServiceTariffIndexSchema } from '../../shared/schemas/services';
-import { publicContact, showContact, studioLayout } from './studioLinks';
+import { publicContact } from './studioLinks';
 import { serviceText } from './serviceCatalog';
 
 export function PrivacyPage() {
@@ -22,7 +23,7 @@ export function PrivacyPage() {
 export function DefaultPrivacyPage() {
   const { i18n, t } = useTranslation();
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, staleTime: 60_000 });
-  const contact = publicContact(settings.data);
+  const contact = publicContact(settings.data, settings.isPending);
   const canContactOperator = !siteProfile.demo.enabled && contact.reachable;
   const sections = ['operator', 'overview', 'gallery', 'security', 'ai', 'analytics', 'retention', 'rights'] as const;
   return (
@@ -86,8 +87,10 @@ export function DefaultContactPage() {
   const session = card ? serviceText(card, language, key => t(key)) : null;
   const tariff = selectedTariff.success ? session?.tariffs[selectedTariff.data] : undefined;
   const subject = session ? [session.title, tariff?.name].filter(Boolean).join(' — ') : '';
-  const contact = publicContact(settings.data);
-  const reachable = showContact(settings.data);
+  const contact = publicContact(settings.data, settings.isPending);
+  const { reachable } = contact;
+  const unavailable = settings.isError && !settings.data;
+  const sample = siteProfile.home.layout === 'product';
   const map = settings.data?.map;
   const contactCopy = settings.data?.contactCopy?.[language];
   const emailHref = contact.email ? `mailto:${contact.email}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}` : null;
@@ -121,9 +124,16 @@ export function DefaultContactPage() {
   return (
     <PublicLayout>
       <article className="contact-page">
-        <PublicPageIntro eyebrow={t('gallery.contactEyebrow')}
-          lead={reachable ? contactCopy?.introduction || t('gallery.contactBody') : t('gallery.contactUnavailable')}
-          title={reachable ? t('gallery.contactTitle') : settings.data?.siteName ?? siteProfile.siteName} />
+        <PublicPageIntro eyebrow={reachable && !sample ? t('gallery.contactTitle') : settings.data?.siteName ?? siteProfile.siteName}
+          title={t(sample ? 'gallery.contactTitle' : 'gallery.contact')}>
+          {settings.isPending ? <Spinner label={t('gallery.contactLoading')} /> : null}
+          {unavailable ? <>
+            <p role="status">{t('gallery.contactLoadFailed')}</p>
+            <Button onClick={() => { void settings.refetch(); }} variant="secondary">{startupCopy[language].retry}</Button>
+          </> : null}
+          {reachable ? <p>{contactCopy?.introduction || t('gallery.contactBody')}</p>
+            : settings.data ? <p role="status">{t('gallery.contactUnavailable')}</p> : null}
+        </PublicPageIntro>
         {reachable && contactCopy?.emailAction && emailHref
           ? <a className="button button--primary contact-page__action" href={emailHref}>{contactCopy.emailAction}</a> : null}
         {session && reachable ? <p className="contact-page__session">{t('gallery.servicesPage.contactContext', { session: subject })}</p> : null}
@@ -144,11 +154,8 @@ export function DefaultContactPage() {
               </div>
             ))}
           </dl>
-        ) : (
-          studioLayout ? <Link className="product-link" to={localizedMarketingPath('/', language)}>{t('gallery.backHome')}</Link>
-            : <p className="contact-page__unconfigured">{t('gallery.contactUnconfigured')}</p>
-        )}
-        {settings.isPending ? <Spinner label={t('gallery.loading')} /> : null}
+        ) : null}
+        {!reachable && settings.data ? <Link className="product-link" to={localizedMarketingPath('/', language)}>{t('gallery.backHome')}</Link> : null}
         {!settings.isPending && map && map.centerLatitude !== null && map.centerLongitude !== null && map.radiusKm !== null ? (
           <ServiceAreaMap centerLatitude={map.centerLatitude} centerLongitude={map.centerLongitude} radiusKm={map.radiusKm} />
         ) : null}

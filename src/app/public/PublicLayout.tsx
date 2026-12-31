@@ -123,7 +123,7 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
   const footerTagline = siteProfile.demo.enabled ? t('gallery.footerTagline')
     : settings.data?.siteCopy?.[language].footerTagline ?? t('gallery.footerTagline');
   const galleryDirectoryEnabled = settings.data?.galleryDirectoryEnabled === true;
-  const links = useStudioLinks(settings.data);
+  const links = useStudioLinks(settings.data, settings.isPending);
   const productHome = siteProfile.home.layout === 'product' && marketingPath === '/';
   const productMenu = (['demo', 'examples', 'hosting', 'installation'] as const)
     .filter(item => {

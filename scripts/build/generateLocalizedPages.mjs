@@ -9,7 +9,6 @@ const { profile: site, site: definition } = await selectedSite();
 // The legacy manifest value enables the hint. The rendered layout determines its size.
 const homeImageMarker = site.homeImagePreload === 'full-width'
   ? `<meta name="cadrora-home-image" content="${definition.home.layout ? 'split' : 'full-width'}">` : '';
-const hasExplicitPages = Boolean(site.document.pages);
 Object.assign(site.document, buildMetadata(site, process.env.CADRORA_HOSTNAME));
 const output = 'dist/client';
 const shell = await readFile(join(output, 'index.html'), 'utf8');
@@ -57,8 +56,8 @@ function documentFor(language, page, path) {
       '@context': 'https://schema.org', '@type': 'Organization',
       name: site.name, url: origin, image: shareImage,
     }).replaceAll('<', '\\u003c')}</script>` : '';
-  // These documents have no runtime page switches or list of published collections.
-  const navigation = pages.filter(([key]) => key === 'home' || key === 'privacy' || (key === 'contact' && hasExplicitPages)).map(([key, suffix]) =>
+  // The static shell cannot know which pages, collections or contact methods are available.
+  const navigation = pages.filter(([key]) => key === 'home' || key === 'privacy').map(([key, suffix]) =>
     `<a href="/${language}/${suffix ? `${suffix}/` : ''}">${escapeHtml(site.document.pages?.[key]?.[language]?.title ?? key)}</a>`).join(' ');
   // This paints before the application module runs. The native disclosure also
   // keeps the localized content and links available without JavaScript.

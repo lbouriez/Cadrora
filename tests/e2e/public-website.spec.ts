@@ -343,7 +343,7 @@ test.describe('site vitrine statique', () => {
     await page.route('**/api/v1/site', (route) => route.fulfill({
       body: JSON.stringify({
         ...siteSettingsFixture,
-        contactEmail: '', contactPhone: '', contactAddress: '', serviceArea: '',
+        contactEmail: 'hello@example.test', contactPhone: '', contactAddress: '', serviceArea: '',
         map: { centerLatitude: null, centerLongitude: null, radiusKm: null },
       }),
       contentType: 'application/json',
@@ -386,7 +386,8 @@ test.describe('site vitrine statique', () => {
     });
     await page.reload();
     await expect(page.getByRole('link', { name: 'bonjour@example.test' })).toHaveCount(0);
-    await expect(page.getByText(/nos coordonnées seront bientôt disponibles|our contact details will be available here soon/i)).toBeVisible();
+    await expect(page.getByText(/les coordonnées ne sont pas encore publiées|contact details are not published yet/i)).toBeVisible();
+    await expect(page.locator('a[href*="/contact"], a[href^="tel:"], a[href^="mailto:"], .contact-page__expectations')).toHaveCount(0);
   });
 
   test('reveals landing cards with motion unless the visitor requests reduced motion', async ({ page }) => {

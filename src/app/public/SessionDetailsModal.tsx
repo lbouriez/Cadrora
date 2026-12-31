@@ -9,11 +9,11 @@ import { studioLayout } from './studioLinks';
 import { siteProfile } from './siteProfile';
 
 /** One session-detail experience for Home cards, Home slides, and the full catalog. */
-export function SessionDetailsModal({ card, onClose, contactAvailable = true }: { card: ServiceCard | null; contactAvailable?: boolean; onClose: () => void }) {
+export function SessionDetailsModal({ card, onClose, contactAvailable }: { card: ServiceCard | null; contactAvailable: boolean; onClose: () => void }) {
   const { i18n, t } = useTranslation();
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
   const copy = card ? serviceText(card, language, (key) => t(key)) : null;
-  const sample = studioLayout && card?.isBuiltin && !card.copy;
+  const sample = card?.isBuiltin && !card.copy && (studioLayout || (!contactAvailable && !siteProfile.demo.enabled));
   const duration = sample ? '' : copy?.duration;
   const price = sample ? contactAvailable ? t('gallery.priceOnRequest') : '' : copy?.priceRange;
   const contactPath = (tariff?: number) => `${localizedMarketingPath('/contact', language)}?${new URLSearchParams({

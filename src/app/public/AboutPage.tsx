@@ -51,7 +51,7 @@ export function AboutPage() {
         <div className="about-page__hero-copy">
           <h1>{title}</h1>
           {split ? story : null}
-          {showContact(settings.data) ? <Link className="about-page__action" to={localizedMarketingPath('/contact', language)}>{t(siteProfile.demo.enabled ? 'gallery.sampleContact' : 'gallery.servicesPage.contactAction')}</Link> : null}
+          {showContact(settings.data, settings.isPending) ? <Link className="about-page__action" to={localizedMarketingPath('/contact', language)}>{t(siteProfile.demo.enabled ? 'gallery.sampleContact' : 'gallery.servicesPage.contactAction')}</Link> : null}
         </div>
       </div>
       {!split ? story : null}

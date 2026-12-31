@@ -9,7 +9,7 @@ import { ExampleLinks } from './ProductLinks';
 
 export function FeaturedSites({ sites, links }: {
   sites: readonly FeaturedSite[];
-  links: { about: boolean; sessions: boolean; directory: boolean };
+  links: { about: boolean; sessions: boolean; directory: boolean; contact: boolean };
 }) {
   const { t, i18n } = useTranslation();
   if (sites.length === 0) return null;
