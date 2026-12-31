@@ -15,7 +15,7 @@ import { serviceText } from './serviceCatalog';
 import { ServicePhotoHeader } from './ServicePhotoHeader';
 import { SessionScrollStory } from './SessionScrollStory';
 import { SessionDetailsModal } from './SessionDetailsModal';
-import { isDefaultDemoButton, siteProfile } from './siteProfile';
+import { siteProfile } from './siteProfile';
 import { StudioWork } from './StudioWork';
 import { studioActions, studioLayout, useStudioLinks } from './studioLinks';
 import { usePublicServiceCatalog } from './usePublicServiceCatalog';
@@ -63,7 +63,7 @@ export function DefaultHomePage() {
   const displayStories = showHomeGalleries && (!product || !siteProfile.demo.enabled || Boolean(stories.length) || events.isError);
   const eligibleServices = services.cards.filter((card) => card.showOnHome);
   // Never truncate Home-only offers, custom sessions or the sole available list.
-  const preview = (product || (studioLayout && services.usingFallback)) && settings.data?.sessionsPageEnabled === true
+  const preview = product && settings.data?.sessionsPageEnabled === true
     && eligibleServices.every(card => card.enabled && card.isBuiltin && !card.copy && !card.imageRevision);
   const featuredServices = preview ? eligibleServices.slice(0, 3) : eligibleServices;
   const selectedCard = featuredServices.find((card) => card.id === selectedId);
@@ -77,9 +77,9 @@ export function DefaultHomePage() {
   const defaultCaption = product && caption === t('gallery.heroArtCaption');
   const galleryActionHidden = (href: string) => !galleryDirectoryEnabled
     && (href === '#galleries' || href === '/galleries' || href.startsWith('/e/'));
-  const demoActionHidden = (href: string) => href === '#demo' && (!siteProfile.demo.enabled || !galleryDirectoryEnabled);
+  const demoActionHidden = (href: string) => (href === '#demo' || href === '#demo-gallery') && (!siteProfile.demo.enabled || !galleryDirectoryEnabled);
   const resolveAction = (href: string) => demoActionHidden(href)
-    ? '#installation' : galleryActionHidden(href)
+    ? '#installation' : href === '#demo-gallery' && demoGallery ? demoGallery : galleryActionHidden(href)
     ? '/portfolio' : settings.data?.sessionsPageEnabled !== true && href === '/services'
       ? '#services' : !displayStories && href === '#galleries' ? '/galleries' : href;
   const portfolioLabel = t('gallery.portfolioPage.homeAction');
@@ -87,18 +87,18 @@ export function DefaultHomePage() {
   const showServices = !studioLayout || services.isPending || featuredServices.length > 0;
   const heroActions: { action?: SiteAction; href: string; label: string; variant: 'primary' | 'secondary' }[] = studioLayout
     ? studioActions(links, showServices, hero, language, key => t(key)) : (hero
-    ? hero.buttons.flatMap((button, index) => {
+    ? hero.buttons.flatMap((button) => {
       // Never let a fallback overwrite an owner's explicit setup link.
       if (demoActionHidden(button.href) && hero.buttons.some(item => item.href === '#installation')) return [];
       return [{
-        href: demoGallery && isDefaultDemoButton(button, index, i18n) ? demoGallery : resolveAction(button.href),
+        href: resolveAction(button.href),
         label: demoActionHidden(button.href) ? t('gallery.installCadrora') : galleryActionHidden(button.href) ? portfolioLabel : button.labels[language],
         variant: button.variant,
       }];
     })
     : [siteProfile.home.primaryAction, siteProfile.home.secondaryAction].map((action, index) => ({
       action: galleryActionHidden(action.href) || demoActionHidden(action.href) ? undefined : action,
-      href: product && action.href === '#demo' && demoGallery ? demoGallery : resolveAction(action.href),
+      href: resolveAction(action.href),
       label: demoActionHidden(action.href) ? t('gallery.installCadrora') : galleryActionHidden(action.href) ? portfolioLabel : t(action.labelKey),
       variant: index === 0 ? 'primary' as const : 'secondary' as const,
     }))).filter((action, index, actions) => (action.href !== '/portfolio' && action.href !== '#installation')

@@ -9,6 +9,8 @@ import {
   HomeHeroImageSourceSchema,
 } from '../../shared/schemas';
 import type { ServiceCard } from '../../shared/schemas';
+import { PreviousCard, PreviousCards } from '../../shared/schemas/previous';
+import { forReader } from '../http/responseFormat';
 import { applyCachePolicy } from '../middleware/cacheHeaders';
 import { contentTypeWithoutParameters, putVerifiedImage } from '../services/imageUpload';
 import { effectiveQuotaLimits, storedMediaBytes } from '../services/quotas';
@@ -220,13 +222,13 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
   app.get('/api/v1/services', async (context) => {
     applyCachePolicy(context, 'event-public');
     const cards = await listServices(context.env.DB);
-    return context.json(ServiceCardsSchema.parse(cards.filter(isPublicService)));
+    return context.json(forReader(context, ServiceCardsSchema.parse(cards.filter(isPublicService)), PreviousCards));
   });
 
   app.get('/api/v1/admin/services', async (context) => {
     requireAdmin(context);
     applyCachePolicy(context, 'admin');
-    return context.json(ServiceCardsSchema.parse(await listServices(context.env.DB)));
+    return context.json(forReader(context, ServiceCardsSchema.parse(await listServices(context.env.DB)), PreviousCards));
   });
 
   app.post('/api/v1/admin/services', async (context) => {
@@ -245,7 +247,7 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
     ).bind(id, order?.value ?? 0, JSON.stringify(copy), bookingUrl ?? null, now, now).run();
     const card = (await listServices(context.env.DB)).find((item) => item.id === id);
     if (!card) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 500);
-    return context.json(ServiceCardSchema.parse(card), 201);
+    return context.json(forReader(context, ServiceCardSchema.parse(card), PreviousCard), 201);
   });
 
   app.patch('/api/v1/admin/services/:id', async (context) => {
@@ -271,7 +273,7 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
     if (previous.is_builtin) await syncLegacyServices(context.env.DB);
     const card = (await listServices(context.env.DB)).find((item) => item.id === id.data);
     if (!card) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 500);
-    return context.json(ServiceCardSchema.parse(card));
+    return context.json(forReader(context, ServiceCardSchema.parse(card), PreviousCard));
   });
 
   app.post('/api/v1/admin/services/:id/reset', async (context) => {
@@ -292,7 +294,7 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
     ]);
     const card = (await listServices(context.env.DB)).find((item) => item.id === id.data);
     if (!card) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 500);
-    return context.json(ServiceCardSchema.parse(card));
+    return context.json(forReader(context, ServiceCardSchema.parse(card), PreviousCard));
   });
 
   app.post('/api/v1/admin/services/:id/image-revision', async (context) => {
@@ -403,6 +405,6 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
     if (isReservedOwner(id.data)) return context.json(ServiceImageRevisionSchema.parse({ revision }));
     const card = (await listServices(context.env.DB)).find((item) => item.id === id.data);
     if (!card) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 500);
-    return context.json(ServiceCardSchema.parse(card));
+    return context.json(forReader(context, ServiceCardSchema.parse(card), PreviousCard));
   });
 }

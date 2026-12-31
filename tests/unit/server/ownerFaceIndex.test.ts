@@ -81,7 +81,7 @@ function application(enabled = true, access: 'read-only' | 'manage' = 'manage', 
   registerFaceSearchRoutes(app);
   registerFaceModelRoutes(app);
   const request = (path: string, body?: object) =>
-    app.request(path, body ? { method: path === owner ? 'PATCH' : 'POST', body: JSON.stringify(body) } : {}, bindings);
+    app.request(path, body ? { method: path === owner ? 'PATCH' : 'POST', body: JSON.stringify(body) } : { headers: { 'X-Cadrora-Format': '2' } }, bindings);
   const details = async () => (await request(gallery)).json();
   const choose = (path: string, body: object) => app.request(gallery + path, {
     method: 'PUT', headers: { Origin: 'http://localhost' }, body: JSON.stringify(body),

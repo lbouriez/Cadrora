@@ -77,7 +77,7 @@ describe('service catalog routes', () => {
     'https://example.org/private token', 'https://user:password@example.org', 'https://example.org/' + 'a'.repeat(2048),
   ])('rejects an invalid booking destination', async bookingUrl => {
     const response = await testApp(false, true).request('/api/v1/admin/services/maternity', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      method: 'PATCH', headers: { 'X-Cadrora-Format': '2', 'Content-Type': 'application/json' },
       body: JSON.stringify({ enabled: true, showOnHome: true, sortOrder: 0, copy: null, bookingUrl }),
     });
     expect(response.status).toBe(400);
@@ -105,14 +105,14 @@ describe('service catalog routes', () => {
     })) } as unknown as D1Database;
     const input = { enabled: true, showOnHome: true, sortOrder: 0, copy: null };
     const patch = (body: unknown) => testApp(false, true).request('/api/v1/admin/services/maternity', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      method: 'PATCH', headers: { 'X-Cadrora-Format': '2', 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     }, { DB: database });
     const bookingUrl = 'https://book.example.test/maternity';
     expect(await (await patch({ ...input, bookingUrl, photoAlignment: 'left', mobilePhotoAlignment: 'right' })).json())
       .toMatchObject({ photoAlignment: 'left', mobilePhotoAlignment: 'right' });
     expect(await (await patch({ ...input, sortOrder: 1 })).json())
       .toMatchObject({ photoAlignment: 'left', mobilePhotoAlignment: 'right' });
-    const publicCards = await testApp().request('/api/v1/services', undefined, { DB: database });
+    const publicCards = await testApp().request('/api/v1/services', { headers: { 'X-Cadrora-Format': '2' } }, { DB: database });
     expect(await publicCards.json()).toMatchObject([{ bookingUrl, photoAlignment: 'left', mobilePhotoAlignment: 'right' }]);
     expect(await (await patch({ ...input, bookingUrl: null, mobilePhotoAlignment: null })).json())
       .toMatchObject({ bookingUrl: null, photoAlignment: 'left', mobilePhotoAlignment: null });
@@ -125,7 +125,7 @@ describe('service catalog routes', () => {
     const prepare = vi.fn();
     const app = role === 'anonymous' ? testApp(true) : testApp(false, true, 'read-only');
     const response = await app.request('/api/v1/admin/services/maternity', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      method: 'PATCH', headers: { 'X-Cadrora-Format': '2', 'Content-Type': 'application/json' },
       body: JSON.stringify({ enabled: true, showOnHome: true, sortOrder: 0, copy: null, photoAlignment: 'right' }),
     }, { DB: { prepare } as unknown as D1Database });
     expect(response.status).toBe(403);
@@ -273,7 +273,7 @@ describe('service catalog routes', () => {
     const row = { id: 'custom', is_builtin: 0, image_revision: 0 };
     const database = { prepare: vi.fn(() => ({ bind: () => ({ first: () => Promise.resolve(row), run }) })) } as unknown as D1Database;
     const response = await testApp(false, true).request('/api/v1/admin/services/custom', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      method: 'PATCH', headers: { 'X-Cadrora-Format': '2', 'Content-Type': 'application/json' },
       body: JSON.stringify({ enabled, showOnHome: true, sortOrder: 0, copy: null }),
     }, { DB: database });
     expect(response.status).toBe(409);

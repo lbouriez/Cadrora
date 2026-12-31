@@ -1,3 +1,4 @@
+import { apiFetch } from '../apiFetch';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ChangeEvent } from 'react';
@@ -29,7 +30,7 @@ interface ServiceDraft {
 }
 
 async function apiJson<T>(url: string, schema: { parse(value: unknown): T }, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { credentials: 'same-origin', ...init });
+  const response = await apiFetch(url, { credentials: 'same-origin', ...init });
   if (!response.ok) throw new Error(`Service request returned ${response.status}`);
   return schema.parse(await response.json());
 }

@@ -30,7 +30,7 @@ export const cadroraSite = {
   home: {
     presentation: 'editorial',
     layout: 'product',
-    primaryAction: { href: '#demo', labelKey: 'gallery.tryDemo', shortLabelKey: 'gallery.tryDemo' },
+    primaryAction: { href: '#demo-gallery', labelKey: 'gallery.tryDemo', shortLabelKey: 'gallery.tryDemo' },
     secondaryAction: { href: '#installation', labelKey: 'gallery.installCadrora', shortLabelKey: 'gallery.installCadrora' },
     sections: ['demo', 'featuredSites', 'hosting', 'stack', 'services', 'galleries', 'faq'],
     showProof: true,

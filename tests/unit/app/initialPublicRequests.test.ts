@@ -123,3 +123,13 @@ describe('early public metadata', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+it.each(['2', undefined])('negotiates only when the HTML client supports format %s', format => {
+  const fetch = vi.fn().mockResolvedValue(new Response('[]'));
+  const document = { currentScript: { dataset: { cadroraFormat: format } }, getElementById: () => null };
+  runInNewContext(bootstrap, { window: { location: { pathname: '/fr/' }, document }, fetch, Map, Response, AbortController, setTimeout, clearTimeout });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  for (const call of fetch.mock.calls as [string, RequestInit][]) {
+    expect(new Headers(call[1].headers).get('X-Cadrora-Format')).toBe(format ?? null);
+  }
+});

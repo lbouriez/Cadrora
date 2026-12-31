@@ -135,7 +135,8 @@ async function openLocalSite(name, { identity = testIdentity(), initialize = tru
 export async function request(page, path, method = 'GET', data = undefined) {
   return page.evaluate(async ({ path, method, data }) => {
     const response = await fetch(path, {
-      cache: 'no-store', method, ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}),
+      cache: 'no-store', method, headers: { 'X-Cadrora-Format': '2', ...(data ? { 'Content-Type': 'application/json' } : {}) },
+      ...(data ? { body: JSON.stringify(data) } : {}),
     });
     if (response.headers.get('Content-Type')?.includes('json')) {
       return { status: response.status, body: await response.json() };

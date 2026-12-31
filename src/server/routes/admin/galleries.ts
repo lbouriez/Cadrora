@@ -2,6 +2,8 @@ import { cancelImports } from '../../repositories/importLifecycle';
 import { Hono } from 'hono';
 
 import { ApiException } from '../../../shared/errors/ApiError';
+import { forReader } from '../../http/responseFormat';
+import { PreviousAdminGalleries, PreviousAdminGallery } from '../../../shared/schemas/previous';
 import { EventSchema } from '../../../shared/schemas/event';
 import {
   AdminCoverPhotoQuerySchema,
@@ -157,7 +159,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
       nextCursor: result.results.length > query.data.limit && last ? adminCursor(last) : null,
     });
     if (!output.success) throw new ApiException('INVALID_RESPONSE', 'errors.internal', 500);
-    return context.json(output.data);
+    return context.json(forReader(context, output.data, PreviousAdminGalleries));
   });
 
   routes.get('/galleries/:eventId', async (context) => {
@@ -168,7 +170,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     const row = await context.env.DB.prepare(`${adminEventSelect} WHERE e.id = ?1`)
       .bind(eventId.data).first<AdminEventRow>();
     if (!row) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
-    return context.json(adminEventFromRow(row, faceSearchConfigured(context.env)));
+    return context.json(forReader(context, adminEventFromRow(row, faceSearchConfigured(context.env)), PreviousAdminGallery));
   });
 
   routes.post('/galleries/:eventId/view', async (context) => {

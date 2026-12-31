@@ -1,5 +1,3 @@
-import type { i18n } from 'i18next';
-import type { HomeHeroCopy } from '../../shared/schemas/site';
 import { activeSite } from '../site/activeSite';
 
 function optionalValue(value: string | undefined): string | null {
@@ -48,13 +46,3 @@ export const siteProfile = {
     publicGallerySlug: activeSite.demo?.publicGallerySlug ?? '',
   },
 } as const;
-
-/** The editor persists the profile defaults along with the title. Only the
- * unchanged primary action is a shortcut. Custom #demo actions target the section. */
-export function isDefaultDemoButton(button: HomeHeroCopy['buttons'][number], index: number, translations: i18n) {
-  const { primaryAction, layout } = siteProfile.home;
-  return layout === 'product' && primaryAction.href === '#demo' && button.href === '#demo'
-    && index === 0 && button.variant === 'primary'
-    && button.labels.fr === translations.getFixedT('fr')(primaryAction.labelKey)
-    && button.labels.en === translations.getFixedT('en')(primaryAction.labelKey);
-}

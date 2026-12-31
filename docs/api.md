@@ -2,6 +2,8 @@
 
 Base path: `/api/v1`. All API failures are JSON objects with `code`, `message`, and `requestId`; `message` is an i18n key, not a guaranteed human-facing sentence. `/api/*` never falls back to SPA HTML. All admin responses are `Cache-Control: no-store`.
 
+For settings, session cards, owner collection details and gallery metadata, send the request header `X-Cadrora-Format: 2` to receive current fields such as mobile framing, booking links, deadlines and editing revisions. Without it, those reads preserve the previous representation. Keep `Vary` in any intermediate cache. See [ADR-077](decisions/ADR-077-compatible-read-models.md).
+
 The [full Worker inventory](technical/routes.md) links each registered method and path to its access rules, request and response schemas, and handler. Run `npm run check:routes` after changing the router. This guide highlights delivery workflows. Gallery HTTP routes use `/galleries` consistently. Some TypeScript and D1 identifiers still use `eventId`; those identifiers are implementation details and do not create an `/events` alias.
 
 ## Authentication

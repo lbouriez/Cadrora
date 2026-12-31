@@ -2,6 +2,7 @@ import { HOME_HERO_RESPONSIVE_SIZES, homeHeroSources } from '../../shared/homeHe
 import { SiteSettingsSchema } from '../../shared/schemas/site';
 import { SITE_SETTINGS_SELECT, siteSettingsFromRow } from '../routes/siteSettings';
 import type { SiteSettingsRow } from '../routes/siteSettings';
+import { legacySite } from './responseFormat';
 import { optionalRead } from './optionalRead';
 
 export const HOME_IMAGE_MARKER = '<meta name="cadrora-home-image" content="full-width">';
@@ -15,7 +16,8 @@ export function homeImageDocument(template: string, value: unknown): string {
   if (settings.homeHeroImageRevision && (!settings.homeHeroImageMediumWidth || !settings.homeHeroImageLargeWidth)) return template;
   const sources = homeHeroSources(settings).sort((a, b) => a.width - b.width);
   const hint = `<link data-home-photo-preload rel="preload" as="image" fetchpriority="high" imagesrcset="${sources.map(s => `${s.url} ${s.width}w`).join(', ')}" imagesizes="${HOME_HERO_RESPONSIVE_SIZES}">`;
-  const snapshot = JSON.stringify(settings).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e').replaceAll('&', '\\u0026');
+  const documentSettings = template.includes('data-cadrora-format="2"') ? settings : legacySite(settings);
+  const snapshot = JSON.stringify(documentSettings).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e').replaceAll('&', '\\u0026');
   // The browser consumes this snapshot through the same SiteSettingsSchema as /api/v1/site.
   // Sharing one read prevents an older cached API response choosing a different image.
   return template.replace('</head>', () => `${hint}<script id="cadrora-initial-site" type="application/json">${snapshot}</script></head>`);

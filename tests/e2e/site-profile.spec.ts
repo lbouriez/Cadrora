@@ -51,8 +51,8 @@ async function openMenuForHiddenLanguage(page: Page) {
   if (await page.locator('.public-header__language').isHidden()) await page.locator('.public-header__menu').click();
 }
 
-test('the built-in Family session has its own cover when the catalog is unavailable', async ({ page }) => {
-  await page.route('**/api/v1/services', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
+test('the built-in Family session has its own cover when the owner publishes it', async ({ page }) => {
+  await page.route('**/api/v1/services', (route) => route.fulfill({ json: [sessionCard('family', 'Famille', 'Family', 0)] }));
   await page.goto('/services');
 
   const family = page.locator('.service-detail-card').filter({ has: page.getByRole('heading', { name: 'Famille', exact: true }) });
@@ -71,8 +71,10 @@ test('Atelier Giulia inherits the shared site without demo journeys or invented 
 
   await expect(page).toHaveTitle('Photographie de famille, maternité et portraits | Atelier Giulia');
   await expect(page.locator('html')).toHaveAttribute('data-site', 'atelier-giulia');
-  await expect(page.locator('.session-story')).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(/mariages|weddings/i);
+  await expect(page.locator('.session-story')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/Votre histoire|Your story/i);
+  await expect(page.getByRole('status').filter({ hasText: /séances n’ont pas pu|couldn’t load/i })).toBeVisible();
+  await expect(page.locator('main a[href$="/contact"]')).toHaveCount(0);
   await expect(page.locator('.public-brand')).toContainText('Atelier Giulia');
   await expect(page.locator('.public-footer')).toContainText('Des images pleines de vie.');
   const credit = page.locator('.public-footer__credit');
@@ -100,13 +102,10 @@ test('Atelier Giulia inherits the shared site without demo journeys or invented 
   await assertNoHorizontalOverflow(page);
 
   await page.goto('/services');
-  await expect(page.locator('.service-detail-card')).toHaveCount(8);
-  await expect(page.locator('.service-detail-card h2')).toContainText([
-    'Mariages et événements', 'Famille', 'Photos pour votre marque', 'Photos d’entreprise',
-    'Portraits d’enfants', 'Maternité', 'Portraits', 'Couples',
-  ]);
+  await expect(page.locator('.service-detail-card')).toHaveCount(0);
+  await expect(page.locator('.gallery-notice')).toContainText(/séances n’ont pas pu|couldn’t load/i);
   await page.goto('/contact');
-  await expect(page.locator('.contact-page__unconfigured')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
   await page.goto('/privacy');
   await expect(page.getByRole('heading', { level: 1, name: /privacy policy|politique de confidentialité/i })).toBeVisible();

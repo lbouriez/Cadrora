@@ -44,6 +44,9 @@ export function DefaultServicesPage() {
         lead={t('gallery.servicesPage.lead')} title={t('gallery.servicesPage.title')} />
       <div aria-busy={services.isPending} className={`service-detail-grid${services.isPending ? ' public-data-region--pending' : ''}`}>
         {services.isPending ? <Spinner label={t('gallery.servicesLoading')} /> : null}
+        {!services.isPending && !visibleServices.length ? <p className="gallery-notice" role="status">
+          {t(services.usingFallback ? 'gallery.sessionsUnavailable' : 'gallery.noSessions')}
+        </p> : null}
         {visibleServices.map((card, index) => {
           const copy = serviceText(card, language, (key) => t(key));
           return <MotionReveal as="article" className="service-detail-card" delay={(index % 3) as 0 | 1 | 2} key={card.id}>

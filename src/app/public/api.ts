@@ -1,3 +1,4 @@
+import { apiFetch } from '../apiFetch';
 import { ApiErrorSchema } from '../../shared/schemas/apiError';
 import { SiteSettingsSchema } from '../../shared/schemas/site';
 import { PortfolioCollectionsSchema } from '../../shared/schemas/portfolio';
@@ -34,7 +35,7 @@ async function validatedFetch<T>(url: string, schema: { parse(value: unknown): T
     // A gallery can be published, edited or withdrawn while this tab stays open.
     // Revalidate JSON when React Query asks again, without bypassing the image cache.
     const options = !init && url.startsWith('/api/v1/galleries') ? { cache: 'no-cache' as const } : init;
-    const response = (initial ? await initial : undefined) ?? await fetch(url, controller ? { ...options, signal: controller.signal } : options);
+    const response = (initial ? await initial : undefined) ?? await apiFetch(url, controller ? { ...options, signal: controller.signal } : options);
     if (!response.ok) {
       const error = ApiErrorSchema.safeParse(await response.clone().json().catch(() => null));
       throw new GalleryApiError(response.status, error.success ? error.data.code : undefined);

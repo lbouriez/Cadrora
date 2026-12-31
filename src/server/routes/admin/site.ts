@@ -1,4 +1,7 @@
 import { Hono } from 'hono';
+import type { Context } from 'hono';
+
+import { currentFormat, legacySite } from '../../http/responseFormat';
 
 import { ApiException } from '../../../shared/errors/ApiError';
 import { AdminSiteSettingsSchema, HomeHeroCopySchema, UpdateAboutSchema, UpdateSiteSettingsSchema } from '../../../shared/schemas';
@@ -7,6 +10,7 @@ import { galleryOpenSql } from '../../repositories/galleryLifecycle';
 import { quotaCeilings, siteQuotaSnapshot } from '../../services/quotas';
 import type { AppEnv } from '../../types';
 import { SITE_SETTINGS_SELECT, siteSettingsFromRow } from '../siteSettings';
+import { storeIntroduction } from '../homeHeroStorage';
 import { oldImageCleanup } from '../services';
 import type { SiteSettingsRow } from '../siteSettings';
 
@@ -18,14 +22,15 @@ async function findSettings(database: D1Database) {
   return database.prepare(SITE_SETTINGS_SELECT).first<SiteSettingsRow>();
 }
 
-async function adminSettings(context: { env: CloudflareBindings }, row: SiteSettingsRow) {
+async function adminSettings(context: Context<AppEnv>, row: SiteSettingsRow) {
   const quota = await siteQuotaSnapshot(context.env);
-  return AdminSiteSettingsSchema.parse({
+  const settings = AdminSiteSettingsSchema.parse({
     ...siteSettingsFromRow(row),
     quotaCeilings: quota.ceilings,
     quotas: quota.limits,
     usage: quota.usage,
   });
+  return currentFormat(context) ? settings : legacySite(settings);
 }
 
 /** Owner-only settings which affect the public shell without making it a dependency. */
@@ -45,8 +50,10 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
     applyCachePolicy(context, 'admin');
     const input = HomeHeroCopySchema.safeParse(await context.req.json().catch(() => null));
     if (!input.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
-    await context.env.DB.prepare('UPDATE site_settings SET home_hero_copy = ?, updated_at = ? WHERE id = 1')
-      .bind(JSON.stringify(input.data), new Date().toISOString()).run();
+    const stored = storeIntroduction(input.data);
+    await context.env.DB.prepare(`UPDATE site_settings SET home_hero_copy = ?, home_hero_mobile_alignment = ?,
+      home_hero_demo_buttons = ?, updated_at = ? WHERE id = 1`)
+      .bind(stored.copy, stored.mobile, stored.galleries, new Date().toISOString()).run();
     const settings = await findSettings(context.env.DB);
     if (!settings) throw new ApiException('SITE_SETTINGS_NOT_FOUND', 'errors.siteSettingsNotFound', 404);
     return context.json(await adminSettings(context, settings));
@@ -64,7 +71,8 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
       ...await oldImageCleanup(context.env.DB, 'home-hero', row.pending_image_revision ?? 0, now),
       context.env.DB.prepare('UPDATE site_services SET image_revision = ?, pending_image_revision = NULL, updated_at = ? WHERE id = ?')
         .bind(Math.max(row.image_revision, row.pending_image_revision ?? 0), now, 'home-hero'),
-      context.env.DB.prepare('UPDATE site_settings SET home_hero_copy = NULL, home_hero_image_enabled = 0, updated_at = ? WHERE id = 1').bind(now),
+      context.env.DB.prepare(`UPDATE site_settings SET home_hero_copy = NULL, home_hero_image_enabled = 0,
+        home_hero_mobile_alignment = NULL, home_hero_demo_buttons = '[]', updated_at = ? WHERE id = 1`).bind(now),
     ]);
     const settings = await findSettings(context.env.DB);
     if (!settings) throw new ApiException('SITE_SETTINGS_NOT_FOUND', 'errors.siteSettingsNotFound', 404);

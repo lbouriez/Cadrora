@@ -3,6 +3,8 @@
   if (window.cadroraPublicRequestsConsumed) return;
   const pathname = window.location.pathname.replace(/^\/(?:fr|en)(?=\/|$)/u, '').replace(/\/$/u, '') || '/';
   if (!/^\/(?:about|services|portfolio(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?|galleries|contact|privacy)?$/u.test(pathname)) return;
+  // A cached HTML document may still boot the previous strict client.
+  const headers = window.document?.currentScript?.dataset.cadroraFormat === '2' ? { 'X-Cadrora-Format': '2' } : {};
   const requests = new Map();
   window.cadroraInitialPublicRequests = requests;
   const urls = ['/api/v1/site'];
@@ -16,7 +18,7 @@
     }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
-    requests.set(url, fetch(url, { signal: controller.signal }).then(async (response) => {
+    requests.set(url, fetch(url, { headers, signal: controller.signal }).then(async (response) => {
       // Finish the small metadata body inside the deadline. The application may
       // start later; keep a buffered Response whose body cannot then be aborted.
       const body = await response.arrayBuffer();

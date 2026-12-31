@@ -1,3 +1,4 @@
+import { apiFetch } from '../apiFetch';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ChangeEvent } from 'react';
@@ -15,7 +16,7 @@ import type { MarketingPhotoCompression } from '../../browser/images/marketingCo
 import { useAdminDraft } from './useAdminDraft';
 
 async function updateAbout(input: unknown) {
-  const response = await fetch('/api/v1/admin/site/about', {
+  const response = await apiFetch('/api/v1/admin/site/about', {
     body: JSON.stringify(input), credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, method: 'PATCH',
   });
   if (!response.ok) throw new Error(`About update returned ${response.status}`);
@@ -79,7 +80,7 @@ function AboutEditor({ settings, readOnly }: { settings: AdminSiteSettings; read
     if (busy || readOnly) return;
     setBusy(true); setError(false); setSaved(false); setPhotoSaved(false);
     try {
-      const response = await fetch('/api/v1/admin/site/about/photo/reset', { credentials: 'same-origin', method: 'POST' });
+      const response = await apiFetch('/api/v1/admin/site/about/photo/reset', { credentials: 'same-origin', method: 'POST' });
       if (!response.ok) throw new Error(`About photo reset returned ${response.status}`);
       await refresh(AdminSiteSettingsSchema.parse(await response.json()));
       setPhotoSaved(true);

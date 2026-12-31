@@ -1,0 +1,20 @@
+import { AdminEventListSchema, AdminEventSchema, ProtectedGalleryPreviewSchema, PublicEventListSchema, PublicEventSchema } from './gallery';
+import { PortfolioCollectionDetailSchema, PortfolioCollectionSchema } from './portfolio';
+import { ServiceCardSchema } from './services';
+
+/** Historical read models. Input has already passed the current, stricter
+ * response validation. Strip additions only at the specific level concerned. */
+export const PreviousCard = ServiceCardSchema.omit({ bookingUrl: true }).strip();
+export const PreviousCards = PreviousCard.array();
+export const PreviousCollection = PortfolioCollectionDetailSchema.strip();
+export const PreviousCollections = PortfolioCollectionSchema.strip().array();
+export const PreviousPreview = ProtectedGalleryPreviewSchema.omit({ accessEndsAt: true }).strip();
+export const PreviousGallery = PublicEventSchema.omit({
+  accessEndsAt: true, faceSearchExpiresAt: true, selectionQuota: true,
+}).strip();
+export const PreviousGalleries = PublicEventListSchema.extend({
+  events: PreviousGallery.array(), protectedGalleries: PreviousPreview.array(),
+});
+export const PreviousAdminGallery = AdminEventSchema.omit({ faceSearchAvailable: true, selectionQuota: true }).strip();
+export const PreviousAdminGalleries = AdminEventListSchema.omit({ faceSearchAvailable: true })
+  .extend({ events: PreviousAdminGallery.array() }).strip();

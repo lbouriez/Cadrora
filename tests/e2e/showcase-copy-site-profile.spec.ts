@@ -94,7 +94,7 @@ for (const language of ['fr', 'en'] as const) {
     const en = { label: 'Photography', title: 'Our showcase', description: 'An introduction.', imageAlt: 'Couple',
       caption: 'Demo gallery' };
     await page.route('**/api/v1/site', route => route.fulfill({ json: { ...settings, homeHeroCopy: { fr, en, buttons: [
-      { href: '#demo', labels: { fr: 'Ouvrir la galerie démo', en: 'Open demo gallery' }, variant: 'primary' },
+      { href: '#demo-gallery', labels: { fr: 'Découvrir les photographies', en: 'Open the demo gallery' }, variant: 'primary' },
       { href: '#installation', labels: { fr: 'Mon guide', en: 'My guide' }, variant: 'secondary' },
     ] } } }));
     await page.goto(`/${language}/`);

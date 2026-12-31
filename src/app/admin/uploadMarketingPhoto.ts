@@ -1,3 +1,4 @@
+import { apiFetch } from '../apiFetch';
 import { createImageEncoder, variantUploadHeaders } from '../../browser/images';
 import { SERVICE_VARIANT_WIDTHS } from '../../shared/constants';
 import type { MarketingPhotoCompression } from '../../browser/images/marketingCompression';
@@ -9,7 +10,7 @@ export type MarketingPhotoDestination = { kind: 'portfolio'; id: string } |
   { kind: 'service'; id: string } | { kind: 'home-hero' } | { kind: 'about-hero' };
 
 async function requestJson<T>(url: string, schema: { parse(value: unknown): T }, init: RequestInit): Promise<T> {
-  const response = await fetch(url, { credentials: 'same-origin', ...init });
+  const response = await apiFetch(url, { credentials: 'same-origin', ...init });
   if (!response.ok) throw new Error(`Marketing image request returned ${response.status}`);
   return schema.parse(await response.json());
 }

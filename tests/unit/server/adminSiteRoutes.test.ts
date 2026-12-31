@@ -137,7 +137,7 @@ describe('admin site settings routes', () => {
   });
 
   it('saves bilingual Home introduction and resets its copy and photo selection', async () => {
-    let current = { ...row, home_hero_copy: null as string | null, home_hero_image_revision: 3 as number | null };
+    let current = { ...row, home_hero_copy: null as string | null, home_hero_mobile_alignment: null as string | null, home_hero_demo_buttons: '[]', home_hero_image_revision: 3 as number | null };
     const writes: string[] = [];
     const database = {
       prepare: vi.fn((query: string) => ({
@@ -149,7 +149,8 @@ describe('admin site settings routes', () => {
           all: () => Promise.resolve({ results: [] }),
           run: () => {
             writes.push(query);
-            if (query.includes('SET home_hero_copy = ?')) current = { ...current, home_hero_copy: String(values[0]) };
+            if (query.includes('SET home_hero_copy = ?')) current = { ...current, home_hero_copy: String(values[0]),
+              home_hero_mobile_alignment: typeof values[1] === 'string' ? values[1] : null, home_hero_demo_buttons: String(values[2]) };
             return Promise.resolve({ meta: { changes: 1 } });
           },
           query,
@@ -176,7 +177,7 @@ describe('admin site settings routes', () => {
     };
     const app = appWith();
     const saved = await app.request('/api/v1/admin/site/home-hero', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(copy),
+      method: 'PATCH', headers: { 'X-Cadrora-Format': '2', 'Content-Type': 'application/json' }, body: JSON.stringify(copy),
     }, { DB: database, ...quotaBindings });
     expect(saved.status).toBe(200);
     expect(AdminSiteSettingsSchema.parse(await saved.json()).homeHeroCopy).toEqual(copy);

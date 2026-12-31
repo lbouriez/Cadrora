@@ -2,6 +2,9 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { z } from 'zod';
 
+import { PreviousGalleries, PreviousGallery, PreviousPreview } from '../../../shared/schemas/previous';
+import { CURRENT_FORMAT, FORMAT_HEADER } from '../../../shared/responseFormat';
+import { forReader } from '../../http/responseFormat';
 import { ApiException } from '../../../shared/errors/ApiError';
 import type { Event, EventGrant } from '../../../shared/schemas';
 import {
@@ -76,10 +79,10 @@ export function decodeGalleryCursor(cursor: string): GalleryCursor {
   return decodeCursor(cursor, PublicGalleryCursorSchema);
 }
 
-function validatedJson<T>(context: Context<AppEnv>, schema: z.ZodType<T>, value: unknown): Response {
+function validatedJson<T, U = T>(context: Context<AppEnv>, schema: z.ZodType<T>, value: unknown, previous?: z.ZodType<U>): Response {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw new ApiException('INVALID_RESPONSE', 'errors.internal', 500);
-  return context.json(parsed.data);
+  return context.json(previous ? forReader(context, parsed.data, previous) : parsed.data);
 }
 
 async function eventAccessError(context: Context<AppEnv>, event: Event): Promise<ApiException> {
@@ -113,7 +116,7 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       .first<{ gallery_directory_enabled: number }>();
     if (site?.gallery_directory_enabled === 0) {
       applyCachePolicy(context, 'event-public');
-      return validatedJson(context, PublicEventListSchema, { events: [], protectedGalleries: [], nextCursor: null });
+      return validatedJson(context, PublicEventListSchema, { events: [], protectedGalleries: [], nextCursor: null }, PreviousGalleries);
     }
     const result = await context.env.DB.prepare(
       `SELECT e.*, cover.revision AS cover_revision FROM events e
@@ -141,7 +144,7 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       nextCursor: result.results.length > limit && last
         ? encodeGalleryCursor({ access, startsAt: last.starts_at, id: last.id })
         : null,
-    });
+    }, PreviousGalleries);
   });
 
   routes.get('/galleries/:eventId/preview', async (context) => {
@@ -160,7 +163,7 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       startsAt: event.startsAt,
       ...deadlineFields(event),
       createdAt: event.createdAt,
-    });
+    }, PreviousPreview);
   });
 
   routes.get('/galleries/:eventId', async (context) => {
@@ -171,7 +174,8 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       throw await eventAccessError(context, event);
     }
     applyCachePolicy(context, galleryCachePolicy(event));
-    context.header('ETag', `"event-${event.id}-${event.revision}"`);
+    const suffix = context.req.header(FORMAT_HEADER) === CURRENT_FORMAT ? '-v2' : '';
+    context.header('ETag', `"event-${event.id}-${event.revision}${suffix}"`);
     context.header('X-Cadrora-Revision', String(event.revision));
     const cover = event.coverPhotoId ? await context.env.DB.prepare(
       `SELECT p.revision FROM photos p JOIN photo_variants v ON v.photo_id = p.id AND v.variant = 'medium'
@@ -187,7 +191,7 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
         if (index.expires_at) detail.faceSearchExpiresAt = index.expires_at;
       }
     }
-    return validatedJson(context, PublicEventSchema, detail);
+    return validatedJson(context, PublicEventSchema, detail, PreviousGallery);
   });
 
   routes.post('/galleries/:eventId/unlock', async (context) => {

@@ -1,5 +1,9 @@
 # Mettre à jour Cadrora · Upgrade an existing site
 
+**Versions différentes.** Sauvegarder la base et faire l’essai sur une copie. Après un changement de cadrage mobile, vérifier les deux langues de l’accueil et les réponses de `/api/v1/site` et `/api/v1/admin/site`. La migration 061 conserve le texte au format historique et range les options dans des colonnes distinctes. Conserver ces colonnes au retour sur une version antérieure. Suspendre les écritures tant que cette version reste en service. Recharger les anciens onglets de gestion avant de modifier une séance ou une collection.
+
+**Mixed versions.** Back up the database and test the previous Worker on a copy after the first new edits. Migration 061 keeps the legacy introduction JSON readable and stores its phone crop and demo destinations separately. Verify both `/api/v1/site` and the owner-only `/api/v1/admin/site` with and without `X-Cadrora-Format: 2`, then inspect the public Home in both languages. Keep all new columns on rollback. Pause editing while running the older code. Reinstall a compatible Worker before resuming changes. An old editor can no longer save an unversioned collection or session to the current Worker. See [mixed-version behavior](decisions/ADR-077-compatible-read-models.md).
+
 | Votre installation / Installation | Guide |
 | --- | --- |
 | Copie GitHub publiée par l’assistant Windows / Guided GitHub fork | [Mise à jour du fork](#fork) |

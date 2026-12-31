@@ -1,0 +1,108 @@
+import { Hono } from 'hono';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { cacheHeaders } from '../../../src/server/middleware/cacheHeaders';
+import { errorBoundary } from '../../../src/server/middleware/errorBoundary';
+import { createAdminEventRoutes } from '../../../src/server/routes/admin/galleries';
+import { createAdminSiteRoutes } from '../../../src/server/routes/admin/site';
+import { createPublicEventRoutes } from '../../../src/server/routes/public/galleries';
+import { createPublicSiteRoutes } from '../../../src/server/routes/public/site';
+import { registerServiceRoutes } from '../../../src/server/routes/services';
+import type { AppEnv } from '../../../src/server/types';
+import { galleryDatabase, seedGallery, startsAt } from './galleryD1';
+
+const modern = { 'X-Cadrora-Format': '2' };
+const app = new Hono<AppEnv>();
+app.onError(errorBoundary);
+app.use('*', cacheHeaders);
+app.use('*', async (context, next) => {
+  if (context.req.path.startsWith('/api/v1/admin/')) {
+    context.set('auth', { admin: {
+      id: 'owner-session', subject: 'owner', access: 'manage', authMode: 'password', createdAt: startsAt,
+      expiresAt: '2030-03-10T17:00:00Z', revokedAt: null,
+    } });
+  } else context.set('auth', {});
+  await next();
+});
+app.route('/api/v1', createPublicEventRoutes());
+app.route('/api/v1', createPublicSiteRoutes());
+app.route('/api/v1/admin', createAdminEventRoutes());
+app.route('/api/v1/admin', createAdminSiteRoutes());
+registerServiceRoutes(app);
+let data: ReturnType<typeof galleryDatabase>;
+const request = (path: string, init?: RequestInit) => app.request('/api/v1/' + path, init, {
+  DB: data.db, MAX_TOTAL_FACES: '39000', MAX_FACES_PER_EVENT: '10000', MAX_STORAGE_BYTES: '9900000000',
+});
+
+async function pair(path: string) {
+  const original = await request(path);
+  const current = await request(path, { headers: modern });
+  for (const response of [original, current]) {
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Vary')).toContain('X-Cadrora-Format');
+  }
+  expect(original.headers.get('X-Cadrora-Format')).toBe('1');
+  expect(current.headers.get('X-Cadrora-Format')).toBe('2');
+  expect(current.headers.get('Cache-Control')).toBe(original.headers.get('Cache-Control'));
+  return { original: await original.json<unknown>(), current: await current.json<unknown>() };
+}
+
+describe('compatible reads during a release', () => {
+  beforeEach(() => {
+    data = galleryDatabase();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse(startsAt));
+    seedGallery(data.sqlite);
+  });
+  afterEach(() => {
+    data.sqlite.close();
+    vi.useRealTimers();
+  });
+
+  it('preserves the actual service list and phone crop for old and new tabs', async () => {
+    data.sqlite.exec("UPDATE site_services SET enabled=0, show_on_home=0");
+    data.sqlite.exec(`UPDATE site_services SET booking_url='https://book.example.test/family', mobile_photo_alignment='right',
+      show_on_home=1 WHERE id='family'`);
+    for (const path of ['services', 'admin/services']) {
+      const { original, current } = await pair(path);
+      expect(original).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'family', mobilePhotoAlignment: 'right' })]));
+      expect(JSON.stringify(original)).not.toContain('bookingUrl');
+      expect(JSON.stringify(original)).not.toContain('"revision"');
+      expect(current).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'family', bookingUrl: 'https://book.example.test/family' })]));
+      if (path === 'services') {
+        expect(original).toHaveLength(1);
+        expect(current).toHaveLength(1);
+      }
+    }
+  });
+
+  it('converts the introduction for the old reader and keeps the new controls on reload', async () => {
+    const language = { label: 'Studio', title: 'Famille', description: 'Petits gestes', imageAlt: 'Photo', caption: '' };
+    const button = { labels: { fr: 'Photos', en: 'Gallery' }, variant: 'primary', href: '#demo-gallery' };
+    const copy = { fr: language, en: language, buttons: [button], mobilePhotoAlignment: 'center' };
+    const response = await request('admin/site/home-hero', { method: 'PATCH', headers: modern, body: JSON.stringify(copy) });
+    expect(response.status).toBe(200);
+    for (const path of ['site', 'admin/site']) {
+      const { current, original } = await pair(path);
+      expect(current).toMatchObject({ homeHeroCopy: copy });
+      expect(original).toMatchObject({ homeHeroCopy: { fr: language, en: language, buttons: [{ ...button, href: '#demo' }] } });
+      expect(original).not.toHaveProperty('homeHeroCopy.mobilePhotoAlignment');
+    }
+  });
+
+  it('negotiates directory and owner metadata without relaxing visitor access or the deadline', async () => {
+    const admin = await pair('admin/galleries');
+    expect(admin.current).toHaveProperty('faceSearchAvailable');
+    expect(admin.original).not.toHaveProperty('faceSearchAvailable');
+    const list = await pair('galleries');
+    expect(list.original).toMatchObject({ protectedGalleries: [{ title: 'Family day' }] });
+    expect(list.original).not.toHaveProperty('protectedGalleries.0.accessEndsAt');
+    expect(list.current).toHaveProperty('protectedGalleries.0.accessEndsAt');
+    const preview = await pair('galleries/family/preview');
+    expect(preview.original).not.toHaveProperty('accessEndsAt');
+    expect(preview.current).toHaveProperty('accessEndsAt');
+    for (const headers of [{}, modern]) expect((await request('galleries/family', { headers })).status).toBe(401);
+    vi.setSystemTime(Date.parse(startsAt) + 86_400_000);
+    for (const headers of [{}, modern]) expect((await request('galleries/family/preview', { headers })).status).toBe(404);
+  });
+});

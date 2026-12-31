@@ -47,7 +47,8 @@ it('retains the gallery shortcut and caption after an introduction title save', 
     <HomeHeroEditor settings={settings} enabledLanguages={['fr', 'en']} primaryLanguage="fr" readOnly={false} />
   </QueryClientProvider>);
   fireEvent.click(screen.getByText('Introduction de l’accueil'));
-  expect(document.querySelector('select option[value="#demo"]')).toHaveTextContent('Ouvrir la galerie démo publique');
+  expect(document.querySelector('select option[value="#demo-gallery"]')).toHaveTextContent('Ouvrir la galerie démo publique');
+  expect(document.querySelector('select option[value="#demo"]')).toHaveTextContent('Démonstration sur l’accueil');
   fireEvent.change(screen.getByLabelText('Titre · Français'), { target: { value: 'Autre titre' } });
   fireEvent.click(screen.getByText('Enregistrer l’introduction'));
   await screen.findByText('Introduction enregistrée.');

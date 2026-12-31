@@ -20,7 +20,7 @@ import type { NavigationItem } from '../site/types';
 
 const fallbackLanguages: ('fr' | 'en')[] = ['fr', 'en'];
 
-export function PublicLayout({ children, compactHeader = false, fullBleed = false, immersiveFooterVisible = false, noIndex = false, pageDescription, pageTitle, pageShareImage, wide = false }: {
+export function PublicLayout({ children, compactHeader = false, fullBleed = false, immersiveFooterVisible, noIndex = false, pageDescription, pageTitle, pageShareImage, wide = false }: {
   children: ReactNode; compactHeader?: boolean; fullBleed?: boolean; immersiveFooterVisible?: boolean; noIndex?: boolean; pageDescription?: string; pageTitle?: string;
   /** null keeps this document's server image while page data resolves; undefined uses the profile fallback. */
   pageShareImage?: string | null | undefined; wide?: boolean;
@@ -59,7 +59,7 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
   const routeLanguage = /^\/(fr|en)(?:\/|$)/u.exec(pathname)?.[1] as 'fr' | 'en' | undefined;
   const marketingPath = (routeLanguage ? pathname.slice(3) || '/' : pathname).replace(/\/$/u, '') || '/';
   const isPortfolioDetail = /^\/portfolio\/[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(marketingPath);
-  const immersiveHome = siteProfile.home.presentation === 'session-slides' && marketingPath === '/';
+  const immersiveHome = immersiveFooterVisible !== undefined && siteProfile.home.presentation === 'session-slides' && marketingPath === '/';
   const overlayMenu = siteProfile.home.presentation === 'session-slides';
   const editorial = siteProfile.home.presentation === 'editorial';
   useEffect(() => {

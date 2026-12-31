@@ -64,7 +64,7 @@ async function scenario(access: 'public' | 'protected') {
   app.get('/e/*', (context) => context.text('SPA'));
   const request = (path: string, method = 'GET', body?: object, agent = 'Browser') =>
     app.request(path, {
-      method, headers: { Cookie: cookie, Origin: 'http://localhost', 'User-Agent': agent },
+      method, headers: { 'X-Cadrora-Format': '2', Cookie: cookie, Origin: 'http://localhost', 'User-Agent': agent },
       ...(body && { body: JSON.stringify(body) }),
     }, bindings);
   return { cache, get, request, verify, issue, vectors };

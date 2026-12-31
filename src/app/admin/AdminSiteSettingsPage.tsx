@@ -1,3 +1,4 @@
+import { apiFetch } from '../apiFetch';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -38,7 +39,7 @@ async function updateAdminSiteSettings(input: {
   siteCopy: SiteCopy;
   themeMode: ThemeMode;
 }) {
-  const response = await fetch('/api/v1/admin/site', {
+  const response = await apiFetch('/api/v1/admin/site', {
     body: JSON.stringify(input),
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },

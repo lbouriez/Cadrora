@@ -82,7 +82,7 @@ for (const path of ['/', '/services']) {
     } finally { release(); }
   });
 
-  test(`${path} uses enabled defaults only after a failed catalog and pending settings settle`, async ({ page }) => {
+  test(`${path} distinguishes a failed catalog from the product examples after settings settle`, async ({ page }) => {
     let releaseSettings = () => {};
     const pendingSettings = new Promise<void>((resolve) => { releaseSettings = resolve; });
     await page.route('**/api/v1/site', async (route) => {
@@ -99,6 +99,15 @@ for (const path of ['/', '/services']) {
       await expect(page.locator('.service-photo')).toHaveCount(0);
       releaseSettings();
       await page.clock.resume();
+      if (['atelier-giulia', 'studio'].includes(process.env.CADRORA_SITE ?? '')) {
+        await expect(page.locator('.site-startup--overlay')).toHaveCount(0);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(page.locator('.service-photo, .session-story__photo')).toHaveCount(0);
+        if (path === '/services' || process.env.CADRORA_SITE === 'atelier-giulia') {
+          await expect(page.getByRole('status').filter({ hasText: /séances n’ont pas pu|couldn’t load/i })).toBeVisible();
+        }
+        return;
+      }
       await expect(page.locator('.service-photo')).toHaveCount(1);
       await expect(page.locator('.service-photo .progressive-photo__preview')).toHaveAttribute('src', '/brand/responsive/service-maternity-320.webp');
       await expect(page.getByRole('heading', { name: /maternité|maternity/i, exact: true })).toBeVisible();

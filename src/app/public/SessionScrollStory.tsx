@@ -5,7 +5,8 @@ import { Link } from 'react-router-dom';
 
 import type { VerticalStorySlider } from '../components/VerticalStorySlider';
 import { getPublicSiteSettings } from './api';
-import { BrandPhoto } from './BrandPhoto';
+import { PublicPageIntro } from './PublicPageIntro';
+import { publicContact } from './studioLinks';
 import { FirstFrameReveal } from './FirstFrameReveal';
 import { PublicLayout } from './PublicLayout';
 import { SessionStoryContent } from './SessionStoryContent';
@@ -48,31 +49,30 @@ export function SessionScrollStory() {
   }, []);
   const prepared = !settings.isPending && !services.isPending && sliderReady && fontReady;
   const ready = prepared && firstPhotoReady;
-  const slides = sessions.length ? sessions.map((card, index) => ({
+  if (!services.isPending && !settings.isPending && !sessions.length) {
+    const contact = publicContact(settings.data);
+    return <PublicLayout>
+      <PublicPageIntro eyebrow={settings.data?.siteName ?? siteProfile.siteName}
+        title={t('gallery.heroTitle')} lead={settings.data?.siteCopy?.[language].description ?? t('gallery.heroLead')}>
+        {services.usingFallback ? <p role="status">{t('gallery.sessionsUnavailable')}</p> : null}
+        {contact.email || contact.phone ? <Link className="button button--primary" to={localizedMarketingPath('/contact', language)}>
+          {t('gallery.contactCalloutAction')}
+        </Link> : null}
+      </PublicPageIntro>
+    </PublicLayout>;
+  }
+  const slides = sessions.map((card, index) => ({
     id: card.id,
     label: serviceText(card, language, (key) => t(key)).title,
     content: <SessionStoryContent card={card} heading={index === 0 ? 'h1' : 'h2'}
       immediate={index === 0} introduction={index === 0 && siteProfile.home.sessionIntroduction !== false} onExplore={setSelectedId} onVisualReady={index === 0 ? markFirstPhotoReady : undefined}
       photoZoom={siteProfile.home.slidePhotoZoom !== false} priority={index === 0} />,
-  })) : [{ id: 'fallback', label: t('gallery.heroTitle'), content: <>
-    <div className="session-story__visual" {...(siteProfile.home.slidePhotoZoom !== false ? { 'data-swiper-parallax-scale': '1.1' } : {})}>
-      <BrandPhoto alt="" className="session-story__photo" immediate onVisualReady={markFirstPhotoReady} visualReadyAt="display" priority sizes="100vw" src={siteProfile.heroImageUrl} />
-    </div>
-    <div className="session-story__shade" />
-    <div className="session-story__copy" data-swiper-parallax="-160" data-swiper-parallax-opacity="0.15">
-      <div className="session-story__content">
-        <div aria-label={t('gallery.heroTitle')} className="session-story__text" data-story-scroll="" role="region" tabIndex={-1}>
-          <h1>{t('gallery.heroTitle')}</h1>
-        </div>
-        <Link className="session-story__cta" to={localizedMarketingPath('/contact', language)}>{t('gallery.bookSession')}</Link>
-      </div>
-    </div>
-  </> }];
+  }));
 
   return <div className="session-home">
     <FirstFrameReveal failed={sliderFailed} mediaReveal prepared={prepared} ready={ready}>
       <PublicLayout compactHeader={activeSlideIndex > 0} immersiveFooterVisible={ready && (siteProfile.home.immersiveFooter === 'always' || activeSlideIndex >= slides.length - 1)}>
-        {Slider && !services.isPending ? <Slider allowDocumentScrollAtEdges={false} className="session-story" label={t('gallery.services')}
+        {Slider && sessions.length ? <Slider allowDocumentScrollAtEdges={false} className="session-story" label={t('gallery.services')}
           direction={siteProfile.home.slideDirection ?? 'vertical'}
           interactionDisabled={!ready || Boolean(selectedCard)} onActiveIndexChange={setActiveSlideIndex}
           onReady={markSliderReady} showPagination slideClassName="session-story__panel" slides={slides} /> : null}

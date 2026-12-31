@@ -1,3 +1,4 @@
+import { apiFetch } from '../apiFetch';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ChangeEvent } from 'react';
@@ -8,7 +9,7 @@ import type { AdminSiteSettings, HomeHeroCopy, Language } from '../../shared/sch
 import { homeHeroSources } from '../../shared/homeHeroPhoto';
 import { ServicePhotoAlignmentSchema } from '../../shared/schemas/services';
 import { Button, ProgressivePhoto, Select } from '../components';
-import { isDefaultDemoButton, siteProfile } from '../public/siteProfile';
+import { siteProfile } from '../public/siteProfile';
 import { LocalizedTextField } from './LocalizedTextField';
 import { useAdminDraft } from './useAdminDraft';
 import { uploadMarketingPhoto } from './uploadMarketingPhoto';
@@ -16,7 +17,7 @@ import { PhotoCompressionField } from './PhotoCompressionField';
 import type { MarketingPhotoCompression } from '../../browser/images/marketingCompression';
 
 async function apiJson<T>(url: string, schema: { parse(value: unknown): T }, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { credentials: 'same-origin', ...init });
+  const response = await apiFetch(url, { credentials: 'same-origin', ...init });
   if (!response.ok) throw new Error(`Home hero request returned ${response.status}`);
   return schema.parse(await response.json());
 }
@@ -65,7 +66,7 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
   const studio = siteProfile.home.layout === 'studio';
   const demoAvailable = siteProfile.demo.enabled && settings.galleryDirectoryEnabled;
   const destinations = HomeHeroDestinationSchema.options.filter((destination) =>
-    (!studio || !['#demo', '#installation', '#galleries'].includes(destination))
+    (!studio || !['#demo', '#demo-gallery', '#installation', '#galleries'].includes(destination))
     && (destination !== '/e/find-your-photos/find' || siteProfile.home.primaryAction.href === destination));
   const updateField = (language: Language, field: HeroField, value: string) => {
     setCopy((previous) => ({ ...previous, [language]: { ...previous[language], [field]: value } }));
@@ -155,15 +156,16 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
             onChange={(event) => updateButton(index, { href: event.target.value as HomeHeroCopy['buttons'][number]['href'] })} value={button.href}>
             {!destinations.includes(button.href) ? <option disabled value={button.href}>{button.href}</option> : null}
             {destinations.map((destination) => {
-              const unavailable = destination === '#demo' && !demoAvailable;
+              const unavailable = (destination === '#demo' || destination === '#demo-gallery') && !demoAvailable;
               const label = unavailable ? 'demoUnavailable'
-                : destination === '#demo' && isDefaultDemoButton(button, index, i18n) ? 'demoGallery'
+                : destination === '#demo-gallery' ? 'demoGallery'
                 : destination.replaceAll('/', '_').replace('#', 'section_');
               return <option disabled={unavailable || (!settings.galleryDirectoryEnabled
                 && (destination === '/galleries' || destination === '#galleries' || destination.startsWith('/e/')))}
                 key={destination} value={destination}>{t(`admin.homeHero.destinations.${label}`)}</option>;
             })}
           </Select>
+          {demoAvailable && button.href === '#demo' ? <p className="field__hint">{t('admin.homeHero.demoDestinationHint')}</p> : null}
           <Select disabled={busy || readOnly} label={t('admin.homeHero.buttonStyle', { number: index + 1 })}
             onChange={(event) => updateButton(index, { variant: event.target.value as HomeHeroCopy['buttons'][number]['variant'] })} value={button.variant}>
             <option value="primary">{t('admin.homeHero.primaryStyle')}</option>

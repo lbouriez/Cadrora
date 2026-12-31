@@ -14,7 +14,7 @@ export const serviceVisuals = [
   { key: 'couples', src: siteProfile.serviceImages.couples },
 ] as const satisfies readonly { key: ServiceKey; src: string }[];
 
-/** Compiled cards keep marketing pages useful when the optional D1 catalog is unavailable. */
+/** Sample cards for the product showcase only. A studio's offers come from D1. */
 export function fallbackServices(enabled?: readonly ServiceKey[]): ServiceCard[] {
   return serviceVisuals.map(({ key }, sortOrder) => ({
     id: key, isBuiltin: true, sortOrder, enabled: enabled?.includes(key) ?? true,
