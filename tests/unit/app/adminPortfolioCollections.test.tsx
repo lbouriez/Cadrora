@@ -12,12 +12,12 @@ import { installPublicResources } from '../../../src/app/public/i18n';
 
 vi.mock('../../../src/app/admin/uploadMarketingPhoto', () => ({ uploadMarketingPhoto: vi.fn().mockResolvedValue(undefined) }));
 
-beforeAll(() => {
+beforeAll(async () => {
   installPublicResources(i18n);
   for (const language of ['fr', 'en'] as const) {
     i18n.addResourceBundle(language, 'translation', portfolioResources[language], true, true);
   }
-  void i18n.changeLanguage('fr');
+  await i18n.changeLanguage('fr');
 });
 afterEach(() => { cleanup(); clearAdminDrafts(); vi.unstubAllGlobals(); });
 
@@ -39,12 +39,15 @@ describe('admin portfolio collections', () => {
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/admin/portfolio']}>
       <Routes><Route element={<AdminPortfolioPage />} path="/admin/portfolio" /></Routes>
     </MemoryRouter></QueryClientProvider>);
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Catégorie du portfolio' }), { target: { value: '__new__' } });
+    const category = await screen.findByRole<HTMLSelectElement>('combobox',
+      { name: 'Catégorie du portfolio' }, { timeout: 5_000 });
+    expect(category).toHaveValue('family');
+    fireEvent.change(category, { target: { value: '__new__' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Nom de la catégorie en français' }), { target: { value: 'Naissance' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Nom de la catégorie en anglais' }), { target: { value: 'Newborn' } });
     fireEvent.click(screen.getByRole('button', { name: 'Créer la catégorie' }));
     await waitFor(() => expect(categoryBody).toEqual({ copy: { fr: 'Naissance', en: 'Newborn' } }));
-    await waitFor(() => expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Catégorie du portfolio' }).value).toBe('category-new'));
+    await waitFor(() => expect(category).toHaveValue('category-new'));
   });
 
   it('creates a bilingual collection in the selected portfolio category before any photo upload', async () => {
