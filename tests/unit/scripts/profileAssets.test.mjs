@@ -111,6 +111,8 @@ describe('profile image inventory', () => {
     for (const path of stale) writeFileSync(join(output, path), 'fixture');
     await removeUnusedImages(output, required);
     for (const path of stale) expect(existsSync(join(output, path))).toBe(false);
+    rmSync(join(output, 'demo'), { recursive: true });
+    await removeUnusedImages(output, required);
     expect(checkCompiledAssets(profile, output)).toEqual(required);
     expect(existsSync(join(root, 'public', profile.heroImageUrl))).toBe(true);
   });
