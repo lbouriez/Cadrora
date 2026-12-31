@@ -1,3 +1,5 @@
+import type { Route } from '@playwright/test';
+
 import { assertNoHorizontalOverflow, expect, test } from './fixtures';
 
 const siteSettingsFixture = {
@@ -8,6 +10,10 @@ const siteSettingsFixture = {
   homeGalleries: { enabled: true, limit: 6 },
   analyticsMeasurementId: null, themeMode: 'both', updatedAt: '2026-09-23T00:00:00.000Z',
 };
+
+function hideDirectory(route: Route) {
+  return route.fulfill({ json: { ...siteSettingsFixture, galleryDirectoryEnabled: false } });
+}
 
 test.describe('site vitrine statique', () => {
   test.beforeEach(async ({ page }) => {
@@ -98,11 +104,8 @@ test.describe('site vitrine statique', () => {
     await assertNoHorizontalOverflow(page);
   });
 
-  test('présente les tarifs du service et le portfolio sans annuaire de galeries', async ({ page }) => {
-    await page.route('**/api/v1/site', (route) => route.fulfill({
-      body: JSON.stringify({ ...siteSettingsFixture, galleryDirectoryEnabled: false }),
-      contentType: 'application/json', status: 200,
-    }));
+  test('présente les tarifs du service sans annuaire de galeries', async ({ page }) => {
+    await page.route('**/api/v1/site', hideDirectory);
     await page.route('**/api/v1/services', (route) => route.fulfill({
       body: JSON.stringify([{ id: 'wedding', isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
         imageRevision: null, imageSources: [], copy: {
@@ -112,6 +115,24 @@ test.describe('site vitrine statique', () => {
             duration: '8 hours', priceRange: '$2,000 to $3,000', details: 'Consultation and private gallery included.' },
         } }]), contentType: 'application/json', status: 200,
     }));
+    await page.goto('/services');
+
+    await expect(page.getByRole('navigation', { name: /navigation principale|primary navigation/i })
+      .getByRole('link', { name: /galeries|galleries/i })).toHaveCount(0);
+    await expect(page.locator('.service-detail-card')).not.toContainText('2 000 $ à 3 000 $');
+    await page.getByRole('button', { name: /nécessaire seulement|necessary only/i }).click();
+    await page.getByRole('button', { name: 'Découvrir cette séance' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Mariages' });
+    await expect(dialog).toContainText('2 000 $ à 3 000 $');
+    await expect(dialog).toContainText('8 heures');
+    await expect(dialog).toContainText('Rencontre et galerie privée incluses.');
+    await expect(dialog.getByRole('link', { name: 'Découvrir le portfolio' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test('le portfolio reste consultable dans les deux langues sans annuaire de galeries', async ({ page }) => {
+    await page.route('**/api/v1/site', hideDirectory);
     const imageSources = [
         { url: '/portfolio-media/portfolio-1/preview', width: 320, height: 213 },
         { url: '/portfolio-media/portfolio-1/small', width: 640, height: 427 },
@@ -138,20 +159,6 @@ test.describe('site vitrine statique', () => {
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="213"><rect width="320" height="213" fill="#a86"/></svg>',
       contentType: 'image/svg+xml', status: 200,
     }));
-    await page.goto('/services');
-
-    await expect(page.getByRole('navigation', { name: /navigation principale|primary navigation/i })
-      .getByRole('link', { name: /galeries|galleries/i })).toHaveCount(0);
-    await expect(page.locator('.service-detail-card')).not.toContainText('2 000 $ à 3 000 $');
-    await page.getByRole('button', { name: /nécessaire seulement|necessary only/i }).click();
-    await page.getByRole('button', { name: 'Découvrir cette séance' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Mariages' });
-    await expect(dialog).toContainText('2 000 $ à 3 000 $');
-    await expect(dialog).toContainText('8 heures');
-    await expect(dialog).toContainText('Rencontre et galerie privée incluses.');
-    await expect(dialog.getByRole('link', { name: 'Découvrir le portfolio' })).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
     await page.goto('/portfolio');
     await expect(page.locator('.event-card__tap')).toContainText('Mariages');
     await page.locator('.event-card__tap').click();
@@ -400,7 +407,7 @@ test.describe('site vitrine statique', () => {
     expect(await demoCard.evaluate((element) => getComputedStyle(element).transitionDuration)).toBe('0s');
   });
 
-  test('relie les services, les demonstrations et la confidentialite', async ({ page }) => {
+  test('présente les cinq services de démonstration', async ({ page }) => {
     await page.goto('/services');
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/un exemple de page séances|an example sessions page/i);
     await expect(page.getByRole('heading', { name: /mariages|weddings/i })).toBeVisible();
@@ -408,13 +415,17 @@ test.describe('site vitrine statique', () => {
     await expect(page.getByRole('heading', { name: /portraits d’enfants|children’s portraits/i })).toBeVisible();
     await expect(page.locator('.service-detail-card .service-photo')).toHaveCount(5);
     await assertNoHorizontalOverflow(page);
+  });
 
+  test('présente les galeries de démonstration', async ({ page }) => {
     await page.goto('/galleries');
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/galeries photo de démonstration|demo photo galleries/i);
     await expect(page.getByRole('heading', { name: /explorer les collections|explore the collections/i })).toBeVisible();
     await expect(page.getByRole('link', { name: /essayer la recherche de photos avec l’ia|try finding photos with ai/i })).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
+  });
 
+  test('explique les outils facultatifs sur la page de confidentialité', async ({ page }) => {
     await page.goto('/privacy');
     await expect(page.getByRole('heading', { name: /retrouver vos photos|finding photos of yourself/i })).toBeVisible();
     await expect(page.getByRole('heading', { name: /mesure des visites et carte|analytics and the contact map/i })).toBeVisible();

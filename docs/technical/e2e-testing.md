@@ -32,6 +32,8 @@ La suite `compact-header-site-profile.spec.ts` couvre le header compact sur les 
 
 ### Vitrine et galeries
 
+Chaque entrée directe dans une page possède son propre contexte de navigation. Le scénario du portfolio garde ensemble l’ouverture de la collection, le rechargement du document créé à partir de D1, le changement de langue et la consultation de la photo. Il ne dépend donc pas d’une visite préalable de la page Séances. Pour Studio, les visites directes des pages À propos, Contact et Confidentialité couvrent les liens disponibles avant ou après configuration. Le parcours depuis une séance reste vérifié de bout en bout jusqu’au lien de courriel personnalisé.
+
 Les vérifications du bandeau agrandi à 320 et 390 px utilisent deux contextes indépendants. Les textes par défaut et les boutons personnalisés ont chacun leur première visite. Les tests partent du lien visible et attendent la réponse de la galerie ou de son aperçu avant de vérifier le contenu. Dans le scénario protégé, les requêtes de détail et de photos avant saisie du mot de passe renvoient toutes deux le refus attendu. Seul l’aperçu contient les informations publiques de cette galerie.
 
 ### Accueil d’Atelier Giulia

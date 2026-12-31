@@ -12,6 +12,9 @@ const settings = {
   galleryDirectoryEnabled: true, sessionsPageEnabled: true, aboutEnabled: true,
   homeGalleries: { enabled: false, limit: 6 }, updatedAt: '2026-10-19T00:00:00.000Z',
 };
+const contactSettings = {
+  ...settings, serviceArea: 'Montréal', contactEmail: 'studio@example.org', contactPhone: '+1 514 555 0130',
+};
 const examples = services.map((id, sortOrder) => ({
   id, sortOrder, enabled: true, showOnHome: sortOrder < 3, isBuiltin: true, copy: null, imageRevision: null, imageSources: [],
 }));
@@ -48,15 +51,32 @@ for (const language of ['fr', 'en']) {
     await page.locator('#services a[href$="/services"]').click();
     await expect(page.locator('.service-detail-card')).toHaveCount(4);
     await expect(page.locator('a[href*="/contact"]')).toHaveCount(0);
+    await assertNoHorizontalOverflow(page);
+  });
+
+  test(`About omits the portrait and contact prompt when neither is configured in ${language}`, async ({ page }) => {
     await page.goto(`/${language}/about/`);
     await expect(page.locator('.about-page--text')).toBeVisible();
     await expect(page.locator('.about-page img, a[href*="/contact"]')).toHaveCount(0);
+    await assertNoHorizontalOverflow(page);
+  });
+
+  test(`Contact offers a return home for a new studio in ${language}`, async ({ page }) => {
     await page.goto(`/${language}/contact/`);
     await expect(page.locator('.contact-page .product-link')).toHaveAttribute('href', '/' + language);
     await expect(page.locator('.contact-page__expectations, .contact-page__unconfigured')).toHaveCount(0);
+    await assertNoHorizontalOverflow(page);
+  });
+
+  test(`Privacy names the studio and hides unavailable contact links in ${language}`, async ({ page }) => {
     await page.goto(`/${language}/privacy/`);
     await expect(page.locator('#privacy-operator')).toContainText(settings.siteName);
-    await expect(page.locator('#privacy-operator, #privacy-rights').filter({ hasText: /contact/i })).toHaveCount(0);
+    // The English rights paragraph also describes the optional "contact map".
+    // Verify the rights information independently from the invitation to write.
+    await expect(page.locator('#privacy-rights')).toContainText(language === 'fr'
+      ? 'de rectification et de suppression' : 'access, correct or delete');
+    await expect(page.locator('.privacy-page__contact')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /want to get in touch|vous souhaitez nous joindre/i })).toHaveCount(0);
     await expect(page.locator('a[href*="/contact"]')).toHaveCount(0);
     await expect(page.locator('#privacy-gallery')).toContainText(/GPS/);
     await expect(page.locator('#privacy-ai')).toContainText(/Cloudflare Vectorize/);
@@ -65,8 +85,7 @@ for (const language of ['fr', 'en']) {
 
   test(`Published work and a public contact become available in ${language}`, async ({ page }) => {
     const french = language === 'fr';
-    await page.route('**/api/v1/site', route => route.fulfill({ json: { ...settings, serviceArea: 'Montréal',
-      contactEmail: 'studio@example.org', contactPhone: '+1 514 555 0130' } }));
+    await page.route('**/api/v1/site', route => route.fulfill({ json: contactSettings }));
     await page.route('**/api/v1/portfolio', route => route.fulfill({ json: [work] }));
     await page.route('**/portfolio-media/**', route => route.fulfill({ contentType: 'image/svg+xml',
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="427"><rect width="640" height="427"/></svg>' }));
@@ -93,6 +112,11 @@ for (const language of ['fr', 'en']) {
     await dialog.locator('a').click();
     await expect(page.locator('.contact-list a[href^="mailto:"]')).toHaveAttribute('href', /^mailto:studio@example\.org\?subject=.+/u);
     await expect(page.locator('.contact-list a[href^="tel:"]')).toHaveAttribute('href', 'tel:+15145550130');
+    await assertNoHorizontalOverflow(page);
+  });
+
+  test(`Privacy offers a configured studio contact on a direct visit in ${language}`, async ({ page }) => {
+    await page.route('**/api/v1/site', route => route.fulfill({ json: contactSettings }));
     await page.goto(`/${language}/privacy/`);
     await expect(page.locator('.privacy-page__contact a')).toHaveAttribute('href', `/${language}/contact`);
     await assertNoHorizontalOverflow(page);
