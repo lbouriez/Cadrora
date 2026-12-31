@@ -145,3 +145,62 @@ for (const language of ['fr', 'en'] as const) {
     }
   });
 }
+
+for (const language of ['fr', 'en'] as const) {
+  test('Studio previews and publishes captions below both phone crops in ' + language, async ({ page }, info) => {
+    test.skip(!studio);
+    test.slow();
+    const { settings } = await owner(page, language);
+    // Use the actual Studio photo rather than a synthetic owner placeholder.
+    Object.assign(settings, { homeHeroImageRevision: null });
+    const sentence = language === 'fr'
+      ? 'Une promenade au bord de la mer, juste avant le coucher du soleil. '
+      : 'A walk along the shore, just before the last light of the day. ';
+    const viewport = [{ width: 390, height: 844 }, { width: 320, height: 568 }];
+    for (const length of [0, 116, 120]) {
+      await page.setViewportSize({ width: 1100, height: 900 });
+      await navigate(page, '/admin/settings#admin-settings-home');
+      const home = page.locator('#admin-settings-home');
+      await home.locator('summary').click();
+      const input = home.getByLabel(/^(Légende de la photo|Photo caption)/);
+      const caption = sentence.repeat(3).slice(0, length).trimEnd().padEnd(length, '.');
+      await input.fill(caption);
+      const preview = home.locator('.studio-crops');
+      const selector = home.getByLabel(/^(Langue de l’aperçu|Preview language)/);
+      await selector.selectOption(language === 'fr' ? 'en' : 'fr');
+      await expect(preview.locator('figcaption')).toHaveCount(0);
+      await selector.selectOption(language);
+      await expect(preview.locator('figcaption')).toHaveCount(length ? 2 : 0);
+      if (length) await expect(preview.locator('figcaption')).toHaveText([caption, caption]);
+      await preview.scrollIntoViewIfNeeded();
+      await expect(preview.locator('.progressive-photo--ready')).toHaveCount(2);
+      const metrics = (element: Element) => {
+        const photo = element.querySelector('img')!.getBoundingClientRect();
+        const text = element.querySelector('figcaption');
+        return {
+          width: photo.width, height: photo.height,
+          gap: text ? text.getBoundingClientRect().top - photo.bottom : null,
+          captionHeight: text?.getBoundingClientRect().height,
+        };
+      };
+      const expected = await Promise.all((await preview.locator('figure').all()).map(item => item.evaluate(metrics)));
+      if (length === 120) await preview.screenshot({ path: info.outputPath('preview.png') });
+      await home.getByRole('button', { name: /Save introduction|Enregistrer l’introduction/ }).click();
+      await expect(home.getByRole('status')).toHaveText(/Introduction (saved|enregistrée)/);
+      expect(settings.homeHeroCopy[language].caption).toBe(caption);
+      await navigate(page, '/' + language + '/');
+      const figure = page.locator('.site-hero__art');
+      await expect(figure.locator('.progressive-photo--ready')).toBeVisible();
+      for (const [index, size] of viewport.entries()) {
+        await page.setViewportSize(size);
+        if (length) await expect(figure.locator('figcaption')).toHaveText(caption);
+        else await expect(figure.locator('figcaption')).toHaveCount(0);
+        const actual = await figure.evaluate(metrics);
+        expect(actual).toEqual(expected[index]);
+        if (length) expect(actual.gap).toBeGreaterThanOrEqual(0);
+        await assertNoHorizontalOverflow(page);
+        if (length === 120) await figure.screenshot({ path: info.outputPath('caption-' + size.width + '.png') });
+      }
+    }
+  });
+}

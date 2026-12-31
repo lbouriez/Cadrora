@@ -65,6 +65,8 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
   const [error, setError] = useState<'error' | 'photoError' | 'photoTooSmall' | null>(null);
   const [saved, setSaved] = useState<'text' | 'photo' | null>(null);
   const [compression, setCompression] = useState<MarketingPhotoCompression>('balanced');
+  const [previewLanguage, setPreviewLanguage] = useState(primaryLanguage);
+  const previewCaption = copy[previewLanguage].caption.trim();
   const studio = siteProfile.home.layout === 'studio';
   const demoAvailable = siteProfile.demo.enabled && settings.galleryDirectoryEnabled;
   const destinations = HomeHeroDestinationSchema.options.filter((destination) =>
@@ -209,15 +211,25 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
           <option value="">{t('admin.serviceEditor.sameAlignment')}</option>
           {ServicePhotoAlignmentSchema.options.map(alignment => <option key={alignment} value={alignment}>{t(`admin.serviceEditor.alignment.${alignment}`)}</option>)}
         </Select>
+        <Select label={t('admin.homeHero.crop.language')} value={previewLanguage}
+          onChange={event => setPreviewLanguage(LanguageSchema.parse(event.target.value))}>
+          {LanguageSchema.options.map(language => <option key={language} value={language}>
+            {t(`admin.homeHero.crop.${language}`)}
+          </option>)}
+        </Select>
         <div className="studio-crops">
           {(['standard', 'short'] as const).map(format =>
-            <figure key={format} className={`studio-crop studio-crop--${format}`}
+            <div key={format} className={`studio-crop studio-crop--${format}`}
               data-phone-focus={homePhoneFocus(copy.mobilePhotoAlignment, settings.homeHeroImageRevision)}>
-              <figcaption>{t(`admin.homeHero.crop.${format}`)}</figcaption>
-              <div className="studio-crop__frame">
-                <ProgressivePhoto alt="" height={853} sizes="360px" sources={homeHeroSources(settings)} width={1280} />
-              </div>
-            </figure>)}
+              <p className="studio-crop__size">{t(`admin.homeHero.crop.${format}`)}</p>
+              <figure lang={previewLanguage}>
+                <div className="studio-crop__frame">
+                  <ProgressivePhoto alt={copy[previewLanguage].imageAlt} height={853} sizes="360px"
+                    sources={homeHeroSources(settings)} width={1280} />
+                </div>
+                {previewCaption ? <figcaption className="home-photo-caption">{previewCaption}</figcaption> : null}
+              </figure>
+            </div>)}
         </div>
       </> : photoPreview}
       <p className="field__hint">{t('admin.homeHero.photoHint')}</p>

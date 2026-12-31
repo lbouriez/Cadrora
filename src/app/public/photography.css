@@ -96,6 +96,28 @@
   letter-spacing: .09em;
   line-height: 1.45;
 }
+/* Keep free text outside the crop. The product demo link has its own card. */
+.site-hero--split .site-hero__art:has(.home-photo-caption) {
+  grid-template-rows: minmax(0, 1fr) auto;
+  margin-bottom: 0;
+  background: transparent;
+}
+.site-hero--split .site-hero__art:has(.home-photo-caption) > .progressive-photo { grid-row: 1; }
+.site-hero--split .site-hero__art .home-photo-caption,
+.studio-crop .home-photo-caption {
+  grid-row: 2;
+  position: static;
+  max-width: 100%;
+  padding: var(--space-2) 0 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
 .site-hero--product .site-hero__art { margin-bottom: 2.5rem; border-radius: var(--radius-md); }
 .site-hero--product .site-hero__art figcaption:has(a) {
   position: static;
@@ -237,10 +259,21 @@
   .site-hero--split .site-hero__art {
     order: -1;
     min-height: 0;
-    aspect-ratio: var(--home-photo-ratio);
+    --cover-ratio: var(--home-photo-ratio);
+    aspect-ratio: var(--cover-ratio);
     max-height: 23rem;
     width: min(100%, 38rem);
     margin-inline: auto;
+  }
+  .site-hero--split .site-hero__art:has(.home-photo-caption) {
+    aspect-ratio: auto;
+    max-height: none;
+    display: block;
+  }
+  .site-hero--split .site-hero__art:has(.home-photo-caption) > .progressive-photo {
+    position: relative;
+    height: auto;
+    aspect-ratio: var(--cover-ratio) !important;
   }
   .site-hero--product .site-hero__art { margin-bottom: .85rem; }
   .site-hero--product .site-hero__art figcaption:has(a) { width: 90%; margin-bottom: -1rem; }
@@ -264,7 +297,7 @@
 }
 @media (max-width: 30rem) and (max-height: 42rem) {
   .site-hero.site-hero--split { padding-top: .35rem; gap: .9rem; }
-  .site-hero--split .site-hero__art { aspect-ratio: var(--home-photo-short-ratio); }
+  .site-hero--split .site-hero__art { --cover-ratio: var(--home-photo-short-ratio); }
   .site-hero--split .site-hero__art img { object-position: 60% 25%; }
   .site-hero--product .site-hero__art { margin-bottom: .25rem; }
   .site-hero--product .site-hero__art figcaption:has(a) { margin-bottom: -.45rem; }
