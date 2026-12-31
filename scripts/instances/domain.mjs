@@ -12,12 +12,21 @@ function routeCoversHost(pattern, hostname) {
 
 async function requireUnusedDNS(auth, zone, hostname) {
   const labels = hostname.split('.');
+  const zoneDepth = zone.zoneName.split('.').length;
   const candidates = [hostname];
   // A new exact name can silently eclipse a wildcard site. Refuse this as
   // well, even though the wildcard DNS record itself would not be deleted.
-  while (labels.length > zone.zoneName.split('.').length) {
+  while (labels.length > zoneDepth) {
     labels.shift();
     candidates.push('*.' + labels.join('.'));
+    // An intermediate NS delegation makes this zone's empty response for
+    // the requested hostname inconclusive, even without a wildcard record.
+    if (labels.length > zoneDepth) {
+      const name = labels.join('.');
+      const query = new URLSearchParams({ name, type: 'NS', per_page: '100' });
+      const delegation = await completeList(auth, 'zones/' + zone.zoneId + '/dns_records?' + query, 'DNS delegation check');
+      if (delegation.length) throw new Error('Delegated or uncertain DNS authority for ' + name + '. Verify the authoritative zone.');
+    }
   }
   for (const name of candidates) {
     const query = new URLSearchParams({ name, per_page: '100' });
@@ -71,9 +80,12 @@ export async function attachHostname(auth, expected) {
     'Custom Domain plan', { method: 'POST', body: origins });
   if (!Array.isArray(plan?.added) || plan.added.length !== 1 || plan.added[0]?.hostname !== expected.hostname
     || (plan.added[0].zone_id !== undefined && plan.added[0].zone_id !== expected.zoneId)
+    || (plan.added[0].enabled !== undefined && plan.added[0].enabled !== true)
+    || (plan.added[0].previews_enabled !== undefined && plan.added[0].previews_enabled !== false)
     || ['removed', 'updated', 'conflicting'].some((key) => !Array.isArray(plan[key]) || plan[key].length)) {
     throw new Error('Unsafe or incomplete Custom Domain plan. Existing routing must be preserved.');
   }
+  await revalidateHostname(auth, expected);
   await cloudflareJson(auth, prefix + 'records', 'Custom Domain attachment', {
     method: 'PUT',
     body: { origins, override_scope: false, override_existing_origin: false, override_existing_dns_record: false },

@@ -272,7 +272,7 @@ For a site deployed from GitHub, set `CADRORA_SITE` to its profile and supply th
 
 The hostname must already belong to an active zone in the selected Cloudflare account. Add the exact hostname to the Turnstile widget before deployment. The Windows assistant checks for that explicit entry. Grant the [permissions for the intended operation](#cloudflare-permissions). Keep all tokens outside the repository and out of `VITE_*`.
 
-Cloudflare hosting checks also cover existing Custom Domains, matching Worker Routes and exact or wildcard DNS records. Unknown, conflicting or incomplete results stop the script. Existing mail and verification records are left alone. An existing binding must already be active on the intended Worker. The installer never switches a domain from another service. If you need to move an active site, plan that migration separately with its owner. Do not remove records just to pass preflight.
+Cloudflare hosting checks also cover existing Custom Domains, matching Worker Routes and exact or wildcard DNS records. When a parent subdomain has its own delegated nameservers, an empty response from the parent zone cannot establish that the hostname is free. Setup stops until it can verify the authoritative zone. Unknown, conflicting or incomplete results also stop the script. Existing mail and verification records are left alone. An existing binding must already be active on the intended Worker. The installer never switches a domain from another service. If you need to move an active site, plan that migration separately with its owner. Do not remove records just to pass preflight.
 
 The generated config omits routes and disables the public workers.dev and preview URLs. The provisioner checks the same host again before migration, Worker publication and final attachment. A new binding requires a conflict-free changeset and explicit no-overwrite flags. An ambiguous result can leave a Worker without the requested domain. Inspect the account and rerun the same target after resolving the cause.
 
@@ -309,7 +309,7 @@ another release, then revoke the initial token.
 | Create or deploy Worker versions, secrets and schedules | Workers **Admin** at product scope | **Editor** on the selected Worker |
 | List Workers and read Custom Domains | Included in Workers Admin | Workers **Metadata Read-Only** at product scope, as per-Worker roles alone do not cover Custom Domains |
 | Verify the active zone and review Worker Routes | Zone Read and Workers Routes Write for this zone | Zone Read and Workers Routes Read for this zone |
-| Check exact and wildcard DNS before attachment | DNS Read on this zone | No DNS access while the binding remains unchanged |
+| Check exact and wildcard DNS and delegated nameservers before attachment | DNS Read on this zone | No DNS access while the binding remains unchanged |
 | Migrate and initialize D1 | D1 Write | D1 Write |
 | Read R2 inventories and access settings, provision private buckets | Workers R2 Storage Write | Workers R2 Storage Read, or Write if model uploads are needed |
 | Optional face index and metadata | Vectorize Write only when enabled | Vectorize Read only when enabled |

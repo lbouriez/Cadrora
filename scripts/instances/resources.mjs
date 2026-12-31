@@ -51,6 +51,7 @@ function verifyWorker(bindings, resources, host) {
   const models = binding('MODELS_BUCKET');
   const index = binding('FACE_INDEX');
   const proof = binding('CADRORA_RESOURCE_ID');
+  const profile = binding('CADRORA_SITE_ID');
   const origin = binding('SITE_ORIGIN');
   if (database?.type !== 'd1' || (database.database_id ?? database.id) !== resources.databaseId
     || media?.type !== 'r2_bucket' || media.bucket_name !== resources.names.mediaBucket
@@ -63,7 +64,8 @@ function verifyWorker(bindings, resources, host) {
   }
   // Older releases had no fingerprint. Only a previously attached Cadrora
   // Worker with the complete set of original bindings can transition once.
-  if (proof ? proof.type !== 'plain_text' || proof.text !== resources.resourceId : !host.domainId || !resources.faces) {
+  if (proof ? proof.type !== 'plain_text' || proof.text !== resources.resourceId || !profile
+    : !host.domainId || !resources.faces || profile || binding('CADRORA_MODEL_SET')) {
     throw new Error('Worker ownership or resource identity could not be verified.');
   }
 }

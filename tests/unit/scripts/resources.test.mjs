@@ -44,6 +44,7 @@ function provider(changes = {}) {
     state.attached = true;
     state.scripts = [{ id: host.worker, modified_on: 'today' }];
     state.bindings = [{ type: 'd1', name: 'DB', database_id: database.uuid },
+      { type: 'plain_text', name: 'CADRORA_SITE_ID', text: target.profile },
       { type: 'r2_bucket', name: 'MEDIA_BUCKET', bucket_name: media },
       { type: 'plain_text', name: 'SITE_ORIGIN', text: 'https://' + target.hostname },
       { type: 'plain_text', name: 'DEMO_SHOWCASE_ENABLED', text: 'false' },
@@ -87,7 +88,7 @@ describe('isolation of Cloudflare resources', () => {
     api.publish(await api.provision());
     const expected = await api.inspect();
     await expect(api.inspect({ expected: { ...expected, domainId: 'other' } })).rejects.toThrow('ownership');
-    api.state.bindings.push({ name: 'CADRORA_SITE_ID', type: 'plain_text', text: 'other' });
+    api.state.bindings.find(({ name }) => name === 'CADRORA_SITE_ID').text = 'other';
     await expect(api.inspect()).rejects.toThrow('profile');
     expect(api.writes()).toEqual([]);
   });
@@ -95,13 +96,21 @@ describe('isolation of Cloudflare resources', () => {
   it('requires legacy installations to have both bindings and an exact domain attachment', async () => {
     const api = provider();
     api.publish(await api.provision({ faceSearch: 'true' }));
-    api.state.bindings = api.state.bindings.filter(({ name }) => name !== 'CADRORA_RESOURCE_ID');
+    api.state.bindings = api.state.bindings.filter(({ name }) => !['CADRORA_RESOURCE_ID', 'CADRORA_SITE_ID'].includes(name));
     await expect(api.inspect()).resolves.toMatchObject({ faces: true });
     api.state.attached = false;
     await expect(api.inspect()).rejects.toThrow('ownership');
     api.state.attached = true;
     api.state.bindings[0].database_id = 'other';
     await expect(api.inspect()).rejects.toThrow('bindings');
+  });
+
+  it.each(['CADRORA_RESOURCE_ID', 'CADRORA_SITE_ID'])('refuses a current installation with a missing %s', async (key) => {
+    const api = provider();
+    api.publish(await api.provision({ faceSearch: 'true' }));
+    api.state.bindings = api.state.bindings.filter(({ name }) => name !== key);
+    await expect(api.inspect()).rejects.toThrow('ownership');
+    expect(api.writes()).toEqual([]);
   });
 
   it.each([
