@@ -162,7 +162,7 @@ function AdminImportContent({ eventId, replacementPhotoId }: { eventId: string; 
   return (
     <div className="admin-workspace">
       <ImportPage onActivityChange={onActivityChange} onChunkDeclared={refreshSummary}
-        eventId={eventId} galleryTitle={gallery.title} keepOriginals={gallery.keepOriginals} faceSearchEnabled={gallery.faceSearchEnabled} timezone={gallery.timezone} {...(replacementPhotoId ? { replacementPhotoId } : {})} />
+        summary={summary.data} eventId={eventId} galleryTitle={gallery.title} keepOriginals={gallery.keepOriginals} faceSearchEnabled={gallery.faceSearchEnabled} timezone={gallery.timezone} {...(replacementPhotoId ? { replacementPhotoId } : {})} />
       {summary.data ? (
         <PublishPanel
           gallery={gallery}

@@ -17,7 +17,7 @@ import {
   type ImportPipelineSnapshot,
   type RejectedImportFile,
 } from '../../browser/jobs';
-import type { RecoverableBatch, RecoverablePhoto } from '../../shared/schemas';
+import type { PublicationSummary, RecoverableBatch, RecoverablePhoto } from '../../shared/schemas';
 import { replaceFavoritePhoto } from './adminEventsApi';
 
 export interface ImportPageProps {
@@ -25,6 +25,7 @@ export interface ImportPageProps {
   onActivityChange?: (active: boolean) => void;
   onChunkDeclared?: () => void;
   galleryTitle: string;
+  summary?: PublicationSummary | undefined;
   keepOriginals: boolean;
   faceSearchEnabled?: boolean;
   timezone: string;
@@ -39,7 +40,7 @@ const INITIAL_SNAPSHOT: ImportPipelineSnapshot = {
 };
 
 /** Admin import screen; mount from the PA admin route at `/admin/galleries/:eventId/import`. */
-export function ImportPage({ eventId, onActivityChange, onChunkDeclared, galleryTitle, keepOriginals, faceSearchEnabled = false, timezone, replacementPhotoId }: ImportPageProps) {
+export function ImportPage({ eventId, onActivityChange, onChunkDeclared, galleryTitle, summary, keepOriginals, faceSearchEnabled = false, timezone, replacementPhotoId }: ImportPageProps) {
   const { t } = useTranslation();
   const pipeline = useRef<ImportPipeline | undefined>(undefined);
   // undefined while opening, null if this device cannot use IndexedDB.
@@ -197,11 +198,18 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
     && (!replacementPhotoId || ('replacementPhotoId' in batch && batch.replacementPhotoId === replacementPhotoId)));
   const replacementPending = Boolean(replacementPhotoId && (!batches || openBatches.length));
   const recoveryNeedsFiles = recoveryMode && recoverable.some((photo) => photo.missingVariants.length > 0);
+  const completed = !replacementPhotoId && snapshot.state === 'completed' && snapshot.completedPhotos > 0;
+  const draft = summary?.visibility === 'draft' && !summary.offlineAt;
   const progressText = `${snapshot.completedPhotos}/${snapshot.totalPhotos}`;
 
   return (
     <section aria-labelledby="import-title" className="admin-import">
-      <h1 id="import-title">{replacementPhotoId ? t('adminImport.replacementTitle') : t('adminImport.start', { gallery: galleryTitle })}</h1>
+      <h1 id="import-title">{replacementPhotoId ? t('adminImport.replacementTitle')
+        : completed ? galleryTitle : t('adminImport.start', { gallery: galleryTitle })}</h1>
+      {completed ? <div className="admin-import__complete">
+        <p role="status">{t('adminImport.ready', { count: snapshot.completedPhotos })}{draft ? ' · ' + t('publication.state.draft') : ''}</p>
+        {draft ? <a className="button button--primary" href="#publication-title">{t('adminImport.review')}</a> : null}
+      </div> : null}
       {replacementPhotoId ? <p>{t('adminImport.replacementDescription')}</p> : null}
       {replacementPhotoId && faceSearchEnabled ? <p className="admin-card__description">{t('adminImport.replacementFaceWarning')}</p> : null}
       {localJournal === null ? <p role="alert">{t('adminImport.journalUnavailable')}</p>
@@ -237,7 +245,7 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
           accept="image/jpeg,image/png,image/webp"
           description={t(recoveryMode ? 'adminImport.recoveryDropzoneDescription' : keepOriginals ? 'adminImport.dropzoneOriginalDescription' : 'adminImport.dropzoneDescription')}
           disabled={recoveryMode ? recoveryBusy : !localJournal || active || canResume || replacementPending || replacementDone || replacementError}
-          label={t(recoveryMode ? 'adminImport.recoveryDropzone' : replacementPhotoId ? 'adminImport.replacementDropzone' : 'adminImport.dropzoneLabel')}
+          label={t(recoveryMode ? 'adminImport.recoveryDropzone' : replacementPhotoId ? 'adminImport.replacementDropzone' : completed ? 'adminImport.more' : 'adminImport.dropzoneLabel')}
           onFiles={recoveryMode ? recover : start}
         />
       ) : null}

@@ -44,7 +44,11 @@ describe('direct gallery link in the admin publication panel', () => {
 
     expect(screen.getByRole('textbox', { name: 'Lien direct de la galerie' }).getAttribute('value'))
       .toBe(`${window.location.origin}/e/soiree-privee`);
-    expect(screen.getByRole('button', { name: 'Copier le lien' })).toBeTruthy();
+    const copy = screen.getByRole('button', { name: 'Copier le lien' });
+    const stateText = screen.getByText(publicationResources.fr.publication.shareHint[state]);
+    expect(copy).toBeEnabled();
+    expect(copy).toHaveAccessibleDescription(stateText.textContent ?? '');
+    expect(stateText.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -58,6 +62,7 @@ describe('ordinary gallery additions', () => {
       <PublishPanel eventId={summary.eventId} slug="test" summary={{ ...summary, accessEndsAt: '2000-01-01T00:00:00Z' }} />
     </MemoryRouter></QueryClientProvider>);
     expect(screen.getByText('Accès expiré')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Copier le lien' })).toHaveAccessibleDescription('Inactif · Accès expiré');
     expect(screen.queryByRole('button', { name: 'Publier la nouvelle photo' })).toBeNull();
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'published' } });
     expect(screen.getByRole('button', { name: 'Modifier la disponibilité' })).toBeDisabled();
