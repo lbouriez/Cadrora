@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { chromium } from '@playwright/test';
+import { chromium, firefox, webkit } from '@playwright/test';
 import { convertV4MiniflareOptions, Miniflare, Response as ProviderResponse } from 'miniflare';
 import { unstable_splitSqlQuery as splitSql } from 'wrangler';
 import { installTurnstileStub } from '../e2e/fixtures.ts';
@@ -48,13 +48,26 @@ async function provider(request) {
 export const openStudio = (options = {}) => openLocalSite('studio', options);
 export const openDemoSite = (headless = true) => openLocalSite('cadrora', { headless });
 
-async function openLocalSite(name, { identity = testIdentity(), initialize = true, storage, headless = true }) {
+// Only the delivery and selection exercises opt in. Other exercises rely
+// on Chromium-specific capabilities such as the DevTools heap counters.
+export function openDeliveryStudio() {
+  const args = process.argv.slice(2).filter(arg => arg.startsWith('--browser='));
+  const target = args[0]?.slice('--browser='.length) ?? 'chromium';
+  const engine = [chromium, firefox, webkit].find(candidate => candidate.name() === target);
+  if (args.length > 1 || !engine) throw new Error('Select one of --browser=chromium, --browser=firefox or --browser=webkit.');
+  console.log('Studio browser', engine.name());
+  return openStudio({ engine });
+}
+
+async function openLocalSite(name, { identity = testIdentity(), initialize = true, storage, headless = true, engine = chromium }) {
   const profile = loadSiteProfile(name);
   const demo = name === 'cadrora';
+  // WebKit requires HTTPS to store a Secure cookie, even on loopback.
+  const localTls = engine === webkit;
   const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
   const runtime = new Miniflare(convertV4MiniflareOptions({
     modules: true, scriptPath: resolve('dist/cadrora/index.js'), compatibilityDate: config.compatibility_date,
-    host: '127.0.0.1', port: 0, cf: false, outboundService: provider,
+    host: '127.0.0.1', port: 0, https: localTls, cf: false, outboundService: provider,
     bindings: { ...config.vars, ...profileWorkerVars(profile), DEMO_SHOWCASE_ENABLED: String(demo),
       ADMIN_SECRET_HASH: identity.verifier, AUTH_PEPPER: identity.pepper,
       TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' },
@@ -79,8 +92,8 @@ async function openLocalSite(name, { identity = testIdentity(), initialize = tru
         await db.batch(sql.map((s) => db.prepare(s)));
       }
     }
-    const executablePath = process.env.CADRORA_TEST_CHROMIUM;
-    browser = await chromium.launch({
+    const executablePath = engine === chromium && process.env.CADRORA_TEST_CHROMIUM;
+    browser = await engine.launch({
       headless, ...(executablePath ? { executablePath } : {}),
       ...(headless ? {} : { handleSIGINT: false, handleSIGTERM: false }),
     });
@@ -88,7 +101,9 @@ async function openLocalSite(name, { identity = testIdentity(), initialize = tru
     async function newPage(width = 1440, height = 900, locale = 'fr-FR') {
       // Each actor has an isolated context. The owner can open another tab
       // with the same cookies, storage, network boundary and error reporting.
-      const context = await browser.newContext({ baseURL: origin, locale, timezoneId: 'Europe/Paris', reducedMotion: 'reduce',
+      // Accept Miniflare's local certificate only in this isolated context.
+      // The route below blocks all requests to other origins.
+      const context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: localTls, locale, timezoneId: 'Europe/Paris', reducedMotion: 'reduce',
         viewport: { width, height }, serviceWorkers: 'block' });
       context.setDefaultTimeout(40_000);
       context.on('page', (tab) => tab.on('pageerror', (error) => errors.push(error.name)));
@@ -157,7 +172,7 @@ export async function selectFiles(owner, count, start = 1) {
 
 export async function attachPhotos(input, count, start, width = 640, height = 480) {
   await input.waitFor({ state: 'attached' });
-  // Construct the files inside Chromium. Large batches must not allocate a duplicate buffer in Node.
+  // Construct the files inside the browser. Large batches must not allocate a duplicate buffer in Node.
   await input.evaluate(async (element, { count, start, width, height }) => {
     const files = new DataTransfer();
     const canvas = document.createElement('canvas');

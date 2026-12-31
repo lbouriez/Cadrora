@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { buildStudio, createGallery, importBatch, journalCounts, openStudio, publish, request, visit } from './studio.mjs';
+import { buildStudio, createGallery, importBatch, journalCounts, openDeliveryStudio, publish, request, visit } from './studio.mjs';
 
 const ACCESS_QUERY = `SELECT e.access, c.access_version, e.show_on_gallery_page, e.visibility
   FROM events e LEFT JOIN event_credentials c ON c.event_id=e.id WHERE e.id=?`;
@@ -81,7 +81,7 @@ async function deliver(studio, owner, { mode, password }) {
 }
 
 buildStudio();
-const studio = await openStudio();
+const studio = await openDeliveryStudio();
 try {
   const owner = await studio.login();
   await deliver(studio, owner, { mode: 'published' });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { buildStudio, createGallery, importBatch, openStudio, publish, request, visit } from './studio.mjs';
+import { buildStudio, createGallery, importBatch, openDeliveryStudio, publish, request, visit } from './studio.mjs';
 
 async function change(page, action, expected = 200) {
   const [response] = await Promise.all([
@@ -129,7 +129,7 @@ async function requestFromFreshPage(page, path) {
 }
 
 buildStudio();
-const studio = await openStudio();
+const studio = await openDeliveryStudio();
 try {
   await exercise(studio, await studio.login());
   assert.deepEqual(studio.errors, []);

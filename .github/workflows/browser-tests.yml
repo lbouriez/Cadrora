@@ -36,7 +36,7 @@ jobs:
         run: |
           specs=(performance-site-profile request-policy-site-profile service-loading-site-profile)
           if [ "$CADRORA_SITE" = "cadrora" ]; then
-            specs+=(public-website public-quality editorial-site-profile showcase-copy-site-profile)
+            specs+=(public-website public-quality editorial-site-profile showcase-copy-site-profile import-journal-storage)
           else
             specs+=(selected-site-profile editorial-site-profile studio-site-profile)
           fi
@@ -50,3 +50,9 @@ jobs:
         run: |
           npm run build
           npx playwright test tests/e2e/home-preload-build.spec.ts --project=desktop-chromium --reporter=dot
+      - name: Verify private storage, delivery and shared selection on WebKit
+        if: matrix.profile == 'studio'
+        run: |
+          npx playwright install --with-deps webkit
+          npm run test:studio -- --built --browser=webkit
+          npm run test:selection -- --built --browser=webkit

@@ -121,9 +121,17 @@ export class IndexedDbImportJournal implements ImportJournal {
     signal?.throwIfAborted();
     try {
       await this.write(({ jobs, files, chunks }) => {
-        jobs.add(value.job);
-        for (const chunk of value.chunks) chunks.add(chunk);
-        for (const file of value.files) files.add(file);
+        const [first, ...rest] = value.files;
+        const addBatch = () => {
+          jobs.add(value.job);
+          for (const chunk of value.chunks) chunks.add(chunk);
+          for (const file of rest) files.add(file);
+        };
+        // WebKit can stall the rollback if it rejects a File with other
+        // requests already queued. Try one real source first, then enqueue
+        // the remaining records in the same transaction on success.
+        if (first) files.add(first).onsuccess = addBatch;
+        else addBatch();
       });
     } catch (error) {
       if (!rejectsFileRecords(error)) throw error;

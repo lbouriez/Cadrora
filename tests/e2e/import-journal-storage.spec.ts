@@ -25,11 +25,11 @@ test('recovers sources after a reload when IndexedDB refuses File objects', asyn
     const { IndexedDbImportJournal } = await import(path) as JournalModule;
     const journal = await IndexedDbImportJournal.open();
     const add = Reflect.get(IDBObjectStore.prototype, 'add');
-    let refused = 0;
+    const attempted: string[] = [];
     // Reproduce the File-specific WebKit failure. All other writes use the real database.
     IDBObjectStore.prototype.add = function (value: unknown, key?: IDBValidKey) {
+      attempted.push(this.name);
       if (this.name === 'files' && value && typeof value === 'object' && 'file' in value && value.file instanceof File) {
-        refused++;
         throw new DOMException('Error preparing Blob/File data to be stored in object store', 'UnknownError');
       }
       return add.call(this, value, key);
@@ -50,11 +50,10 @@ test('recovers sources after a reload when IndexedDB refuses File objects', asyn
     };
     try {
       await journal.create(batch(id));
-      const fallbackUsed = refused > 0;
       // A duplicate source key must roll back the first source, the chunk and the job.
       const rejected = await journal.create(batch('invalid', true)).then(() => false, () => true);
       return {
-        fallbackUsed, rejected, invalid: await journal.usage('invalid'),
+        attempted, rejected, invalid: await journal.usage('invalid'),
         noJob: !await journal.getJob('invalid'), noChunks: !(await journal.getChunks('invalid')).length,
       };
     } finally {
@@ -62,7 +61,9 @@ test('recovers sources after a reload when IndexedDB refuses File objects', asyn
       journal.close();
     }
   }, fixture);
-  expect(saved).toEqual({ fallbackUsed: true, rejected: true, invalid: { count: 0, bytes: 0 }, noJob: true, noChunks: true });
+  // A file rejection must have no previously queued writes. A real WebKit
+  // transaction can otherwise stay open and prevent the recovery write.
+  expect(saved).toEqual({ attempted: ['files', 'files'], rejected: true, invalid: { count: 0, bytes: 0 }, noJob: true, noChunks: true });
 
   await page.reload();
   const resumed = await page.evaluate(async ({ path, id }) => {
