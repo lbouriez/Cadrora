@@ -26,7 +26,7 @@ async function findSettings(database: D1Database) {
 async function adminSettings(context: Context<AppEnv>, row: SiteSettingsRow) {
   const quota = await siteQuotaSnapshot(context.env);
   const settings = AdminSiteSettingsSchema.parse({
-    ...siteSettingsFromRow(row),
+    ...siteSettingsFromRow(row, context.env),
     quotaCeilings: quota.ceilings,
     quotas: quota.limits,
     usage: quota.usage,

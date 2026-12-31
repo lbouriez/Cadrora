@@ -16,7 +16,7 @@ export function createPublicSiteRoutes(): Hono<AppEnv> {
     if (!row) throw new ApiException('SITE_SETTINGS_NOT_FOUND', 'errors.siteSettingsNotFound', 404);
 
     applyCachePolicy(context, 'event-public');
-    const settings = siteSettingsFromRow(row);
+    const settings = siteSettingsFromRow(row, context.env);
     return context.json(currentFormat(context) ? settings : legacySite(settings));
   });
 

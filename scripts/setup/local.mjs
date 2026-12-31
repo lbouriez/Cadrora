@@ -56,8 +56,7 @@ const files = new Map([
   ].join('\n')],
   ['.env', [
     '# Local public configuration. The Turnstile site key below is an official test-only key.',
-    'VITE_APP_NAME=Cadrora',
-    'VITE_SITE_DEFAULT_LANG=fr',
+    '# Site name and default language come from the selected CADRORA_SITE profile.',
     'VITE_PHOTOGRAPHER_NAME=',
     'VITE_CONTACT_PHONE=',
     'VITE_CONTACT_EMAIL=',

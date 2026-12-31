@@ -1,3 +1,4 @@
+import { previewIdentity } from './previewIdentity';
 import copy from '../../shared/i18n/adminMetadata.json';
 import { SiteSettingsSchema } from '../../shared/schemas/site';
 
@@ -11,8 +12,8 @@ export async function adminLoginDocument(template: string, env: CloudflareBindin
   let language: 'fr' | 'en' = env.SITE_DEFAULT_LANG === 'en' ? 'en' : 'fr';
   let siteName = env.SITE_NAME || '';
   try {
-    const row = await env.DB.prepare('SELECT site_name, default_language FROM site_settings WHERE id = 1')
-      .first<{ site_name: unknown; default_language: unknown }>();
+    const row = previewIdentity(await env.DB.prepare('SELECT site_name, default_language, updated_at FROM site_settings WHERE id = 1')
+      .first<{ site_name: unknown; default_language: unknown; updated_at: unknown }>(), env);
     const name = SiteSettingsSchema.shape.siteName.safeParse(row?.site_name);
     const locale = SiteSettingsSchema.shape.defaultLanguage.safeParse(row?.default_language);
     if (name.success) siteName = name.data;

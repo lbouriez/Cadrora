@@ -2,6 +2,7 @@ import type { Hono } from 'hono';
 import { PortfolioSitemapRowsSchema } from '../../shared/schemas/portfolio';
 import { SiteSettingsSchema } from '../../shared/schemas/site';
 
+import { previewIdentity } from '../http/previewIdentity';
 import type { AppEnv } from '../types';
 import { SITE_SETTINGS_SELECT, siteSettingsFromRow } from './siteSettings';
 import type { SiteSettingsRow } from './siteSettings';
@@ -28,7 +29,7 @@ export function registerSearchIndexRoutes(app: Hono<AppEnv>): void {
     let settings = null;
     try {
       const row = await context.env.DB.prepare(SITE_SETTINGS_SELECT).first<SiteSettingsRow>();
-      settings = row ? siteSettingsFromRow(row) : null;
+      settings = row ? siteSettingsFromRow(row, context.env) : null;
     } catch {
       // Compiled profile remains valid when D1 is unavailable.
     }
@@ -70,8 +71,10 @@ export function registerSearchIndexRoutes(app: Hono<AppEnv>): void {
       portfolioPaths = PortfolioSitemapRowsSchema.parse(rows.results).map(({ slug }) => `/portfolio/${encodeURIComponent(slug)}`);
     } catch { /* Keep the marketing sitemap available during a D1 outage. */ }
     try {
-      const row = await context.env.DB.prepare('SELECT about_enabled, sessions_page_enabled, default_language, enabled_languages FROM site_settings WHERE id = 1')
-        .first<{ about_enabled: number; sessions_page_enabled: number; default_language: string; enabled_languages: string }>();
+      const stored = await context.env.DB.prepare(
+        'SELECT about_enabled, sessions_page_enabled, default_language, enabled_languages, site_name, updated_at FROM site_settings WHERE id = 1',
+      ).first<Pick<SiteSettingsRow, 'about_enabled' | 'sessions_page_enabled' | 'default_language' | 'enabled_languages' | 'site_name' | 'updated_at'>>();
+      const row = previewIdentity(stored, context.env);
       aboutEnabled = row?.about_enabled === 1;
       sessionsPageEnabled = row?.sessions_page_enabled === 1;
       if (row?.default_language === 'fr' || row?.default_language === 'en') defaultLanguage = row.default_language;
