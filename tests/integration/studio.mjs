@@ -76,12 +76,15 @@ export async function openStudio({ identity = testIdentity(), initialize = true,
     });
     const errors = [];
     async function newPage(width = 1440, height = 900, locale = 'fr-FR') {
-      const page = await browser.newPage({ baseURL: origin, locale, timezoneId: 'Europe/Paris', reducedMotion: 'reduce',
+      // Each actor has an isolated context. The owner can open another tab
+      // with the same cookies, storage, network boundary and error reporting.
+      const context = await browser.newContext({ baseURL: origin, locale, timezoneId: 'Europe/Paris', reducedMotion: 'reduce',
         viewport: { width, height }, serviceWorkers: 'block' });
+      context.setDefaultTimeout(40_000);
+      context.on('page', (tab) => tab.on('pageerror', (error) => errors.push(error.name)));
+      await context.route(/^https?:\/\//u, (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+      const page = await context.newPage();
       await installTurnstileStub(page);
-      await page.context().route(/^https?:\/\//u, (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-      page.on('pageerror', (error) => errors.push(error.name));
-      page.setDefaultTimeout(40_000);
       return page;
     }
     async function login(language) {
