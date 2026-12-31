@@ -203,8 +203,8 @@ After installation, follow [the launch checklist](after-deployment.md). Replace
 starter photos and review every visible text, session and price before sharing the
 site. A successful build is not a real client upload/download or biometric QA test.
 
-Local validation covers simulated GitHub/provider boundaries, real isolated Git
-commits, Windows state/DPAPI and PowerShell 5.1/7. Fresh-account authentication,
+The suite includes simulated GitHub and provider boundaries, isolated Git
+commits and Windows-only state, ACL and DPAPI checks for both shells. Fresh-account authentication,
 winget/UAC, GitHub account policies and an actual fork push/publication still require
 manual QA; the test suite never writes to live GitHub or Cloudflare accounts.
 
@@ -213,6 +213,11 @@ requests and pushes, independently of deployment gates. It requires both Windows
 PowerShell 5.1 and PowerShell 7, and has no production environment or secrets.
 
 ## Manual QA on your fork
+
+Use the [blank French and English release worksheet](deployment-qualification.md)
+to record native Windows 5.1 and 7, new-account provisioning, restricted
+maintenance, stop criteria and cleanup. No real account is contacted by
+the automated tests.
 
 Use a fork containing this change and an unused hostname. The upstream checkout
 is deliberately rejected by the new path.

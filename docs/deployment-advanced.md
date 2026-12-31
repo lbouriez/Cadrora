@@ -320,7 +320,8 @@ hostname and a reviewed fork. Run setup and record the redacted permission
 names, Worker version and run link. Publish a second commit using the reduced
 token and confirm that IDs and domain attachment stay unchanged. Repeat
 with and without face search. Check that a blocked read aborts preflight.
-Never broaden the token silently on an ambiguous response.
+Never broaden the token silently on an ambiguous response. Record results in
+the [blank release qualification appendix](deployment-qualification.md).
 
 ## Atelier Giulia from this repository
 
