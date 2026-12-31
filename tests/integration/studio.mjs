@@ -10,16 +10,21 @@ import { installTurnstileStub } from '../e2e/fixtures.ts';
 import { loadSiteProfile, profileWorkerVars } from '../../scripts/sites/loadProfile.mjs';
 
 const testKey = '1x00000000000000000000AA';
-const profile = loadSiteProfile('studio');
-export function buildStudio() {
+export const buildStudio = () => buildLocalSite('studio');
+export const buildShowcase = () => buildLocalSite('cadrora');
+
+function buildLocalSite(name) {
+  const profile = loadSiteProfile(name);
+  const demo = name === 'cadrora';
   if (!process.argv.includes('--built')) {
     execFileSync(process.execPath, [process.env.npm_execpath, 'run', 'build'], {
-      env: { ...process.env, CADRORA_SITE: 'studio', CADRORA_SEED_DEMO: 'false', CADRORA_HOSTNAME: 'studio.example.org',
+      env: { ...process.env, CADRORA_SITE: name, CADRORA_SEED_DEMO: String(demo),
+        CADRORA_HOSTNAME: demo ? 'cadrora.com' : 'studio.example.org',
         VITE_TURNSTILE_SITE_KEY: testKey, VITE_APP_NAME: profile.name, WRANGLER_SEND_METRICS: 'false' },
       stdio: 'inherit',
     });
   }
-  assert.match(readFileSync('dist/client/index.html', 'utf8'), /data-site="studio"/u, 'Build the Studio profile first');
+  assert.ok(readFileSync('dist/client/index.html', 'utf8').includes('data-site="' + name + '"'), 'Build the ' + name + ' profile first');
 }
 
 export function testIdentity() {
@@ -40,12 +45,17 @@ async function provider(request) {
   return ProviderResponse.json({ success });
 }
 
-export async function openStudio({ identity = testIdentity(), initialize = true, storage, headless = true } = {}) {
+export const openStudio = (options = {}) => openLocalSite('studio', options);
+export const openDemoSite = (headless = true) => openLocalSite('cadrora', { headless });
+
+async function openLocalSite(name, { identity = testIdentity(), initialize = true, storage, headless = true }) {
+  const profile = loadSiteProfile(name);
+  const demo = name === 'cadrora';
   const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
   const runtime = new Miniflare(convertV4MiniflareOptions({
     modules: true, scriptPath: resolve('dist/cadrora/index.js'), compatibilityDate: config.compatibility_date,
     host: '127.0.0.1', port: 0, cf: false, outboundService: provider,
-    bindings: { ...config.vars, ...profileWorkerVars(profile), DEMO_SHOWCASE_ENABLED: 'false',
+    bindings: { ...config.vars, ...profileWorkerVars(profile), DEMO_SHOWCASE_ENABLED: String(demo),
       ADMIN_SECRET_HASH: identity.verifier, AUTH_PEPPER: identity.pepper,
       TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' },
     ratelimits: Object.fromEntries(config.ratelimits.map(({ name, ...options }) => [name, options])),
@@ -64,7 +74,7 @@ export async function openStudio({ identity = testIdentity(), initialize = true,
     const bucket = await runtime.getR2Bucket('MEDIA_BUCKET');
     if (initialize) {
       const ddl = readdirSync('migrations').filter((name) => name.endsWith('.sql')).sort().map((name) => 'migrations/' + name);
-      for (const path of [...ddl, 'sites/studio/initial-settings.sql']) {
+      for (const path of [...ddl, demo ? 'demo/seed/demo.sql' : 'sites/studio/initial-settings.sql']) {
         const sql = splitSql(readFileSync(path, 'utf8')).map((s) => s.trim()).filter(Boolean);
         await db.batch(sql.map((s) => db.prepare(s)));
       }
