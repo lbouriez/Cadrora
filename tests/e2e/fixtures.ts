@@ -133,6 +133,10 @@ export async function mockGallery(page: Page, options: { protected?: boolean; re
       return;
     }
 
+    if (locator === 'find-your-photos' && !tail && request.method() === 'GET') {
+      await fulfillJson(route, { ...publicEvent, id: 'demo-ai-face-search', slug: locator, retentionDays: null });
+      return;
+    }
     if (locator !== event.slug && locator !== event.id) {
       await fulfillJson(route, { code: 'EVENT_NOT_FOUND', message: 'errors.eventNotFound', requestId: 'e2e' }, 404);
       return;

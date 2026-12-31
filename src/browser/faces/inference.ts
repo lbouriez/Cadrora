@@ -242,6 +242,7 @@ export class FaceInference {
     private readonly detector: InferenceSession,
     private readonly TensorConstructor: typeof Tensor,
     private readonly loadRecognizer: () => Promise<InferenceSession>,
+    private readonly releaseRecognizer: () => Promise<void>,
   ) {}
 
   static async load(options: FaceInferenceOptions = {}): Promise<FaceInference> {
@@ -268,7 +269,13 @@ export class FaceInference {
         .then((sfaceBytes) => ort.InferenceSession.create(sfaceBytes, { executionProviders, logSeverityLevel: 4 }));
       return recognizer;
     };
-    return new FaceInference(detector, ort.Tensor, loadRecognizer);
+    return new FaceInference(detector, ort.Tensor, loadRecognizer, async () => {
+      if (recognizer) await (await recognizer).release();
+    });
+  }
+
+  async release(): Promise<void> {
+    await Promise.allSettled([this.detector.release(), this.releaseRecognizer()]);
   }
 
   async detect(image: ImageBitmap): Promise<DetectedFace[]> {

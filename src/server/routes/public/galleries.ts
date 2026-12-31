@@ -27,6 +27,8 @@ import { hasSameOrigin } from '../../middleware/adminCsrf';
 import { currentAccessVersion, hasCurrentEventAccess } from './access';
 import { isShowcasePrivateEventPassword, verifyEventPasswordDetailed } from './credentials';
 import { galleryOpenSql } from '../../repositories/galleryLifecycle';
+import { activeFaceIndex } from '../../repositories/activeFaceIndex';
+import { faceSearchConfigured, faceSearchProvider } from '../../services/faceCapability';
 import { deadlineFields, eventFromRow, findEvent, isEventAvailable, photosFromRows, toPublicEvent } from './data';
 import type { EventRow, PhotoWithVariantRow } from './data';
 
@@ -175,7 +177,17 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       `SELECT p.revision FROM photos p JOIN photo_variants v ON v.photo_id = p.id AND v.variant = 'medium'
        WHERE p.id = ?1 AND p.event_id = ?2 AND p.state = 'published'`,
     ).bind(event.coverPhotoId, event.id).first<{ revision: number }>() : null;
-    return validatedJson(context, PublicEventSchema, toPublicEvent(event, cover?.revision ?? null));
+    const detail = toPublicEvent(event, cover?.revision ?? null);
+    if (event.faceSearchEnabled && faceSearchConfigured(context.env)) {
+      applyCachePolicy(context, 'event-protected');
+      const index = await activeFaceIndex(context.env.DB, event.id, new Date().toISOString()).catch(() => null);
+      if (index && (await faceSearchProvider(context.env)).populated) {
+        detail.faceSearchEnabled = true;
+        detail.nearbySearchEnabled = event.nearbySearchEnabled;
+        if (index.expires_at) detail.faceSearchExpiresAt = index.expires_at;
+      }
+    }
+    return validatedJson(context, PublicEventSchema, detail);
   });
 
   routes.post('/galleries/:eventId/unlock', async (context) => {

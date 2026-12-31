@@ -2,6 +2,8 @@ import { galleryDeadline } from '../../shared/galleryLifecycle';
 import type { AdminFaceInputSchema, FaceSearchMatch } from '../../shared/schemas';
 import type { z } from 'zod';
 import type { FaceVectorMatch, FaceVectorService } from '../services/faceVectorSearch';
+import { activeFaceIndex, activeFaceSql } from './activeFaceIndex';
+import { ORDINARY_GALLERY_PHOTO } from './publicationRepository';
 
 type AdminFaceInput = z.infer<typeof AdminFaceInputSchema>;
 
@@ -60,11 +62,7 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
   constructor(private readonly database: D1Database) {}
 
   async currentGeneration(eventId: string, now: string): Promise<number | null> {
-    const row = await this.database.prepare(
-      `SELECT MAX(fp.generation) AS generation
-       FROM face_partitions fp JOIN faces f ON f.partition_id = fp.id
-       WHERE fp.event_id = ?1 AND (f.expires_at IS NULL OR f.expires_at > ?2)`,
-    ).bind(eventId, now).first<{ generation: number | null }>();
+    const row = await activeFaceIndex(this.database, eventId, now);
     return row?.generation ?? null;
   }
 
@@ -86,12 +84,33 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
     const photo = await this.database.prepare(
       `SELECT p.event_id, e.face_search_enabled, e.retention_days, e.starts_at
        FROM photos p JOIN events e ON e.id = p.event_id
-       WHERE p.id = ?1 AND p.state NOT IN ('deleting', 'deleted') AND e.deleting_at IS NULL`,
+       WHERE p.id = ?1 AND p.state IN ('variants_ready', 'published') AND e.deleting_at IS NULL
+         AND ${ORDINARY_GALLERY_PHOTO} AND EXISTS (
+           SELECT 1 FROM imports i WHERE i.id = p.import_id AND i.state = 'completed'
+         )`,
     ).bind(photoId).first<PhotoEventRow>();
     if (!photo) throw new Error('PHOTO_NOT_FOUND');
     if (photo.face_search_enabled !== 1) throw new Error('FACE_SEARCH_DISABLED');
     const deadline = galleryDeadline({ startsAt: photo.starts_at, retentionDays: photo.retention_days });
     if (deadline !== null && Date.parse(input.expiresAt) > deadline) throw new Error('FACE_EXPIRY_EXCEEDS_RETENTION');
+    const expiresAt = new Date(input.expiresAt).toISOString();
+    const stale = new Date(Date.parse(now) - 15 * 60_000).toISOString();
+    if (Date.parse(expiresAt) <= Date.parse(now)) throw new Error('FACE_EXPIRY_EXCEEDS_RETENTION');
+    if (!input.faces.length) {
+      // A completed scan with no detections is distinct from an unprocessed
+      // photo. Never silently replace a prior nonempty index with an empty one.
+      const scanned = await this.database.prepare(
+        `UPDATE photos SET face_state = 'ready', updated_at = ?2
+          WHERE id = ?1 AND state IN ('variants_ready', 'published')
+            AND face_state <> 'deleting'
+            AND (face_state <> 'indexing' OR updated_at < ?4)
+            AND (?3 IS NULL OR revision = ?3)
+            AND NOT EXISTS (SELECT 1 FROM faces WHERE photo_id = ?1)
+            AND EXISTS (SELECT 1 FROM events WHERE id = photos.event_id AND face_search_enabled = 1 AND deleting_at IS NULL)`,
+      ).bind(photoId, now, input.revision ?? null, stale).run();
+      if (!scanned.meta.changes) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
+      return 0;
+    }
     const count = await this.database.prepare('SELECT COUNT(*) AS count FROM faces WHERE event_id = ?1')
       .bind(photo.event_id).first<{ count: number }>();
     let newFaces = 0;
@@ -114,9 +133,10 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
         WHERE id = ?1
           AND state NOT IN ('deleting', 'deleted')
           AND face_state <> 'deleting'
-          AND face_state <> 'indexing'
-          AND EXISTS (SELECT 1 FROM events WHERE id = photos.event_id AND deleting_at IS NULL)`,
-    ).bind(photoId, now).run();
+          AND (face_state <> 'indexing' OR updated_at < ?3)
+          AND (?4 IS NULL OR revision = ?4)
+          AND EXISTS (SELECT 1 FROM events WHERE id = photos.event_id AND face_search_enabled = 1 AND deleting_at IS NULL)`,
+    ).bind(photoId, now, stale, input.revision ?? null).run();
     if ((acquired.meta.changes ?? 0) !== 1) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
 
     try {
@@ -128,10 +148,14 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
            WHERE f.photo_id = ?1 AND f.face_number = ?2 AND f.model_id = ?3`,
         ).bind(photoId, face.faceNumber, input.modelId).first<ExistingFaceRow>();
         if (existing && existing.generation !== input.generation) throw new Error('FACE_GENERATION_CONFLICT');
-        if (existing && existing.expires_at !== input.expiresAt) throw new Error('FACE_EXPIRY_IMMUTABLE');
+        if (existing && (!existing.expires_at || Date.parse(existing.expires_at) !== Date.parse(expiresAt))) {
+          throw new Error('FACE_EXPIRY_IMMUTABLE');
+        }
         const faceId = existing?.id
-          ?? await deterministicId(`face:${photoId}:${face.faceNumber}:${input.modelId}:${input.expiresAt}`);
-        const vectorId = existing?.vector_id ?? `${photo.event_id}:${input.generation}:${faceId}`;
+          ?? await deterministicId(`face:${photoId}:${face.faceNumber}:${input.modelId}:${expiresAt}`);
+        const vectorId = existing && new TextEncoder().encode(existing.vector_id).byteLength <= 64
+          ? existing.vector_id
+          : await deterministicId(`vector:${photo.event_id}:${input.generation}:${faceId}`);
         const reservation = existing ? null : await this.reservePartition(photo.event_id, input.generation, now);
         const partitionId = existing?.partition_id ?? reservation?.id;
         if (!partitionId) throw new Error('FACE_PARTITION_UNAVAILABLE');
@@ -146,7 +170,8 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
                      AND state NOT IN ('deleting', 'deleted')
                      AND face_state = 'indexing'
                      AND updated_at = ?10
-                )`,
+                ) AND (SELECT COUNT(*) FROM faces WHERE event_id = ?2) < ?11
+                  AND (SELECT COUNT(*) FROM faces) < ?12`,
             ).bind(
               faceId,
               photo.event_id,
@@ -155,9 +180,11 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
               partitionId,
               vectorId,
               input.modelId,
-              input.expiresAt,
+              expiresAt,
               now,
               now,
+              maxFacesPerEvent,
+              maxFacesTotal,
             ).run();
             if ((inserted.meta.changes ?? 0) !== 1) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
           } catch (error) {
@@ -166,6 +193,14 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
           }
         } else {
           if (!(await this.ownsPhotoLease(photoId, now))) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
+          if (existing.vector_id !== vectorId) {
+            // Old D1 reservations could exceed Vectorize's 64-byte limit.
+            // Recover these failed uploads without allocating a second face.
+            const updated = await this.database.prepare(
+              'UPDATE faces SET vector_id = ?1 WHERE id = ?2 AND vector_id = ?3',
+            ).bind(vectorId, existing.id, existing.vector_id).run();
+            if (!updated.meta.changes) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
+          }
         }
         // D1 records intent before the provider mutation. If Vectorize fails, a
         // later idempotent retry sees the same row/vector id instead of leaving
@@ -218,18 +253,21 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
     }
     const ids = [...bestByVector.keys()];
     if (ids.length === 0) return [];
-    const placeholders = ids.map(() => '?').join(', ');
-    const rows = await this.database.prepare(
-      `SELECT p.id AS photo_id, p.revision, p.captured_at, p.moment_id, f.vector_id
-       FROM photos p JOIN faces f ON f.photo_id = p.id
-       WHERE p.event_id = ? AND p.state = 'published' AND f.vector_id IN (${placeholders})
-         AND (f.expires_at IS NULL OR f.expires_at > ?)`,
-    ).bind(eventId, ...ids, now).all<SearchPhotoRow>();
     const bestByPhoto = new Map<string, { row: SearchPhotoRow; score: number }>();
-    for (const row of rows.results as Array<SearchPhotoRow & { vector_id: string }>) {
-      const score = bestByVector.get(row.vector_id) ?? 0;
-      const current = bestByPhoto.get(row.photo_id);
-      if (!current || score > current.score) bestByPhoto.set(row.photo_id, { row, score });
+    // Each D1 statement needs two more parameters for the gallery and cutoff.
+    for (let offset = 0; offset < ids.length; offset += 98) {
+      const chunk = ids.slice(offset, offset + 98);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const rows = await this.database.prepare(
+        `SELECT p.id AS photo_id, p.revision, p.captured_at, p.moment_id, f.vector_id
+         FROM photos p JOIN faces f ON f.photo_id = p.id
+         WHERE p.event_id = ? AND f.vector_id IN (${placeholders}) AND ${activeFaceSql('?')}`,
+      ).bind(eventId, ...chunk, now).all<SearchPhotoRow & { vector_id: string }>();
+      for (const row of rows.results) {
+        const score = bestByVector.get(row.vector_id) ?? 0;
+        const current = bestByPhoto.get(row.photo_id);
+        if (!current || score > current.score) bestByPhoto.set(row.photo_id, { row, score });
+      }
     }
     return [...bestByPhoto.values()].map(({ row, score }) => ({
       photoId: row.photo_id,
@@ -278,25 +316,20 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
   }
 
   async enqueuePurge(eventId: string, now: string): Promise<boolean> {
-    const generation = await this.database.prepare(
-      'SELECT COALESCE(MAX(generation), 0) AS generation FROM face_partitions WHERE event_id = ?1',
-    ).bind(eventId).first<{ generation: number }>();
-    const event = await this.database.prepare('SELECT id FROM events WHERE id = ?1').bind(eventId).first();
+    const event = await this.database.prepare('SELECT id FROM events WHERE id = ?1 AND deleting_at IS NULL').bind(eventId).first();
     if (!event) return false;
-    const idempotencyKey = `purge_event_faces:${eventId}:${generation?.generation ?? 0}`;
-    const existing = await this.database.prepare(
-      'SELECT id FROM maintenance_jobs WHERE idempotency_key = ?1',
-    ).bind(idempotencyKey).first();
-    if (existing) return true;
     const jobId = crypto.randomUUID();
+    const idempotencyKey = `purge_event_faces:${eventId}:${jobId}`;
     await this.database.batch([
       this.database.prepare('UPDATE events SET face_search_enabled = 0, nearby_search_enabled = 0, revision = revision + 1, updated_at = ?2 WHERE id = ?1').bind(eventId, now),
       this.database.prepare("UPDATE photos SET face_state = 'deleting', updated_at = ?2 WHERE event_id = ?1 AND face_state <> 'disabled'").bind(eventId, now),
       this.database.prepare(
         `INSERT OR IGNORE INTO maintenance_jobs
          (id, kind, state, payload_json, idempotency_key, attempts, available_at, created_at, updated_at)
-         VALUES (?1, 'purge_event_faces', 'pending', ?2, ?3, 0, ?4, ?4, ?4)`,
-      ).bind(jobId, JSON.stringify({ eventId }), idempotencyKey, now),
+         SELECT ?1, 'purge_event_faces', 'pending', ?2, ?3, 0, ?4, ?4, ?4
+           WHERE NOT EXISTS (SELECT 1 FROM maintenance_jobs WHERE kind = 'purge_event_faces'
+             AND state IN ('pending', 'running') AND json_extract(payload_json, '$.eventId') = ?5)`,
+      ).bind(jobId, JSON.stringify({ eventId }), idempotencyKey, now, eventId),
     ]);
     return true;
   }

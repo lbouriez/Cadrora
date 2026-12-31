@@ -1,5 +1,9 @@
 # Facial search implementation and integration
 
+[ADR-059](../decisions/ADR-059-owner-portrait-index.md) extends the existing visitor flow to owner-triggered indexing after import. `MODELS_BUCKET` and `FACE_INDEX` may both be absent. Admin gallery responses expose `faceSearchAvailable` for configured bindings and signing material. The owner-only face-index status checks both model objects, index configuration and actual D1 progress. A public detail activates search only with a published, ready, unexpired SFace entry and a populated provider index. A timed index adds `faceSearchExpiresAt` and the UI closes at the earlier of that and `accessEndsAt`.
+
+The owner fetches a maximum of twelve unprocessed photo IDs and revisions per pass, then fetches one authenticated medium copy per image. Empty detections mark the photo scanned without creating a vector. A stopped run resumes from D1. Stale indexing leases may be reclaimed after fifteen minutes. The pinned model identifier is `sface-2021dec`. New vector IDs are stable 32-character digests. Long namespaces exceeding 64 UTF-8 bytes are digested consistently for reads and writes. Result joins split at 98 IDs plus the gallery and clock parameters, then select the best score per photo across batches.
+
 Facial search is optional. A missing `FACE_INDEX`, model object, cursor-signing secret, expired generation, or model validation failure disables only search; event galleries continue to operate.
 
 ## Root integration

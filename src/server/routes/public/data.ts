@@ -93,8 +93,10 @@ export function toPublicEvent(event: Event, coverRevision: number | null = null)
     visibility: event.visibility,
     access: event.access,
     allowDownloads: event.allowDownloads,
-    faceSearchEnabled: event.faceSearchEnabled,
-    nearbySearchEnabled: event.nearbySearchEnabled,
+    // A saved preference is insufficient. Only an authorized detail read
+    // can confirm an active index and usable provider for the search button.
+    faceSearchEnabled: false,
+    nearbySearchEnabled: false,
     showPhotoMetadata: event.showPhotoMetadata,
     retouchSelectionEnabled: event.retouchSelectionEnabled,
     ...(event.selectionQuota && event.access === 'protected' && event.retouchSelectionEnabled

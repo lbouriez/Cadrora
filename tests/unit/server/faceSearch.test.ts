@@ -223,7 +223,7 @@ describe('face search privacy and pagination', () => {
     const faceRepository = new D1FaceSearchRepository(database);
     const vectors: FaceVectorService = { available: () => true, delete: vi.fn(), query: vi.fn(), upsert: vi.fn() };
     const base = {
-      modelId: 'sface-2021dec', generation: 1,
+      modelId: 'sface-2021dec' as const, generation: 1,
       faces: [{ faceNumber: 0, embedding: Array.from({ length: 128 }, () => 0.1) }],
     };
     await expect(faceRepository.upsertPhotoFaces(
@@ -378,11 +378,12 @@ describe('face search privacy and pagination', () => {
       }),
     } as unknown as D1Database;
     const deleteVector = vi.fn().mockResolvedValue(undefined);
+    const upsert = vi.fn<FaceVectorService['upsert']>().mockResolvedValue(undefined);
     const vectors: FaceVectorService = {
       available: () => true,
       delete: deleteVector,
       query: vi.fn(),
-      upsert: vi.fn().mockResolvedValue(undefined),
+      upsert,
     };
 
     await expect(new D1FaceSearchRepository(database).upsertPhotoFaces(
@@ -397,6 +398,7 @@ describe('face search privacy and pagination', () => {
       '2030-01-02T00:00:00.000Z',
       100,
     )).rejects.toThrow('PHOTO_FACE_INDEX_UNAVAILABLE');
-    expect(deleteVector).toHaveBeenCalledWith(expect.stringContaining('event-1:1:'));
+    expect(deleteVector).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f]{32}$/u));
+    expect(deleteVector).toHaveBeenCalledWith(upsert.mock.calls[0]?.[0]);
   });
 });

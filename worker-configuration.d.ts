@@ -2,7 +2,7 @@ interface CloudflareBindings {
   ASSETS: Fetcher;
   DB: D1Database;
   MEDIA_BUCKET: R2Bucket;
-  MODELS_BUCKET: R2Bucket;
+  MODELS_BUCKET?: R2Bucket;
   FACE_INDEX?: VectorizeIndex;
   AUTH_RATE_LIMITER?: RateLimit;
   FACE_RATE_LIMITER?: RateLimit;

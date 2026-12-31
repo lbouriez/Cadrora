@@ -29,6 +29,7 @@ export const PublicEventSchema = EventSchema.pick({
 }).extend({
   coverPhotoUrl: z.string().startsWith('/media/').nullable(),
   accessEndsAt: IsoDateTimeSchema.optional(),
+  faceSearchExpiresAt: IsoDateTimeSchema.optional(),
 });
 
 export const AdminCoverPhotoQuerySchema = z.object({
@@ -105,12 +106,14 @@ export const PublicGalleryListQuerySchema = z.object({
 }).strict();
 
 export const AdminEventSchema = EventSchema.extend({
+  faceSearchAvailable: z.boolean().optional(),
   photoCount: z.number().int().nonnegative(),
   storageBytes: z.number().int().nonnegative(),
 });
 export type AdminEvent = z.infer<typeof AdminEventSchema>;
 
 export const AdminEventListSchema = z.object({
+  faceSearchAvailable: z.boolean().optional(),
   events: z.array(AdminEventSchema),
   nextCursor: CursorSchema.nullable(),
 }).strict();

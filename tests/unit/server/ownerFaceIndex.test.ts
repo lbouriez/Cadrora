@@ -1,0 +1,208 @@
+import { Hono } from 'hono';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { MaintenanceRunner } from '../../../src/server/maintenance/runner';
+import { cacheHeaders } from '../../../src/server/middleware/cacheHeaders';
+import { errorBoundary } from '../../../src/server/middleware/errorBoundary';
+import { requestId } from '../../../src/server/middleware/requestId';
+import { D1FaceSearchRepository } from '../../../src/server/repositories/faceSearchRepository';
+import { D1MaintenanceRepository } from '../../../src/server/repositories/maintenanceRepository';
+import { createAdminEventRoutes } from '../../../src/server/routes/admin/galleries';
+import { registerFaceModelRoutes } from '../../../src/server/routes/faceModels';
+import { enqueueExpiredFacePurges, registerFaceSearchRoutes } from '../../../src/server/routes/faceSearch';
+import { createPublicEventRoutes } from '../../../src/server/routes/public/galleries';
+import { CloudflareFaceVectorService } from '../../../src/server/services/faceVectorSearch';
+import type { AppEnv } from '../../../src/server/types';
+import { AdminFaceIndexSchema, FACE_MODEL_ID } from '../../../src/shared/schemas/face';
+import { galleryDatabase, seedGallery, startsAt } from './galleryD1';
+
+const gallery = '/api/v1/galleries/family';
+const owner = '/api/v1/admin/galleries/event-1';
+const progress = owner + '/face-index';
+const save = '/api/v1/admin/photos/photo-1/faces';
+const now = '2030-03-09T17:00:01.000Z';
+const expiresAt = '2030-03-10T13:00:00.000Z';
+const embedding = Array.from({ length: 128 }, (_, index) => Number(index === 0));
+const payload = { modelId: FACE_MODEL_ID, generation: 1, revision: 1, expiresAt, faces: [{ faceNumber: 0, embedding }] };
+let data: ReturnType<typeof galleryDatabase>;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(now));
+  data = galleryDatabase();
+  seedGallery(data.sqlite, 'public');
+});
+afterEach(() => { data.sqlite.close(); vi.useRealTimers(); });
+
+function application(enabled = true, access: 'read-only' | 'manage' = 'manage', grant = false) {
+  const app = new Hono<AppEnv>();
+  const ids = new Set<string>();
+  const get = vi.fn().mockImplementation(() => Promise.resolve({ body: new Response('prepared').body }));
+  const head = vi.fn().mockResolvedValue({ size: 123 });
+  const upsert = vi.fn((items: { id: string }[]) => {
+    for (const item of items) ids.add(item.id);
+    return Promise.resolve({ mutationId: 'synthetic' });
+  });
+  const query = vi.fn(() => Promise.resolve({ count: ids.size, matches: [...ids].map((id) => ({ id, score: 0.9 })) }));
+  const bindings = {
+    DB: data.db, TURNSTILE_SECRET_KEY: 'synthetic', MEDIA_BUCKET: { get },
+    MAX_TOTAL_FACES: '1000', MAX_FACES_PER_EVENT: '1000', MAX_STORAGE_BYTES: '9900000000',
+    ...(enabled ? {
+      MODELS_BUCKET: { head },
+      FACE_INDEX: { describe: () => Promise.resolve({ dimensions: 128, vectorCount: ids.size }), upsert, query },
+    } : {}),
+  };
+  app.onError(errorBoundary);
+  app.use('*', requestId);
+  app.use('*', cacheHeaders);
+  app.use('*', async (context, next) => {
+    context.set('auth', { ...(grant && { eventGrant: { eventId: 'event-1', accessVersion: 2 } }), admin: {
+      access, id: 'demo-session', subject: 'owner', authMode: 'password', createdAt: startsAt, expiresAt, revokedAt: null,
+    } });
+    await next();
+  });
+  app.route('/api/v1', createPublicEventRoutes());
+  app.route('/api/v1/admin', createAdminEventRoutes());
+  registerFaceSearchRoutes(app);
+  registerFaceModelRoutes(app);
+  const request = (path: string, body?: object) =>
+    app.request(path, body ? { method: path === owner ? 'PATCH' : 'POST', body: JSON.stringify(body) } : {}, bindings);
+  const details = async () => (await request(gallery)).json();
+  const status = async () => AdminFaceIndexSchema.parse(await (await request(progress)).json());
+  const deleteMany = vi.fn((values: string[]) => { values.forEach((id) => ids.delete(id)); return Promise.resolve(); });
+  const runner = new MaintenanceRunner({
+    now: () => new Date(), repository: new D1MaintenanceRepository(data.db),
+    storage: { deleteMany: vi.fn(), get: vi.fn() }, vectors: { deleteMany },
+  });
+  return { ids, upsert, query, request, status, details, get, head, runner, deleteMany };
+}
+
+describe('owner-triggered gallery index', () => {
+  it('requires new owner action to reindex an isolated restored protected gallery', async () => {
+    data.sqlite.exec(`UPDATE events SET access = 'protected', face_search_enabled = 0, nearby_search_enabled = 0;
+      UPDATE photos SET face_state = 'disabled';
+      INSERT INTO event_credentials VALUES ('event-1', 'synthetic', 2, '2030-03-09T00:00:00Z');`);
+    const isolated = application(false, 'manage', true);
+    expect(await isolated.details()).toMatchObject({ access: 'protected', faceSearchEnabled: false });
+    expect((await isolated.request(owner, { faceSearchEnabled: true })).status).toBe(503);
+    expect((await isolated.request(gallery + '/photos')).status).toBe(200);
+    expect(await isolated.status()).toMatchObject({ state: 'disabled', storedFaces: 0 });
+    const restored = application(true, 'manage', true);
+    expect((await restored.request(owner, { faceSearchEnabled: true })).status).toBe(200);
+    expect(await restored.status()).toMatchObject({ state: 'pending', scanned: 0, total: 1 });
+    expect(await restored.details()).toMatchObject({ faceSearchEnabled: false });
+    expect((await restored.request(save, payload)).status).toBe(200);
+    expect(await restored.details()).toMatchObject({ faceSearchEnabled: true });
+    expect((await application().request(gallery)).status).toBe(401);
+    expect((await restored.request(gallery + '/face-search', { embedding })).status).toBe(200);
+  });
+
+  it('degrades to ordinary galleries without models or vectors and denies demo indexing', async () => {
+    const disabled = application(false);
+    expect(await disabled.details()).toMatchObject({ faceSearchEnabled: false, nearbySearchEnabled: false });
+    expect(await disabled.status()).toMatchObject({ state: 'unavailable', candidates: [] });
+    expect((await disabled.request(progress + '/photos/photo-1')).status).toBe(404);
+    expect((await disabled.request(save, payload)).status).toBe(503);
+    expect((await disabled.request('/models/v1/face_detection_yunet_2023mar.onnx')).status).toBe(404);
+    const demo = application(true, 'read-only');
+    expect((await demo.request(progress)).status).toBe(403);
+    expect((await demo.request(save, payload)).status).toBe(403);
+    expect((await demo.request(owner + '/purge-faces', {})).status).toBe(403);
+    expect(demo.upsert).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes an empty scan from a usable, published, non-expired index', async () => {
+    const { request, status, details, query, upsert, get, head, deleteMany, runner, ids } = application();
+    expect(await details()).toMatchObject({ faceSearchEnabled: false, nearbySearchEnabled: false });
+    expect(await status()).toMatchObject({ state: 'pending', source: 'import', total: 1, scanned: 0,
+      candidates: [{ id: 'photo-1', revision: 1 }] });
+    const image = await request(progress + '/photos/photo-1');
+    expect(image.headers.get('Cache-Control')).toBe('no-store');
+    expect(await image.text()).toBe('prepared');
+    expect(get).toHaveBeenCalledWith('media/medium.jpg');
+    data.sqlite.prepare("UPDATE photos SET face_state = 'indexing', updated_at = ?").run(now);
+    expect((await request(save, { ...payload, faces: [] })).status).toBe(409);
+    data.sqlite.prepare('UPDATE photos SET updated_at = ?').run('2030-03-09T16:35:00.000Z');
+    expect(await status()).toMatchObject({ state: 'pending' });
+    expect((await request(save, { ...payload, faces: [] })).status).toBe(200);
+    expect(upsert).not.toHaveBeenCalled();
+    expect(await status()).toMatchObject({ state: 'empty', scanned: 1, storedFaces: 0, candidates: [] });
+    expect(await details()).toMatchObject({ faceSearchEnabled: false });
+    expect((await request(save, { ...payload, revision: 0 })).status).toBe(409);
+    expect((await request(save, payload)).status).toBe(200);
+    expect((await request(save, payload)).status).toBe(200);
+    expect(ids.size).toBe(1);
+    expect(upsert.mock.calls[0]?.[0][0]?.id).toMatch(/^[0-9a-f]{32}$/u);
+    expect(await status()).toMatchObject({ state: 'ready', scanned: 1, publishedFaces: 1, storedFaces: 1, expiresAt });
+    expect(await details()).toMatchObject({ faceSearchEnabled: true, nearbySearchEnabled: true, faceSearchExpiresAt: expiresAt });
+    head.mockResolvedValueOnce(null);
+    expect(await details()).toMatchObject({ faceSearchEnabled: false });
+    data.sqlite.exec("UPDATE photos SET state = 'variants_ready'");
+    expect(await status()).toMatchObject({ state: 'unpublished' });
+    expect(await details()).toMatchObject({ faceSearchEnabled: false });
+    data.sqlite.exec("UPDATE photos SET state = 'published', face_state = 'failed'");
+    expect(await details()).toMatchObject({ faceSearchEnabled: false });
+    data.sqlite.exec("UPDATE photos SET face_state = 'ready'");
+    expect((await request(gallery + '/face-search', { embedding })).status).toBe(200);
+    vi.setSystemTime(new Date(expiresAt));
+    expect(await details()).toMatchObject({ faceSearchEnabled: false });
+    expect(await status()).toMatchObject({ state: 'expired', publishedFaces: 0 });
+    expect((await request(gallery + '/face-search', { embedding })).status).toBe(410);
+    expect((await request(gallery + '/photos/photo-1/related')).status).toBe(410);
+    expect(query).toHaveBeenCalledOnce();
+    expect(await enqueueExpiredFacePurges(data.db, expiresAt)).toBe(1);
+    expect(await runner.run()).toBe(1);
+    expect(deleteMany).toHaveBeenCalledOnce();
+    expect(ids.size).toBe(0);
+    expect(await status()).toMatchObject({ state: 'pending', storedFaces: 0, total: 1 });
+  });
+
+  it('retries stale reservations and allows a second purge after reindexing', async () => {
+    const { request, details, status, runner, ids, upsert } = application();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      data.sqlite.exec("UPDATE events SET face_search_enabled = 1");
+      expect((await request(save, payload)).status).toBe(200);
+      if (!attempt) {
+        data.sqlite.prepare('UPDATE faces SET vector_id = ?').run('x'.repeat(71));
+        expect((await request(save, payload)).status).toBe(200);
+        expect(upsert.mock.calls[1]?.[0][0]?.id).toBe(upsert.mock.calls[0]?.[0][0]?.id);
+      }
+      expect((await request(owner + '/purge-faces', {})).status).toBe(202);
+      expect((await request(owner + '/purge-faces', {})).status).toBe(202);
+      expect(await details()).toMatchObject({ faceSearchEnabled: false });
+      expect(await status()).toMatchObject({ purge: 'pending' });
+      expect(await runner.run()).toBe(1);
+      expect(ids.size).toBe(0);
+      expect(await status()).toMatchObject({ purge: 'completed', storedFaces: 0 });
+    }
+    expect(data.sqlite.prepare('SELECT count(*) AS n FROM photo_variants').get()?.n).toBe(4);
+  });
+
+  it.each([98, 99, 100])('resolves %i matches below D1 limits and merges best scores across batches', async (count) => {
+    const { sqlite, bindingCounts, db } = data;
+    sqlite.exec("UPDATE photos SET face_state = 'ready'");
+    sqlite.prepare('INSERT INTO face_partitions VALUES (?, ?, ?, ?, ?, ?)').run('part', 'event-1', 1, 0, count, now);
+    const matches = Array.from({ length: count }, (_, number) => {
+      sqlite.prepare('INSERT INTO faces VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+        'face-' + number, 'event-1', 'photo-1', number, 'part', 'vector-' + number, FACE_MODEL_ID, expiresAt, now,
+      );
+      return { vectorId: 'vector-' + number, score: (number + 1) / count };
+    });
+    const repository = new D1FaceSearchRepository(db);
+    expect(await repository.resultsForMatches('event-1', matches, now)).toMatchObject([{ photoId: 'photo-1', score: 1 }]);
+    expect(bindingCounts).toEqual(count === 98 ? [100] : [100, count - 96]);
+  });
+
+  it('keeps provider identifiers and long namespaces within 64 UTF-8 bytes', async () => {
+    const upsert = vi.fn().mockResolvedValue(undefined);
+    const query = vi.fn().mockResolvedValue({ matches: [] });
+    const vectors = new CloudflareFaceVectorService({ upsert, query } as unknown as VectorizeIndex);
+    const metadata = { eventId: 'é'.repeat(128), faceId: 'face', photoId: 'photo', partitionId: 'part', generation: 1 };
+    await expect(vectors.upsert('é'.repeat(33), embedding, metadata)).rejects.toThrow('INVALID_FACE_VECTOR_ID');
+    await vectors.upsert('v1', embedding, metadata);
+    await vectors.query(embedding, metadata.eventId, 1);
+    const namespace = (query.mock.calls[0]?.[1] as { namespace: string }).namespace;
+    expect(namespace).toMatch(/^[0-9a-f]{64}$/u);
+    expect(upsert).toHaveBeenCalledWith([expect.objectContaining({ namespace })]);
+  });
+});

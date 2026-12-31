@@ -31,6 +31,14 @@ export function faceNamespace(eventId: string, generation: number): string {
   return `face:${eventId}:generation:${generation}`;
 }
 
+async function providerNamespace(eventId: string, generation: number): Promise<string> {
+  const value = faceNamespace(eventId, generation);
+  const bytes = new TextEncoder().encode(value);
+  if (bytes.byteLength <= 64) return value;
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export class CloudflareFaceVectorService implements FaceVectorService {
   constructor(private readonly index?: VectorizeIndex) {}
 
@@ -45,12 +53,13 @@ export class CloudflareFaceVectorService implements FaceVectorService {
 
   async upsert(id: string, embedding: number[], metadata: FaceVectorMetadata): Promise<void> {
     if (!this.index) throw new Error('FACE_INDEX_UNAVAILABLE');
+    if (!id || new TextEncoder().encode(id).byteLength > 64) throw new Error('INVALID_FACE_VECTOR_ID');
     if (embedding.length !== FACE_VECTOR_DIMENSIONS || embedding.some((value) => !Number.isFinite(value))) {
       throw new Error('INVALID_FACE_EMBEDDING');
     }
     await this.index.upsert([{
       id,
-      namespace: faceNamespace(metadata.eventId, metadata.generation),
+      namespace: await providerNamespace(metadata.eventId, metadata.generation),
       values: embedding,
       metadata: {
         partition_id: metadata.partitionId,
@@ -68,7 +77,7 @@ export class CloudflareFaceVectorService implements FaceVectorService {
     const filter: VectorizeVectorMetadataFilter | undefined = partitionId ? { partition_id: partitionId } : undefined;
     const result = await this.index.query(embedding, {
       topK: FACE_QUERY_TOP_K,
-      namespace: faceNamespace(eventId, generation),
+      namespace: await providerNamespace(eventId, generation),
       returnMetadata: 'none',
       returnValues: false,
       ...(filter ? { filter } : {}),
