@@ -109,9 +109,13 @@ jobs:
           done
       - name: Verify domain HTTPS policy
         if: inputs.enforce_https_policy
+        shell: bash
         run: |
           https_headers="$(curl --fail --silent --show-error --head "https://$CADRORA_HOSTNAME/" | tr -d '\r')"
-          printf '%s\n' "$https_headers" | grep -Eiq '^strict-transport-security:[[:space:]]*max-age=[1-9][0-9]*'
-          ! printf '%s\n' "$https_headers" | grep -Eiq '^strict-transport-security:.*(includesubdomains|preload)'
+          grep -Eiq '^strict-transport-security:[[:space:]]*max-age=[1-9][0-9]*([[:space:]]*;|[[:space:]]*$)' <<< "$https_headers"
+          if grep -Eiq '^strict-transport-security:.*(includesubdomains|preload)' <<< "$https_headers"; then
+            echo 'Unexpected domain-wide HSTS policy' >&2
+            exit 1
+          fi
           http_headers="$(curl --silent --show-error --head "http://$CADRORA_HOSTNAME/" | tr -d '\r')"
-          printf '%s\n' "$http_headers" | grep -Fiq "location: https://$CADRORA_HOSTNAME/"
+          grep -Fxiq "location: https://$CADRORA_HOSTNAME/" <<< "$http_headers"

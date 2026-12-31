@@ -32,11 +32,12 @@ jobs:
         run: npm run check:routes
       - run: npx playwright install --with-deps chromium
       - name: Check public documents, consent and owner settings on desktop and mobile
+        shell: bash
         run: |
-          specs="performance-site-profile request-policy-site-profile service-loading-site-profile"
+          specs=(performance-site-profile request-policy-site-profile service-loading-site-profile)
           if [ "$CADRORA_SITE" = "cadrora" ]; then
-            specs="$specs public-website public-quality editorial-site-profile showcase-copy-site-profile"
+            specs+=(public-website public-quality editorial-site-profile showcase-copy-site-profile)
           else
-            specs="$specs selected-site-profile editorial-site-profile studio-site-profile"
+            specs+=(selected-site-profile editorial-site-profile studio-site-profile)
           fi
-          npx playwright test $specs --project=desktop-chromium --project=mobile-chromium --reporter=dot
+          npx playwright test "${specs[@]}" --project=desktop-chromium --project=mobile-chromium --reporter=dot
