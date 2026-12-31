@@ -3,6 +3,7 @@ import type { AdminFaceInputSchema, FaceSearchMatch } from '../../shared/schemas
 import type { z } from 'zod';
 import type { FaceVectorMatch, FaceVectorService } from '../services/faceVectorSearch';
 import { activeFaceIndex, activeFaceSql } from './activeFaceIndex';
+import { checkFaceReservations, reservePhotoFaces } from './faceReservations';
 import { ORDINARY_GALLERY_PHOTO } from './publicationRepository';
 
 type AdminFaceInput = z.infer<typeof AdminFaceInputSchema>;
@@ -12,18 +13,6 @@ interface PhotoEventRow {
   face_search_enabled: number;
   retention_days: number | null;
   starts_at: string;
-}
-
-interface ExistingFaceRow {
-  expires_at: string | null;
-  generation: number;
-  id: string;
-  partition_id: string;
-  vector_id: string;
-}
-
-interface PartitionRow {
-  id: string;
 }
 
 interface SearchPhotoRow {
@@ -111,22 +100,8 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
       if (!scanned.meta.changes) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
       return 0;
     }
-    const count = await this.database.prepare('SELECT COUNT(*) AS count FROM faces WHERE event_id = ?1')
-      .bind(photo.event_id).first<{ count: number }>();
-    let newFaces = 0;
-    for (const face of input.faces) {
-      const exists = await this.database.prepare(
-        'SELECT 1 AS found FROM faces WHERE photo_id = ?1 AND face_number = ?2 AND model_id = ?3',
-      ).bind(photoId, face.faceNumber, input.modelId).first();
-      if (!exists) newFaces += 1;
-    }
-    const totalCount = await this.database.prepare('SELECT COUNT(*) AS count FROM faces')
-      .first<{ count: number }>();
-    if (
-      (count?.count ?? 0) + newFaces > maxFacesPerEvent
-      || (totalCount?.count ?? 0) + newFaces > maxFacesTotal
-    ) throw new Error('FACE_QUOTA_EXCEEDED');
-
+    const scan = { eventId: photo.event_id, photoId, now, input, expiresAt, maxFacesPerEvent, maxFacesTotal };
+    const previous = await checkFaceReservations(this.database, scan);
     const acquired = await this.database.prepare(
       `UPDATE photos
           SET face_state = 'indexing', updated_at = ?2
@@ -140,87 +115,21 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
     if ((acquired.meta.changes ?? 0) !== 1) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
 
     try {
-      let indexed = 0;
-      for (const face of input.faces) {
-        const existing = await this.database.prepare(
-          `SELECT f.id, f.partition_id, f.vector_id, f.expires_at, fp.generation
-           FROM faces f JOIN face_partitions fp ON fp.id = f.partition_id
-           WHERE f.photo_id = ?1 AND f.face_number = ?2 AND f.model_id = ?3`,
-        ).bind(photoId, face.faceNumber, input.modelId).first<ExistingFaceRow>();
-        if (existing && existing.generation !== input.generation) throw new Error('FACE_GENERATION_CONFLICT');
-        if (existing && (!existing.expires_at || Date.parse(existing.expires_at) !== Date.parse(expiresAt))) {
-          throw new Error('FACE_EXPIRY_IMMUTABLE');
+      const writes = await reservePhotoFaces(this.database, scan, previous);
+      if (previous.size > 0 && !(await this.ownsPhotoLease(photoId, now))) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
+      // Record every reference before one provider call. Failed writes reuse
+      // the same IDs, and a purge that wins the race can find every vector.
+      if (vectors.upsertBatch) await vectors.upsertBatch(writes);
+      else for (const write of writes) await vectors.upsert(write.id, write.embedding, write.metadata);
+      if (!(await this.ownsPhotoLease(photoId, now))) {
+        const ids = writes.map((write) => write.id);
+        try {
+          if (vectors.deleteBatch) await vectors.deleteBatch(ids);
+          else for (const id of ids) await vectors.delete(id);
+        } catch {
+          await this.enqueueVectorCleanup(ids, now);
         }
-        const faceId = existing?.id
-          ?? await deterministicId(`face:${photoId}:${face.faceNumber}:${input.modelId}:${expiresAt}`);
-        const vectorId = existing && new TextEncoder().encode(existing.vector_id).byteLength <= 64
-          ? existing.vector_id
-          : await deterministicId(`vector:${photo.event_id}:${input.generation}:${faceId}`);
-        const reservation = existing ? null : await this.reservePartition(photo.event_id, input.generation, now);
-        const partitionId = existing?.partition_id ?? reservation?.id;
-        if (!partitionId) throw new Error('FACE_PARTITION_UNAVAILABLE');
-        if (!existing) {
-          try {
-            const inserted = await this.database.prepare(
-              `INSERT INTO faces (id, event_id, photo_id, face_number, partition_id, vector_id, model_id, expires_at, created_at)
-               SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
-                WHERE EXISTS (
-                  SELECT 1 FROM photos
-                   WHERE id = ?3
-                     AND state NOT IN ('deleting', 'deleted')
-                     AND face_state = 'indexing'
-                     AND updated_at = ?10
-                ) AND (SELECT COUNT(*) FROM faces WHERE event_id = ?2) < ?11
-                  AND (SELECT COUNT(*) FROM faces) < ?12`,
-            ).bind(
-              faceId,
-              photo.event_id,
-              photoId,
-              face.faceNumber,
-              partitionId,
-              vectorId,
-              input.modelId,
-              expiresAt,
-              now,
-              now,
-              maxFacesPerEvent,
-              maxFacesTotal,
-            ).run();
-            if ((inserted.meta.changes ?? 0) !== 1) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
-          } catch (error) {
-            if (reservation) await this.releasePartition(reservation.id);
-            throw error;
-          }
-        } else {
-          if (!(await this.ownsPhotoLease(photoId, now))) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
-          if (existing.vector_id !== vectorId) {
-            // Old D1 reservations could exceed Vectorize's 64-byte limit.
-            // Recover these failed uploads without allocating a second face.
-            const updated = await this.database.prepare(
-              'UPDATE faces SET vector_id = ?1 WHERE id = ?2 AND vector_id = ?3',
-            ).bind(vectorId, existing.id, existing.vector_id).run();
-            if (!updated.meta.changes) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
-          }
-        }
-        // D1 records intent before the provider mutation. If Vectorize fails, a
-        // later idempotent retry sees the same row/vector id instead of leaving
-        // an untracked biometric vector behind.
-        await vectors.upsert(vectorId, face.embedding, {
-          eventId: photo.event_id,
-          faceId,
-          generation: input.generation,
-          partitionId,
-          photoId,
-        });
-        if (!(await this.ownsPhotoLease(photoId, now))) {
-          try {
-            await vectors.delete(vectorId);
-          } catch {
-            await this.enqueueVectorCleanup(vectorId, now);
-          }
-          throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
-        }
-        indexed += 1;
+        throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
       }
       const completed = await this.database.prepare(
         `UPDATE photos
@@ -231,7 +140,7 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
             AND updated_at = ?2`,
       ).bind(photoId, now).run();
       if ((completed.meta.changes ?? 0) !== 1) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
-      return indexed;
+      return writes.length;
     } catch (error) {
       await this.database.prepare(
         `UPDATE photos
@@ -341,43 +250,6 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
     ).bind(now).run();
   }
 
-  private async reservePartition(eventId: string, generation: number, now: string): Promise<{ id: string }> {
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      const existing = await this.database.prepare(
-      `SELECT id FROM face_partitions
-       WHERE event_id = ?1 AND generation = ?2 AND face_count < 100
-       ORDER BY partition_number ASC LIMIT 1`,
-      ).bind(eventId, generation).first<PartitionRow>();
-      if (existing) {
-        const reserved = await this.database.prepare(
-          'UPDATE face_partitions SET face_count = face_count + 1 WHERE id = ?1 AND face_count < 100',
-        ).bind(existing.id).run();
-        if ((reserved.meta.changes ?? 0) === 1) return { id: existing.id };
-        continue;
-      }
-      const number = await this.database.prepare(
-      'SELECT COALESCE(MAX(partition_number), -1) + 1 AS next FROM face_partitions WHERE event_id = ?1 AND generation = ?2',
-      ).bind(eventId, generation).first<{ next: number }>();
-      const id = await deterministicId(`partition:${eventId}:${generation}:${number?.next ?? 0}`);
-      try {
-        await this.database.prepare(
-          'INSERT INTO face_partitions (id, event_id, generation, partition_number, face_count, created_at) VALUES (?1, ?2, ?3, ?4, 1, ?5)',
-        ).bind(id, eventId, generation, number?.next ?? 0, now).run();
-        return { id };
-      } catch {
-        // Another writer may have created this partition number. Retry the
-        // conditional reservation against current D1 state.
-      }
-    }
-    throw new Error('FACE_PARTITION_UNAVAILABLE');
-  }
-
-  private async releasePartition(partitionId: string): Promise<void> {
-    await this.database.prepare(
-      'UPDATE face_partitions SET face_count = MAX(0, face_count - 1) WHERE id = ?1',
-    ).bind(partitionId).run();
-  }
-
   private async ownsPhotoLease(photoId: string, leaseTimestamp: string): Promise<boolean> {
     const lease = await this.database.prepare(
       `SELECT 1 AS owned FROM photos
@@ -389,22 +261,16 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
     return Boolean(lease);
   }
 
-  private async enqueueVectorCleanup(vectorId: string, now: string): Promise<void> {
+  private async enqueueVectorCleanup(ids: string[], now: string): Promise<void> {
+    const jobs = ids.map((vectorId) => ({
+      id: crypto.randomUUID(), vectorId, key: `delete-face-vector:${vectorId}`,
+    }));
     await this.database.prepare(
-      `INSERT INTO maintenance_jobs
+      `INSERT OR IGNORE INTO maintenance_jobs
         (id, kind, state, payload_json, idempotency_key, attempts, available_at, created_at, updated_at)
-       VALUES (?1, 'delete_face_vector', 'pending', ?2, ?3, 0, ?4, ?4, ?4)
-       ON CONFLICT(idempotency_key) DO NOTHING`,
-    ).bind(
-      crypto.randomUUID(),
-      JSON.stringify({ vectorId }),
-      `delete-face-vector:${vectorId}`,
-      now,
-    ).run();
+       SELECT json_extract(value, '$.id'), 'delete_face_vector', 'pending',
+         json_object('vectorId', json_extract(value, '$.vectorId')), json_extract(value, '$.key'), 0, ?2, ?2, ?2
+         FROM json_each(?1)`,
+    ).bind(JSON.stringify(jobs), now).run();
   }
-}
-
-async function deterministicId(seed: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed)));
-  return [...digest.slice(0, 16)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }

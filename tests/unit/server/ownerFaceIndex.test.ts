@@ -178,6 +178,46 @@ describe('owner-triggered gallery index', () => {
     expect(data.sqlite.prepare('SELECT count(*) AS n FROM photo_variants').get()?.n).toBe(4);
   });
 
+  it('reserves 100 faces in a single photo without one provider or D1 call per face', async () => {
+    const { request, status, runner, ids, upsert } = application();
+    const faces = Array.from({ length: 100 }, (_, faceNumber) => ({ faceNumber, embedding }));
+    upsert.mockRejectedValueOnce(new Error('synthetic interruption'));
+    expect((await request(save, { ...payload, faces })).status).toBe(500);
+    expect(data.bindingCounts.length).toBeLessThan(20);
+    expect(await status()).toMatchObject({ storedFaces: 100, publishedFaces: 0, scanned: 0, state: 'pending' });
+    expect((await request(save, { ...payload, faces })).status).toBe(200);
+    expect(await status()).toMatchObject({ storedFaces: 100, publishedFaces: 100, scanned: 1, state: 'ready' });
+    expect(upsert).toHaveBeenCalledTimes(2);
+    expect(upsert.mock.calls[0]?.[0]).toHaveLength(100);
+    expect(upsert.mock.calls[0]?.[0]).toEqual(upsert.mock.calls[1]?.[0]);
+    expect(ids.size).toBe(100);
+    expect(data.sqlite.prepare('SELECT SUM(face_count) AS n FROM face_partitions').get()?.n).toBe(100);
+    expect((await request(owner + '/purge-faces', {})).status).toBe(202);
+    expect(await runner.run()).toBe(1);
+    expect(ids.size).toBe(0);
+    expect(await status()).toMatchObject({ storedFaces: 0, publishedFaces: 0, scanned: 0 });
+  });
+
+  it('expires only due references, preserving unrelated failed scans and in-flight leases', async () => {
+    const { request, runner } = application();
+    expect((await request(save, payload)).status).toBe(200);
+    data.sqlite.exec(`UPDATE faces SET expires_at = '2030-03-10T15:00:00+02:00';
+      INSERT INTO photos (id,event_id,import_id,filename,content_type,width,height,sort_key,revision,state,face_state,created_at,updated_at)
+        SELECT 'busy',event_id,import_id,'busy.jpg',content_type,width,height,'2',revision,state,'indexing',created_at,updated_at FROM photos WHERE id = 'photo-1';
+      INSERT INTO photos (id,event_id,import_id,filename,content_type,width,height,sort_key,revision,state,face_state,created_at,updated_at)
+        SELECT 'failed',event_id,import_id,'failed.jpg',content_type,width,height,'3',revision,state,'failed',created_at,updated_at FROM photos WHERE id = 'photo-1';
+      INSERT INTO faces SELECT 'f',event_id,'failed',0,partition_id,'v',model_id,'2030-03-10T15:00:00Z',created_at FROM faces;
+      UPDATE face_partitions SET face_count = 2;`);
+    vi.setSystemTime(new Date(expiresAt));
+    expect(await enqueueExpiredFacePurges(data.db, expiresAt)).toBe(1);
+    expect(await runner.run()).toBe(1);
+    expect(data.sqlite.prepare('SELECT id,face_state,updated_at FROM photos ORDER BY id').all()).toEqual([
+      { id: 'busy', face_state: 'indexing', updated_at: now },
+      { id: 'failed', face_state: 'failed', updated_at: now },
+      { id: 'photo-1', face_state: 'expired', updated_at: expiresAt },
+    ]);
+  });
+
   it.each([98, 99, 100])('resolves %i matches below D1 limits and merges best scores across batches', async (count) => {
     const { sqlite, bindingCounts, db } = data;
     sqlite.exec("UPDATE photos SET face_state = 'ready'");

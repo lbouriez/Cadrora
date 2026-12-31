@@ -193,7 +193,7 @@ export function registerFaceSearchRoutes(
 export async function enqueueExpiredFacePurges(database: D1Database, now: string): Promise<number> {
   const events = await database.prepare(
     `SELECT DISTINCT event_id FROM faces
-      WHERE expires_at IS NOT NULL AND expires_at <= ?1`,
+      WHERE julianday(expires_at) <= julianday(?1)`,
   ).bind(now).all<{ event_id: string }>();
   let queued = 0;
   for (const event of events.results) {

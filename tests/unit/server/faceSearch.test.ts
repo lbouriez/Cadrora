@@ -200,6 +200,10 @@ describe('face search privacy and pagination', () => {
       prepare: vi.fn((sql: string) => {
         statements.push(sql);
         const statement = {
+          all: vi.fn().mockResolvedValue({ results: [{
+            id: 'face-fixed', face_number: 0, partition_id: 'partition-1', vector_id: 'vector-fixed', generation: 1,
+            expires_at: '2030-01-10T00:00:00.000Z',
+          }] }),
           bind: vi.fn(() => statement),
           first: vi.fn(() => {
             if (sql.includes('FROM photos p JOIN events')) return Promise.resolve({
@@ -207,11 +211,6 @@ describe('face search privacy and pagination', () => {
               starts_at: '2030-01-01T00:00:00.000Z',
             });
             if (sql.includes('COUNT(*)')) return Promise.resolve({ count: 100 });
-            if (sql.includes('SELECT 1 AS found')) return Promise.resolve({ found: 1 });
-            if (sql.includes('FROM faces f JOIN face_partitions')) return Promise.resolve({
-              id: 'face-fixed', partition_id: 'partition-1', vector_id: 'vector-fixed', generation: 1,
-              expires_at: '2030-01-10T00:00:00.000Z',
-            });
             if (sql.includes('SELECT 1 AS owned FROM photos')) return Promise.resolve({ owned: 1 });
             return Promise.resolve(null);
           }),
@@ -238,7 +237,7 @@ describe('face search privacy and pagination', () => {
       'photo-1', { ...base, expiresAt: '2030-01-12T00:00:00.000Z' }, vectors,
       '2030-01-02T00:00:00.000Z', 100,
     )).rejects.toThrow('FACE_EXPIRY_EXCEEDS_RETENTION');
-    expect(statements.some((sql) => sql.includes('SELECT 1 AS found'))).toBe(true);
+    expect(statements.some((sql) => sql.includes('FROM faces f JOIN face_partitions'))).toBe(true);
   });
 
   it('queues a cutoff-scoped cleanup for individually expired vectors', async () => {
@@ -272,6 +271,7 @@ describe('face search privacy and pagination', () => {
     const database = {
       prepare: vi.fn((sql: string) => {
         const statement = {
+          all: vi.fn().mockResolvedValue({ results: [] }),
           bind: vi.fn(() => statement),
           first: vi.fn(() => {
             if (sql.includes('FROM photos p JOIN events')) return Promise.resolve({
@@ -321,6 +321,7 @@ describe('face search privacy and pagination', () => {
     const database = {
       prepare: vi.fn((sql: string) => {
         const statement = {
+          all: vi.fn().mockResolvedValue({ results: [] }),
           bind: vi.fn(() => statement),
           first: vi.fn(() => {
             if (sql.includes('FROM photos p JOIN events')) return Promise.resolve({
@@ -362,6 +363,7 @@ describe('face search privacy and pagination', () => {
     const database = {
       prepare: vi.fn((sql: string) => {
         const statement = {
+          all: vi.fn().mockResolvedValue({ results: [] }),
           bind: vi.fn(() => statement),
           first: vi.fn(() => {
             if (sql.includes('FROM photos p JOIN events')) return Promise.resolve({
