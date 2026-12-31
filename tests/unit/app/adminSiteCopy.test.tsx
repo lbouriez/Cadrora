@@ -141,8 +141,9 @@ describe('admin site copy', () => {
       : { notice: '', introduction: 'Include your date', emailAction: 'Ask about a date' };
     const submitted: unknown[] = [];
     vi.stubGlobal('fetch', vi.fn((_url: string, options?: RequestInit) => {
-      const patch = options?.method === 'PATCH' && typeof options.body === 'string';
-      if (patch) submitted.push(JSON.parse(String(options.body)) as unknown);
+      const body = options?.body;
+      const patch = options?.method === 'PATCH' && typeof body === 'string';
+      if (patch) submitted.push(JSON.parse(body) as unknown);
       return Promise.resolve(Response.json({ ...settings, contactEmail: 'hello@example.test',
         contactCopy: patch ? { ...contactCopy, [language]: next } : contactCopy }));
     }));

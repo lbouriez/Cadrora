@@ -23,10 +23,11 @@ describe('gallery photo revision', () => {
       expect(result.current.isFetching).toBe(false);
       expect(fetcher).toHaveBeenCalledTimes(2);
     });
-    expect(fetcher).toHaveBeenLastCalledWith('/api/v1/galleries/a-gallery/photos', {
-      cache: 'no-cache', headers: expect.any(Headers),
-    });
-    expect(new Headers(fetcher.mock.lastCall?.[1]?.headers).get('X-Cadrora-Format')).toBe('2');
+    const [url, options] = fetcher.mock.lastCall ?? [];
+    expect(url).toBe('/api/v1/galleries/a-gallery/photos');
+    expect(options?.cache).toBe('no-cache');
+    expect(options?.headers).toBeInstanceOf(Headers);
+    expect(new Headers(options?.headers).get('X-Cadrora-Format')).toBe('2');
     rerender(2);
     expect(fetcher).toHaveBeenCalledTimes(2);
     fetcher.mockImplementation(() => Promise.resolve(page(3)));
