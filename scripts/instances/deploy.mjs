@@ -1,17 +1,18 @@
 import { spawnSync } from 'node:child_process';
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  assertManifestTarget,
+  assertClientDirectory,
   assertSiteTarget,
   initialSettingsSql,
   instanceResourceNames,
   instanceUsage,
   instanceWranglerConfig,
   parseInstanceArguments,
+  pendingIdentity,
   readInitialSettings,
 } from './instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
@@ -64,7 +65,7 @@ function requiredEnvironment(name) {
   return value;
 }
 
-async function ensureCredentials(instanceDirectory) {
+async function ensureCredentials(instanceDirectory, allowCreation) {
   const environmentHash = process.env.ADMIN_SECRET_HASH?.trim();
   const environmentPepper = process.env.AUTH_PEPPER?.trim();
   if (environmentHash || environmentPepper) {
@@ -79,6 +80,7 @@ async function ensureCredentials(instanceDirectory) {
   }
   const credentialsPath = join(instanceDirectory, 'admin-credentials.env');
   if (!existsSync(credentialsPath)) {
+    if (!allowCreation) throw new Error('Restore the original administrator credentials before publishing.');
     run(process.execPath, ['scripts/setup/adminCredentials.mjs', '--output', credentialsPath]);
   }
   return { ...validateSavedCredentials(await readFile(credentialsPath, 'utf8')), credentialsPath };
@@ -110,16 +112,19 @@ try {
   await mkdir(instanceDirectory, { recursive: true });
   const manifestPath = join(instanceDirectory, 'manifest.json');
   const manifest = existsSync(manifestPath) ? parseJson(await readFile(manifestPath, 'utf8'), 'Instance manifest') : undefined;
-  assertManifestTarget(manifest, target);
   const hasCredentials = Boolean(process.env.ADMIN_SECRET_HASH && process.env.AUTH_PEPPER)
     || existsSync(join(instanceDirectory, 'admin-credentials.env'));
   if (manifest && !hasCredentials) throw new Error('Restore the original administrator credentials before publishing.');
-  const plan = await inspectResources(auth, host, target, { manifest, hasCredentials, faceSearch: process.env.CADRORA_FACE_SEARCH || undefined });
+  const saved = hasCredentials ? await ensureCredentials(instanceDirectory, false) : undefined;
+  const plan = await inspectResources(auth, host, target, {
+    manifest, hasCredentials, faceSearch: process.env.CADRORA_FACE_SEARCH || undefined,
+    pendingIdentity: manifest?.pending && pendingIdentity(saved, site, declaredSettings, manifest.resourceId),
+  });
   if (process.env.GITHUB_ACTIONS === 'true' && plan.fresh && !process.env.CADRORA_FACE_SEARCH) {
     throw new Error('This legacy installation has no Worker to inherit from. Resume the Windows assistant or set CADRORA_FACE_SEARCH=false in the selected GitHub environment before retrying.');
   }
   await checkInstanceUpgrade(auth, plan);
-  const credentials = await ensureCredentials(instanceDirectory);
+  const credentials = saved ?? await ensureCredentials(instanceDirectory, plan.fresh);
 
   const buildEnv = buildEnvironment(process.env, { CADRORA_SITE: siteId, CADRORA_HOSTNAME: target.hostname,
     CADRORA_SEED_DEMO: 'false', VITE_APP_NAME: site.name });
@@ -132,6 +137,8 @@ try {
   }
   const release = await verifyArtifact(workspace, target, site, plan.faces);
   const message = releaseMessage(release);
+  const baseConfig = JSON.parse(await readFile(resolve(workspace, 'wrangler.jsonc'), 'utf8'));
+  assertClientDirectory(baseConfig);
   if (plan.faces) setupProgress('models');
   const prepared = await prepareModels(auth, plan, () => run(process.execPath, ['scripts/models/download.mjs'], { env: buildEnv }));
   await revalidateHostname(auth, host);
@@ -145,7 +152,8 @@ try {
     createdBy: 'scripts/instances/deploy.mjs', resources: names, pending, ...target,
     accountId, resourceId: resources.resourceId, databaseId: resources.databaseId, mediaBucketId: resources.mediaBucketId,
     faces: resources.faces, modelsBucketId: resources.modelsBucketId, indexCreated: resources.indexCreated,
-    ...(!pending ? { deployedAt: new Date().toISOString() } : {}),
+    ...(pending ? { pendingIdentity: pendingIdentity(credentials, site, declaredSettings, resources.resourceId) }
+      : { deployedAt: new Date().toISOString() }),
   }, null, 2) + '\n', 'utf8');
   if (!resources.workerExists) await record(true);
   const revalidate = async () => {
@@ -154,18 +162,27 @@ try {
     await revalidateHostname(auth, host);
     await inspectResources(auth, host, target, { expected: resources, faceSearch: String(resources.faces) });
   };
-  const baseConfig = JSON.parse(await readFile(resolve(workspace, 'wrangler.jsonc'), 'utf8'));
   const configPath = join(instanceDirectory, 'wrangler.json');
   const projectRootFromConfig = relative(dirname(configPath), workspace).replaceAll('\\', '/');
   const config = instanceWranglerConfig(baseConfig, names, resources.databaseId, target.hostname, projectRootFromConfig, site, process.env, resources);
   await applyBuiltWorker(workspace, config, projectRootFromConfig);
-  const writeConfig = () => writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf8');
+  const serializeConfig = () => JSON.stringify(config, null, 2) + '\n';
+  const writeConfig = () => writeFile(configPath, serializeConfig(), 'utf8');
+  const runWrangler = (args) => {
+    // A marker copied to another directory cannot redirect publication.
+    // Check the actual config immediately before each Wrangler invocation.
+    if (!lstatSync(configPath).isFile() || readFileSync(configPath, 'utf8') !== serializeConfig()
+      || realpathSync(resolve(realpathSync(instanceDirectory), config.assets.directory)) !== join(realpathSync(workspace), 'dist/client')) {
+      throw new Error('The verified Wrangler configuration or static assets directory changed.');
+    }
+    wrangler([...args, '--config', configPath, '--env=']);
+  };
   await writeConfig();
   if (resources.faces) {
     await revalidate();
     config.vars.CADRORA_MODEL_SET = await syncModels(auth, resources, prepared, (bucket, key, filename) => {
-      wrangler(['r2', 'object', 'put', bucket + '/' + key, '--file', join('.artifacts/models', filename),
-        '--content-type', 'application/octet-stream', '--force', '--remote', '--config', configPath, '--env=']);
+      runWrangler(['r2', 'object', 'put', bucket + '/' + key, '--file', join('.artifacts/models', filename),
+        '--content-type', 'application/octet-stream', '--force', '--remote']);
     });
     await writeConfig();
   }
@@ -175,17 +192,16 @@ try {
   if (settings) await writeFile(settingsPath, settings, 'utf8');
   await revalidate();
   await checkInstanceUpgrade(auth, resources);
-  wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '--config', configPath, '--env=']);
+  runWrangler(['d1', 'migrations', 'apply', 'DB', '--remote']);
   if (settings) {
-    wrangler(['d1', 'execute', 'DB', '--remote', '--file', settingsPath, '--config', configPath, '--env=']);
+    runWrangler(['d1', 'execute', 'DB', '--remote', '--file', settingsPath]);
   }
   setupProgress('publish');
   await revalidate();
   const secrets = await prepareRemoteSecrets({ ADMIN_SECRET_HASH: credentials.adminHash, AUTH_PEPPER: credentials.authPepper,
     TURNSTILE_SECRET_KEY: turnstileSecret });
   try {
-    wrangler(['deploy', '--config', configPath, '--secrets-file', secrets.secretsPath,
-      '--tag', release.id, '--message', message, '--env=']);
+    runWrangler(['deploy', '--secrets-file', secrets.secretsPath, '--tag', release.id, '--message', message]);
   } finally {
     await secrets.cleanup();
   }

@@ -79,7 +79,13 @@ describe('isolation of Cloudflare resources', () => {
     const api = provider();
     const created = await api.provision();
     await expect(api.inspect()).rejects.toThrow('ownership');
-    await expect(api.inspect({ manifest: { ...created, pending: true } })).resolves.toMatchObject({ resourceId: created.resourceId });
+    const pendingIdentity = 'a'.repeat(64);
+    const manifest = { ...created, profile: target.profile, pending: true, pendingIdentity };
+    await expect(api.inspect({ manifest, pendingIdentity })).resolves.toMatchObject({ resourceId: created.resourceId });
+    await expect(api.inspect({ manifest })).rejects.toThrow('identity');
+    await expect(api.inspect({ manifest: { ...manifest, pendingIdentity: undefined }, pendingIdentity })).rejects.toThrow('identity');
+    await expect(api.inspect({ manifest, pendingIdentity: 'b'.repeat(64) })).rejects.toThrow('identity');
+    await expect(api.inspect({ manifest: { ...manifest, profile: 'other' }, pendingIdentity })).rejects.toThrow('profile');
     await expect(api.inspect({ manifest: { ...created, pending: false } })).rejects.toThrow('ownership');
   });
 

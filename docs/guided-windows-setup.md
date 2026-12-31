@@ -148,6 +148,26 @@ offers: check again, open GitHub, explicitly retry, or stop. Ctrl+C stops the lo
 assistant without cancelling a GitHub run. After a successful run, resume goes
 straight to remote/site verification and sign-in, not another push.
 
+The assistant [checks the proposed commit](decisions/ADR-076-instance-publication-evidence.md) in a temporary Git index before
+configuring GitHub. It checks that the deployment descriptor, profile,
+theme, site definition, declared seed, images and fonts will be included. Review
+local and global Git excludes if a required file is missing. The original
+index stays untouched during this check. Only approval of the same contents
+allows publication. A custom profile can omit `document.pages` for the
+Studio defaults. When supplying pages, give each of the six pages a French
+and English title and description even when GitHub supplies the hostname.
+
+The profile's `document.themeColor` accepts CSS hexadecimal colours with 3,
+4, 6 or 8 digits. Set `document.icon` to a local PNG or SVG, or omit it.
+Keep the WebP Home photo and static share images in `public/brand`.
+Use URLs starting with `/brand/`. Commit these public files separately
+before running setup, since the installation commit covers only the profile
+and descriptor. The installer also accepts the Worker share routes
+`/home-hero-image/large` and `/home-hero-image/large?source=first-session`.
+The build verifies the selected site's compiled images, responsive files
+and font preloads. Browser checks request the icon, Home variants and share
+image from a local preview of the candidate before publication.
+
 The assistant refuses unrelated working-tree changes, unexpected local commits,
 changed targets and remote branch movement. It never resets your checkout or force
 pushes. Save or set aside unrelated changes before starting. Changes pushed outside

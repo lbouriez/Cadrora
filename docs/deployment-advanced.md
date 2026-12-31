@@ -276,6 +276,8 @@ For a site deployed from GitHub, set `CADRORA_SITE` to its profile and supply th
 
 The hostname must already belong to an active zone in the selected Cloudflare account. Add the exact hostname to the Turnstile widget before deployment. The Windows assistant checks for that explicit entry. Grant the [permissions for the intended operation](#cloudflare-permissions). Keep all tokens outside the repository and out of `VITE_*`.
 
+For a new binding, Cloudflare must report a **full, active zone with routing enabled** (`type=full`, `paused=false`). A partial zone can have an empty Cloudflare record list while another provider serves the site. Missing or ambiguous evidence stops publication before provisioning and again before attachment. Maintenance of a verified, unchanged Custom Domain does not need this DNS check.
+
 Cloudflare hosting checks also cover existing Custom Domains, matching Worker Routes and exact or wildcard DNS records. When a parent subdomain has its own delegated nameservers, an empty response from the parent zone cannot establish that the hostname is free. Setup stops until it can verify the authoritative zone. Unknown, conflicting or incomplete results also stop the script. Existing mail and verification records are left alone. An existing binding must already be active on the intended Worker. The installer never switches a domain from another service. If you need to move an active site, plan that migration separately with its owner. Do not remove records just to pass preflight.
 
 The generated config omits routes and disables the public workers.dev and preview URLs. The provisioner checks the same host again before migration, Worker publication and final attachment. A new binding requires a conflict-free changeset and explicit no-overwrite flags. An ambiguous result can leave a Worker without the requested domain. Inspect the account and rerun the same target after resolving the cause.
@@ -284,14 +286,20 @@ This ownership boundary matters for forks. Your account can create `toto.cadrora
 
 Generated private material is ignored below `.artifacts/instances/<instance>/`. Open `admin-credentials.env` in a trusted local editor and store `ADMIN_PASSWORD` in the customer's password manager. The temporary Turnstile deployment-secret file is removed even when deployment fails. The retained manifest and generated Wrangler file contain resource identifiers but no secret values.
 
+If an installation stops after creating resources, keep its pending `manifest.json`, original administrator credentials, `CADRORA_SITE` selection and initial profile settings together. The installer checks a private local fingerprint of this combination before reusing those resources. A different pair, an omitted custom profile or an older pending manifest without this proof requires manual review. Restore the original files from backup. Regenerating credentials or removing the manifest cannot establish ownership.
+
 The selected release is built before the temporary Worker secrets are written.
-The local `artifact.json` identifies the checked Vite output. After publication,
+The local `artifact.json` identifies the checked Vite output. The root page
+and all twelve localized pages must identify the selected profile with the
+expected language, canonical address and social URL. Wrangler can serve
+only the verified `dist/client` directory. A changed static directory or
+generated configuration stops publication. After publication,
 `release.json` links its SHA-256 digest to the instance, Git revision, Worker
 version, deployment and domain. A local archive without Git records a null
 revision, so keep the original archive with its checksum. GitHub requires the
 exact checked-out commit and includes a receipt in the workflow summary.
 Publication stops if the active Worker is split, carries a different version
-tag or serves an old release marker. Check the current deployment and DNS
+tag, serves an old release marker or returns a different Home document. Check the current deployment and DNS
 before authorizing another attempt.
 
 The command deploys an empty customer instance and deliberately does not seed the official Cadrora showcase. `CADRORA_SITE` selects a checked-in presentation profile; if omitted, the neutral `studio` profile is built. Its initial SQL seeds a neutral name, bilingual descriptions and footer copy on a fresh or uncustomized row. Select `CADRORA_SITE=atelier-giulia` for that pinned deployment or `CADRORA_SITE=cadrora` explicitly for a Cadrora-branded standalone site. A profile may pin its instance/hostname in `sites/<id>/profile.json`, which the provisioner checks before touching Cloudflare. The hostname is exact: deploying `alice.cadrora.com` does not create a wildcard route and does not alter `cadrora.com`.

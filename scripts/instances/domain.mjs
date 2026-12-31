@@ -66,14 +66,19 @@ async function activeDomainId(auth, hostname, worker, zoneId) {
 }
 
 export async function inspectHostname(auth, hostname, worker) {
-  const zone = await verifyAccountZone({ ...auth, hostname });
+  const { authoritative, ...zone } = await verifyAccountZone({ ...auth, hostname });
   const domainId = await activeDomainId(auth, hostname, worker, zone.zoneId);
   const routes = await completeList(auth, 'zones/' + zone.zoneId + '/workers/routes', 'Worker Route check');
   if (routes.some((route) => routeCoversHost(route?.pattern, hostname))) {
     throw new Error('An existing Worker Route covers ' + hostname + '. Review the routing before continuing.');
   }
   // Bound Custom Domains have Cloudflare-managed DNS. They require no PUT.
-  if (!domainId) await requireUnusedDNS(auth, zone, hostname);
+  if (!domainId) {
+    if (!authoritative) {
+      throw new Error('New Custom Domains require a full, active Cloudflare DNS zone with routing enabled. Check zone type and pause status.');
+    }
+    await requireUnusedDNS(auth, zone, hostname);
+  }
   return { ...zone, hostname, worker, domainId };
 }
 

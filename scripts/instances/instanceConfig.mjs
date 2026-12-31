@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -44,12 +45,30 @@ export function instanceResourceNames(instance) {
   };
 }
 
-export function assertManifestTarget(manifest, target) {
+// Before the first Worker exists there are no live bindings to identify
+// the selected profile. Bind the pending resources to the checked admin
+// pair and the exact initial D1 identity, without persisting either secret.
+export function pendingIdentity(credentials, site, settings, resourceId) {
+  return createHmac('sha256', credentials.authPepper).update(JSON.stringify([
+    'cadrora-install-v1', credentials.adminHash, resourceId, site.id, site.name,
+    site.defaultLanguage ?? 'fr', settings?.replaceAll('\r\n', '\n'),
+  ])).digest('hex');
+}
+
+export function assertManifestTarget(manifest, target, identity) {
   if (!manifest) return;
   if (manifest.instance !== target.instance || manifest.hostname !== target.hostname) {
     throw new Error(
       `Instance ${target.instance} is already recorded for ${String(manifest.hostname ?? 'an unknown hostname')}. Use the original hostname or a new instance name.`,
     );
+  }
+  if (manifest.pending === true) {
+    if (!target.profile || manifest.profile !== target.profile) {
+      throw new Error('Pending installation requires the original CADRORA_SITE profile.');
+    }
+    if (typeof identity !== 'string' || !/^[a-f0-9]{64}$/u.test(identity) || manifest.pendingIdentity !== identity) {
+      throw new Error('Pending installation identity unverified. Restore the original administrator credentials and profile settings or review the installation manually.');
+    }
   }
 }
 
@@ -104,6 +123,12 @@ export function assertSiteTarget(profile, target, showcaseEnabled = false, profi
   }
 }
 
+export function assertClientDirectory(baseConfig) {
+  if (baseConfig.assets?.directory !== './dist/client' && baseConfig.assets?.directory !== 'dist/client') {
+    throw new Error('The verified static assets directory must be dist/client.');
+  }
+}
+
 export function instanceWranglerConfig(baseConfig, names, databaseId, hostname, projectRootFromConfig, site, environment = {}, resources = {}) {
   const config = structuredClone(baseConfig);
   const fromProjectRoot = (path) => `${projectRootFromConfig}/${path.replace(/^\.\//u, '')}`;
@@ -112,7 +137,8 @@ export function instanceWranglerConfig(baseConfig, names, databaseId, hostname, 
   // Wrangler resolves these paths relative to the generated config, not the process cwd.
   config.$schema = fromProjectRoot(config.$schema);
   config.main = fromProjectRoot(config.main);
-  config.assets.directory = fromProjectRoot(config.assets.directory);
+  assertClientDirectory(baseConfig);
+  config.assets.directory = fromProjectRoot('dist/client');
   // The deploy command must never manage routes in unattended Wrangler.
   // The explicit host attachment is checked before and after publication.
   delete config.route;

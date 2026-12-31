@@ -1,9 +1,10 @@
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { initialSettingsSql } from '../../../scripts/instances/instanceConfig.mjs';
+import { copyStudio } from '../../fixtures/instances/renderedSite.mjs';
 import { createStudioProfile } from '../../../scripts/setup/siteProfile.mjs';
 
 const seed = readFileSync('sites/studio/initial-settings.sql', 'utf8');
@@ -52,7 +53,7 @@ describe('new Studio session placement', () => {
     const root = mkdtempSync(join(tmpdir(), 'cadrora-generated-seed-'));
     const db = createDatabase();
     try {
-      cpSync('sites/studio', join(root, 'sites/studio'), { recursive: true });
+      copyStudio(root);
       const name = "L'atelier $& $` $' $$";
       const profile = createStudioProfile(root, { id: 'lumen', language: 'en', name });
       const generated = readFileSync(join(root, profile.deployment.initialSettingsSql), 'utf8');

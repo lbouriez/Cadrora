@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { staticProfileImages } from '../sites/profileAssets.mjs';
+import { loadSiteProfile } from '../sites/loadProfile.mjs';
 import { profileFiles } from './siteProfile.mjs';
+
+const profileEntries = ['profile.json', 'site.ts', 'theme.css'];
 
 export function publicationScope(root, config) {
   const scope = ['.cadrora/deployments/' + config.instance + '.json', 'sites/' + config.profile];
@@ -11,8 +15,8 @@ export function publicationScope(root, config) {
   }
   const files = profileFiles(root, config.profile);
   if (files.some((file) => /(?:^|\/)\.|\.(?:env|pem|key|p12|pfx)$/iu.test(file))) throw new Error('githubUnsafeFiles');
-  for (const file of ['profile.json', 'site.ts', 'theme.css']) {
-    if (!files.includes(scope[1] + '/' + file)) throw new Error('profileInvalid');
+  for (const file of profileEntries) {
+    if (!files.includes(scope[1] + '/' + file)) throw new Error('githubIncompleteProfile');
   }
   return scope;
 }
@@ -56,4 +60,34 @@ export function gitReview(root, git, scope) {
     hash.update(JSON.stringify([action, path, signature]));
   }
   return { files, signature: hash.digest('hex') };
+}
+
+// Build exactly the scoped tree Git would commit, including its ignore rules
+// and clean filters. The real index (including any staged edits) stays intact.
+export function publicationTree(root, directory, git, withIndex, scope, config, changed) {
+  const profile = loadSiteProfile(config.profile, root);
+  const required = [scope[0], ...profileEntries.map((file) => scope[1] + '/' + file),
+    ...(profile.document.fonts ?? []).map((url) => url.slice(1))];
+  required.push(...staticProfileImages(profile).map((url) => 'public' + url));
+  if (profile.deployment?.initialSettingsSql) required.push(profile.deployment.initialSettingsSql);
+
+  let tree;
+  if (changed) {
+    const temporary = mkdtempSync(resolve(directory, 'review-'));
+    try {
+      const index = withIndex(join(temporary, 'index'));
+      index('read-tree', 'HEAD');
+      index('add', '-A', '--', ...scope);
+      tree = index('write-tree');
+    } finally {
+      rmSync(temporary, { recursive: true, force: true });
+    }
+  } else {
+    tree = git('rev-parse', 'HEAD^{tree}');
+  }
+  const entries = git('ls-tree', '-r', '-z', tree, '--', ...required).split('\0');
+  const regular = new Set(entries.filter((line) => /^100(?:644|755) blob [a-f0-9]+\t/u.test(line))
+    .map((line) => line.slice(line.indexOf('\t') + 1)));
+  if (required.some((path) => !regular.has(path))) throw new Error('githubIncompleteProfile');
+  return tree;
 }

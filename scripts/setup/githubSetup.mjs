@@ -8,7 +8,7 @@ import { validateSavedCredentials, validateTurnstileKeys } from './instancePrefl
 import { assertSiteTarget, readInitialSettings } from '../instances/instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
 import { credentialSignature, planSecrets, planSiteKey, siteKeyVariable, writeSecrets } from './githubSecrets.mjs';
-import { gitReview, publicationScope } from './gitPublication.mjs';
+import { gitReview, publicationScope, publicationTree } from './gitPublication.mjs';
 import { githubFailure } from './githubDiagnostics.mjs';
 
 export function writePublicJson(path, value) {
@@ -27,6 +27,7 @@ export function githubRepository(remote) {
 export function nativeRunner(command, args, options) {
   const environment = { ...process.env, GH_PROMPT_DISABLED: '1', GH_DEBUG: '', GIT_TERMINAL_PROMPT: '0' };
   for (const name of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY', 'ADMIN_SECRET_HASH', 'AUTH_PEPPER', 'TURNSTILE_SECRET_KEY']) delete environment[name];
+  if (options.indexFile) environment.GIT_INDEX_FILE = options.indexFile;
   if (['ls-remote', 'push'].includes(args[0])) {
     // Reset inherited helpers for this command and github.com only. Nothing
     // is written to the user's Git configuration.
@@ -60,8 +61,8 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     }
     return items;
   }
-  function command(executable, args, input, failure = 'githubCommandFailed') {
-    const result = run(executable, args, { root, input });
+  function command(executable, args, input, failure = 'githubCommandFailed', indexFile) {
+    const result = run(executable, args, { root, input, indexFile });
     if (result.code !== 0) {
       const verb = args[0] === '-c' ? 'commit' : args[0];
       const operation = executable === gitPath ? `git.${verb}` : executable === ghPath ? `github.${verb}` : 'credentials.generate';
@@ -70,6 +71,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     return args.includes('-z') ? result.stdout : result.stdout.trim();
   }
   const git = (...args) => command(gitPath, args, undefined, 'githubGitFailed');
+  const withIndex = (path) => (...args) => command(gitPath, args, undefined, 'githubGitFailed', path);
   const gh = (...args) => command(ghPath, args);
   function api(path, method = 'GET', body, optional = false) {
     const args = ['api', '--hostname', 'github.com', '--method', method, path];
@@ -260,6 +262,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     if (JSON.stringify(descriptor) !== JSON.stringify(config)) throw new Error('githubConfigConflict');
     const { files, signature } = gitReview(root, git, scope);
     const head = git('rev-parse', 'HEAD');
+    const tree = publicationTree(root, directory, git, withIndex, scope, config, files.length > 0);
     const remote = remoteHead(config);
     if (state.pushedCommit) {
       if (head !== remote) throw new Error('githubRemoteChanged');
@@ -274,9 +277,9 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
       state.commit = head; save();
     } else {
       if (head !== remote || (!preparePlan && head !== state.baseCommit)) throw new Error('githubRemoteChanged');
-      if (!preparePlan && state.review !== signature) throw new Error('githubFilesChanged');
+      if (!preparePlan && (state.review !== signature || state.approvedTree !== tree)) throw new Error('githubFilesChanged');
       if (preparePlan) {
-        state.baseCommit = head; state.review = signature; save();
+        state.baseCommit = head; state.review = signature; state.approvedTree = tree; save();
       }
     }
     return { head, remote, files };
@@ -290,7 +293,9 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     if (!state.commit) {
       if (files.length) {
         git('add', '-A', '--', ...scope);
-        state.reviewedTree = git('write-tree');
+        const staged = git('write-tree');
+        if (staged !== state.approvedTree) throw new Error('githubFilesChanged');
+        state.reviewedTree = staged;
         review(config, scope);
         save();
         const user = api('user');
@@ -459,7 +464,8 @@ if (import.meta.main) {
         : ['prepare', 'configure', 'publish', 'status', 'retry', 'settings', 'refresh'].includes(action) ? service[action](request) : (() => { throw new Error('githubConfigInvalid'); })();
     writePublicJson(resultPath, { ok: true, value });
   } catch (error) {
-    const key = /^(?:github|profile)[A-Za-z]+$/u.test(error.message ?? '') ? error.message : 'githubCommandFailed';
+    const key = /^(?:github|profile)[A-Za-z]+$/u.test(error.message ?? '') ? error.message
+      : error.message?.includes('site profile') ? 'profileMetadataInvalid' : 'githubCommandFailed';
     writePublicJson(resultPath, { ok: false, error: key, ...(error.logPath ? { logPath: error.logPath } : {}) });
     process.exitCode = 1;
   }

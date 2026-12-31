@@ -1,5 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { cloudflareJson, requireCompleteList } from './cloudflare.mjs';
+import { assertSiteDocument } from './siteDocument.mjs';
 import { instanceResourceNames } from './instanceConfig.mjs';
 
 const idPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/iu;
@@ -37,9 +38,14 @@ export async function verifyServing(release, { fetcher = fetch, pause = wait } =
   for (let attempt = 0; attempt <= 6; attempt++) {
     if (attempt) await pause(10_000);
     try {
-      const response = await fetcher(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10_000) });
-      if (response.ok && response.headers.get('content-type')?.startsWith('application/json')
-        && Number(response.headers.get('content-length')) < 1024 && (await response.json()).release === release.id) return;
+      const options = { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10_000) };
+      const response = await fetcher(url, options);
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')
+        || Number(response.headers.get('content-length')) >= 1024 || (await response.json()).release !== release.id) continue;
+      const home = await fetcher('https://' + release.hostname + '/?release=' + release.id, options);
+      if (home.status !== 200 || !home.headers.get('content-type')?.startsWith('text/html')) continue;
+      assertSiteDocument(await home.text(), release);
+      return;
     } catch { /* DNS or certificate may still be propagating. Repeat only this credential-free read. */ }
   }
   throw new Error('The hostname is not serving the verified release. Check DNS, TLS and the active Worker version.');

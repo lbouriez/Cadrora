@@ -13,7 +13,7 @@ describe('isolated account preflight', () => {
   it('accepts only an active zone owned by the explicit account', async () => {
     const fetcher = vi.fn(async () => response([{ id: 'zone-id', name: 'ateliergiulia.com', status: 'active', account: { id: accountId } }]));
     await expect(verifyAccountZone({ accountId, hostname: 'ateliergiulia.com', token, fetcher }))
-      .resolves.toEqual({ zoneId: 'zone-id', zoneName: 'ateliergiulia.com' });
+      .resolves.toEqual({ zoneId: 'zone-id', zoneName: 'ateliergiulia.com', authoritative: false });
     expect(fetcher).toHaveBeenCalledOnce();
     expect(fetcher.mock.calls[0][0].searchParams.get('account.id')).toBe(accountId);
   });
@@ -21,9 +21,9 @@ describe('isolated account preflight', () => {
   it('finds an active parent zone for a subdomain', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(response([]))
-      .mockResolvedValueOnce(response([{ id: 'parent', name: 'example.com', status: 'active', account: { id: accountId } }]));
+      .mockResolvedValueOnce(response([{ id: 'parent', type: 'full', paused: false, name: 'example.com', status: 'active', account: { id: accountId } }]));
     await expect(verifyAccountZone({ accountId, hostname: 'alice.example.com', token, fetcher }))
-      .resolves.toEqual({ zoneId: 'parent', zoneName: 'example.com' });
+      .resolves.toEqual({ zoneId: 'parent', zoneName: 'example.com', authoritative: true });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 

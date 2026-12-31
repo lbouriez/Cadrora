@@ -1,4 +1,5 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { checkBuiltBrandAssets } from './checkBrandAssets.mjs';
 import { immutableAssetPolicy, isHashedAsset } from '../../src/server/http/assetCache.ts';
 
 // Workers Static Assets can serve these paths without running our middleware.
@@ -11,6 +12,7 @@ export function staticAssetHeaders(template, filenames) {
 }
 
 if (import.meta.main) {
+  await checkBuiltBrandAssets();
   const template = await readFile('public/_headers', 'utf8');
   const files = await readdir('dist/client/assets', { withFileTypes: true });
   const headers = staticAssetHeaders(template, files.filter((entry) => entry.isFile()).map((entry) => entry.name));
