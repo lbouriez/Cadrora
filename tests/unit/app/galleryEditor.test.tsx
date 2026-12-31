@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AdminEventSettingsPage } from '../../../src/app/admin/AdminEventsPage';
+import { AdminEventsPage, AdminEventSettingsPage } from '../../../src/app/admin/AdminEventsPage';
 import { GalleryEditor } from '../../../src/app/admin/GalleryEditor';
 import { adminResourceFragment } from '../../../src/app/admin/resources';
 import { clearAdminDrafts } from '../../../src/app/admin/useAdminDraft';
@@ -40,6 +40,7 @@ function setup() {
   let deleting = false;
   const changes: (Partial<AdminEvent> & { expectedRevision?: number })[] = [];
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url.includes('/galleries?')) return Promise.resolve(Response.json({ events: [gallery], nextCursor: null }));
     if (url.endsWith('/publication')) return Promise.resolve(Response.json({
       eventId: gallery.id, totalPhotos: 1, readyPhotos: 1, publishedPhotos: 0,
       indexingPhotos: 0, publishedAt: null, visibility: gallery.visibility, offlineAt: null,
@@ -118,6 +119,24 @@ describe('shared gallery settings', () => {
     expect(changes[1]).not.toHaveProperty('coverPhotoId');
     expect(await within(preview).findByText('Unsaved title')).toBeVisible();
     expect(screen.getByText('Current cover')).toBeVisible();
+  });
+
+  it('opens a historical time zone in UTC without changing its start when saving a title', async () => {
+    const { changes, mount, elsewhere, current } = setup();
+    const saved = { startsAt: '2030-01-01T23:15:00-05:00', timezone: 'Canada/Toronto', retentionDays: 1 };
+    elsewhere(saved);
+    const list = render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><AdminEventsPage /></MemoryRouter></QueryClientProvider>);
+    expect(await screen.findByText('January 2, 2030')).toBeVisible();
+    list.unmount();
+    mount();
+    const title = await screen.findByLabelText('Gallery title');
+    expect(screen.getByLabelText(i18n.t('admin.events.date'))).toHaveValue('2030-01-02');
+    expect(screen.getByText('January 2, 2030')).toBeVisible();
+    expect(screen.getAllByText(/January 3, 2030.*UTC/).length).toBeGreaterThan(0);
+    fireEvent.change(title, { target: { value: 'Changed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(changes).toEqual([{ title: 'Changed', expectedRevision: 1 }]));
+    expect(current()).toMatchObject(saved);
   });
 
   it('retries only the edited field after a concurrent deadline and listing change', async () => {

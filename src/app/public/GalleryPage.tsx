@@ -1,3 +1,4 @@
+import { galleryDateLabel } from '../../shared/galleryDate';
 import { galleryDeadlineLabel } from '../../shared/galleryLifecycle';
 import { useDeadlineClock } from '../useDeadlineClock';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -420,7 +421,7 @@ export function GalleryPage() {
         <div className="gallery-heading__copy">
           <p className="gallery-heading__eyebrow">{t('gallery.headingPrivate')}</p>
            <h1>{lockedCopy?.title}</h1>
-          <p className="gallery-heading__date">{new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long' }).format(new Date(lockedPreview.startsAt))}</p>
+          <p className="gallery-heading__date">{galleryDateLabel(lockedPreview, i18n.language)}</p>
            {lockedCopy?.description ? <p className="gallery-heading__description">{lockedCopy.description}</p> : null}
         </div>
       </div>
@@ -437,7 +438,7 @@ export function GalleryPage() {
           <div className="gallery-heading__copy">
             <p className="gallery-heading__eyebrow">{t(event.data.access === 'protected' ? 'gallery.headingPrivate' : 'gallery.headingEyebrow')}</p>
              <h1>{eventCopy?.title}</h1>
-            <p className="gallery-heading__date">{new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long' }).format(new Date(event.data.startsAt))}</p>
+            <p className="gallery-heading__date">{galleryDateLabel(event.data, i18n.language)}</p>
              {eventCopy?.description ? <p className="gallery-heading__description">{eventCopy.description}</p> : null}
             <div className="gallery-heading__actions">
               <a className="button button--primary" href="#gallery-photos">{t('gallery.browsePhotos')}</a>

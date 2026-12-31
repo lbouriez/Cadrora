@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { galleryDateLabel } from '../../shared/galleryDate';
 import { galleryDeadline, galleryDeadlineLabel, isGalleryAvailable, isGalleryExpired } from '../../shared/galleryLifecycle';
 import type { Event } from '../../shared/schemas';
 import { BackLink, Button, InfiniteLoadMore, Spinner } from '../components';
@@ -94,7 +95,7 @@ export function AdminEventsPage() {
                   <span className="admin-event-row__badge">{t('admin.events.photoCount', { count: event.photoCount })}</span>
                 </div>
                 <h3>{event.title}</h3>
-                <p>{new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long', timeZone: event.timezone }).format(new Date(event.startsAt))}</p>
+                <p>{galleryDateLabel(event, i18n.language)}</p>
                 {deadline !== null && Number.isFinite(deadline) ? <p>{t('admin.events.accessEndsAt', { date: galleryDeadlineLabel(deadline, i18n.language, event.timezone) })}</p> : null}
                 {event.access === 'protected' && event.retouchSelectionCount ? <p className="admin-event-row__favorites">{t('admin.favorites.count', { count: event.retouchSelectionCount })}</p> : null}
               </div>

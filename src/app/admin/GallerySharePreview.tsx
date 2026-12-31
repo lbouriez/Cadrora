@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
+import { galleryDateLabel, galleryDateValue } from '../../shared/galleryDate';
 import type { Event } from '../../shared/schemas';
 import { galleryText } from '../public/galleryText';
 
@@ -11,8 +12,8 @@ export function GallerySharePreview({ gallery }: { gallery: Event }) {
   return <aside aria-label={t('publication.preview')} className="publish-panel__preview">
     <h3>{t('publication.preview')}</h3>
     <strong>{copy.title}</strong>
-    <time dateTime={gallery.startsAt}>
-      {new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long' }).format(new Date(gallery.startsAt))}
+    <time dateTime={galleryDateValue(gallery)}>
+      {galleryDateLabel(gallery, i18n.language)}
     </time>
     {copy.description ? <p>{copy.description}</p> : null}
     <p className="publish-panel__note">{t('publication.previewPrivacy')}</p>

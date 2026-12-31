@@ -34,7 +34,7 @@ import { galleryOpenSql, photoUpdatedAtSql } from '../../repositories/galleryLif
 import { ORDINARY_IMPORT } from '../../repositories/publicationSummarySql';
 import { activeFaceIndex } from '../../repositories/activeFaceIndex';
 import { faceSearchConfigured, faceSearchProvider } from '../../services/faceCapability';
-import { deadlineFields, eventFromRow, findEvent, isEventAvailable, photosFromRows, toPublicEvent } from './data';
+import { eventFromRow, findEvent, isEventAvailable, photosFromRows, toProtectedPreview, toPublicEvent } from './data';
 import type { EventRow, PhotoWithVariantRow } from './data';
 
 interface PhotoCursor {
@@ -139,12 +139,7 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
     applyCachePolicy(context, rows.some((row) => row.retention_days !== null) ? 'gallery-expiring' : 'event-public');
     return validatedJson(context, PublicEventListSchema, {
       events: rows.filter((row) => row.access === 'public').map((row) => toPublicEvent(eventFromRow(row), row.cover_revision)),
-      protectedGalleries: rows.filter((row) => row.access === 'protected').map((row) => ({
-        id: row.id, slug: row.slug, title: row.title, description: row.description,
-        localizedCopy: eventFromRow(row).localizedCopy ?? null, startsAt: row.starts_at,
-        ...deadlineFields(eventFromRow(row)),
-        createdAt: row.created_at, service: row.service ?? null,
-      })),
+      protectedGalleries: rows.filter((row) => row.access === 'protected').map((row) => toProtectedPreview(eventFromRow(row))),
       nextCursor: result.results.length > limit && last
         ? encodeGalleryCursor({ access, startsAt: last.starts_at, id: last.id })
         : null,
@@ -157,17 +152,7 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
     }
     applyCachePolicy(context, 'event-protected');
-    return validatedJson(context, ProtectedGalleryPreviewSchema, {
-      id: event.id,
-      slug: event.slug,
-      title: event.title,
-      description: event.description,
-      localizedCopy: event.localizedCopy ?? null,
-      service: event.service,
-      startsAt: event.startsAt,
-      ...deadlineFields(event),
-      createdAt: event.createdAt,
-    }, PreviousPreview);
+    return validatedJson(context, ProtectedGalleryPreviewSchema, toProtectedPreview(event), PreviousPreview);
   });
 
   routes.get('/galleries/:eventId', async (context) => {

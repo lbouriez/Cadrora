@@ -74,6 +74,8 @@ Hono implements the error boundary through `app.onError`; its module occupies th
 
 [ADR-060](../decisions/ADR-060-gallery-editor-and-sharing.md) changes the default `showOnGalleryPage` for new protected galleries and public-to-protected changes to false. Existing explicit listing choices remain valid. The owner preview mirrors the metadata available to anyone with the active link.
 
+[ADR-083](../decisions/ADR-083-gallery-session-date.md) normalizes explicit gallery start writes to UTC milliseconds and requires a runtime-supported time zone on new zone writes. Protected previews in format 2 include the optional gallery-local `sessionDate` (`YYYY-MM-DD`). Earlier readers keep the old shape. Expiry continues to use the absolute start instant. Human review is pending before release.
+
 [ADR-072](../decisions/ADR-072-gallery-edit-revisions.md) adds optional `expectedRevision` to gallery updates. The owner editor sends the revision and changed fields. A stale update returns 409 `GALLERY_REVISION_CONFLICT` without changing the gallery, visitor credentials or cache purge queue.
 
 [ADR-074](../decisions/ADR-074-catalog-edit-revisions.md) requires `expectedRevision` for portfolio collection and session PATCH requests and session example resets. The editor merges independent fields and asks for a choice on overlap. Migration 060 fences writes in D1. A missing or stale revision returns 409. Human review of the stricter write contract is pending before release.

@@ -8,7 +8,7 @@ export const PreviousCard = ServiceCardSchema.omit({ bookingUrl: true, mobilePho
 export const PreviousCards = PreviousCard.array();
 export const PreviousCollection = PortfolioCollectionDetailSchema.strip();
 export const PreviousCollections = PortfolioCollectionSchema.strip().array();
-export const PreviousPreview = ProtectedGalleryPreviewSchema.omit({ accessEndsAt: true }).strip();
+export const PreviousPreview = ProtectedGalleryPreviewSchema.omit({ accessEndsAt: true, sessionDate: true }).strip();
 export const PreviousGallery = PublicEventSchema.omit({
   accessEndsAt: true, faceSearchExpiresAt: true,
 }).strip().transform(({ selectionQuota, ...event }) => ({

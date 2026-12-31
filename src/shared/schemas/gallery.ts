@@ -1,4 +1,5 @@
 import { z } from '../zod';
+import { supportsGalleryTimeZone } from '../galleryDate';
 import { galleryListingDefault } from '../galleryLifecycle';
 
 import { EventAccessSchema, EventSchema, EventVisibilitySchema, GalleryServiceSchema } from './event';
@@ -100,6 +101,7 @@ export const ProtectedGalleryPreviewSchema = z.object({
     localizedCopy: EventSchema.shape.localizedCopy,
     service: GalleryServiceSchema.nullable(),
     startsAt: IsoDateTimeSchema,
+    sessionDate: z.iso.date().optional(),
     accessEndsAt: IsoDateTimeSchema.optional(),
     createdAt: IsoDateTimeSchema,
 }).strict();
@@ -181,13 +183,18 @@ export const PublicPhotoPageSchema = z.object({
   nextCursor: z.string().min(1).nullable(),
 });
 
+// Only normalize new gallery writes. Reads and cursors retain the stored text.
+const GalleryStartSchema = IsoDateTimeSchema.refine(value => Number.isFinite(Date.parse(value)))
+  .transform(value => new Date(value).toISOString()).pipe(IsoDateTimeSchema);
+const GalleryTimeZoneSchema = z.string().trim().min(1).max(100).refine(supportsGalleryTimeZone);
+
 export const CreateEventRequestSchema = z.object({
   title: z.string().trim().min(1).max(160),
   slug: SlugSchema.optional(),
   description: z.string().trim().max(5_000).nullable().optional(),
   service: GalleryServiceSchema.nullable().default(null),
-  startsAt: IsoDateTimeSchema,
-  timezone: z.string().trim().min(1).max(100),
+  startsAt: GalleryStartSchema,
+  timezone: GalleryTimeZoneSchema,
   visibility: EventVisibilitySchema.default('draft'),
   access: EventAccessSchema.default('protected'),
   password: z.string().min(8).max(200).optional(),
@@ -219,8 +226,8 @@ export const UpdateEventRequestSchema = z.object({
   title: z.string().trim().min(1).max(160).optional(),
   description: z.string().trim().max(5_000).nullable().optional(),
   service: GalleryServiceSchema.nullable().optional(),
-  startsAt: IsoDateTimeSchema.optional(),
-  timezone: z.string().trim().min(1).max(100).optional(),
+  startsAt: GalleryStartSchema.optional(),
+  timezone: GalleryTimeZoneSchema.optional(),
   access: EventAccessSchema.optional(),
   password: z.string().min(8).max(200).optional(),
   allowDownloads: z.boolean().optional(),

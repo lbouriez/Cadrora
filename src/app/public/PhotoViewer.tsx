@@ -2,6 +2,7 @@ import useEmblaCarousel from 'embla-carousel-react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { galleryDateTimeFormat } from '../../shared/galleryDate';
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, FavoriteButton, IconButton, InfoIcon, Modal, ProgressivePhoto, RetouchButton } from '../components';
 
 export interface ViewerPhoto {
@@ -34,11 +35,7 @@ interface PhotoViewerProps<Photo extends ViewerPhoto> {
 
 function formatCapturedAt(value: string | null, language: string, timezone: string): string | null {
   if (!value) return null;
-  try {
-    return new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'long', timeZone: timezone }).format(new Date(value));
-  } catch {
-    return new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'long' }).format(new Date(value));
-  }
+  return galleryDateTimeFormat(language, timezone, { dateStyle: 'long', timeStyle: 'long' }).format(new Date(value));
 }
 
 export function PhotoViewer<Photo extends ViewerPhoto>({ favoriteEnabled, retouchEnabled, favoritePending, retouchPending, onClose, onSelect, onToggleFavorite, onToggleRetouch, photo, photos, showMetadata, timezone }: PhotoViewerProps<Photo>) {

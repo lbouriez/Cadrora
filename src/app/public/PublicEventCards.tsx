@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
+import { galleryDateLabel } from '../../shared/galleryDate';
 import type { ProtectedGalleryPreview, PublicEvent } from '../../shared/schemas/gallery';
 import { ProgressivePhoto } from '../components';
 import { LockIcon } from '../components/Icons';
@@ -27,7 +28,7 @@ export function PublicEventCards({ events, language, limit, prioritizeFirstRow =
                 : card.event.coverPhotoUrl ? <ProgressivePhoto alt="" height={3} lazyPreview immediate={prioritizeFirstRow && index < 2} priority={prioritizeFirstRow && index === 0} sizes="(min-width: 75rem) 36rem, (min-width: 48rem) 50vw, 100vw" sources={coverPhotoSources(card.event.coverPhotoUrl)} width={4} /> : <span aria-hidden="true" className="event-card__placeholder" />}
           description={copy.description} eyebrow={gallery.service ? t(`gallery.category.${gallery.service}`) : null}
           href={`/e/${card.kind === 'public' ? gallery.slug : gallery.id}`} index={index} key={gallery.id}
-          locked={card.kind === 'protected'} meta={new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(new Date(gallery.startsAt))}
+          locked={card.kind === 'protected'} meta={galleryDateLabel(gallery, language)}
           title={copy.title} />;
       })}
     </div>
