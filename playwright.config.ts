@@ -31,11 +31,12 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: builtSite
+    command: 'node tests/e2e/prepare-data.mjs && ' + (builtSite
       ? `npx vite preview --host 127.0.0.1 --port ${port} --strictPort`
-      : `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`,
+      : `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`),
     env: {
       ...process.env,
+      CADRORA_E2E_STATE: `.artifacts/browser-${site.id}-${port}`,
       CADRORA_SEED_DEMO: showcase ? 'true' : 'false',
       VITE_APP_NAME: showcase ? 'Atelier Cadrora' : site.name,
       VITE_PHOTOGRAPHER_NAME: showcase ? 'Camille Cadrora' : '',
@@ -45,8 +46,8 @@ export default defineConfig({
       VITE_SERVICE_AREA: showcase ? 'Montreal et environs' : '',
       VITE_TURNSTILE_SITE_KEY: 'e2e-site-key',
     },
-    reuseExistingServer: !process.env.CI && !builtSite,
-    timeout: 120_000,
+    reuseExistingServer: false,
+    timeout: 240_000,
     url: `http://127.0.0.1:${port}`,
   },
 });

@@ -34,6 +34,7 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
       const element = shell.current;
       const focused = document.activeElement;
       const privacy = element?.querySelector<HTMLElement>('.privacy-consent');
+      if (privacy && getComputedStyle(privacy).position !== 'fixed') return;
       // Dialogs and immersive slides own their scrolling; never move their background.
       if (!element || element.classList.contains('public-shell--immersive') || !privacy
         || !(focused instanceof HTMLElement) || !element.contains(focused) || privacy.contains(focused)) return;
@@ -323,6 +324,8 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
           </div>
         </div>
         </header>
+        {editorial && marketingPath !== '/' && !settings.data?.constructionNoticeEnabled
+          ? <PublicConstructionNotice reserve /> : null}
       </div>
       <main id="public-content" tabIndex={-1} className={`public-main${wide ? ' public-main--gallery' : ''}${fullBleed || immersiveHome ? ' public-main--immersive' : ''}`}>{children}</main>
       <footer className="public-footer" inert={immersiveHome && !immersiveFooterVisible}>

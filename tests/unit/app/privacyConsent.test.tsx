@@ -27,8 +27,14 @@ describe('public privacy consent', () => {
 
   it('can be reopened from the persistent privacy control', () => {
     localStorage.setItem('cadrora-privacy-consent-v1', 'necessary');
-    render(<MemoryRouter><PrivacyConsent /></MemoryRouter>);
+    render(<MemoryRouter><button type="button" onClick={openPrivacyPreferences}>Options</button><PrivacyConsent /></MemoryRouter>);
     expect(screen.queryByRole('region')).toBeNull();
+    const preferences = screen.getByRole('button', { name: 'Options' });
+    preferences.focus();
+    act(() => openPrivacyPreferences());
+    expect(screen.getByRole('region')).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Nécessaire seulement' }));
+    expect(preferences).toHaveFocus();
     act(() => openPrivacyPreferences());
     expect(screen.getByRole('region', { name: 'Votre vie privée, votre choix.' })).toBeTruthy();
   });

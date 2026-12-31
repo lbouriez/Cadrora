@@ -3,6 +3,19 @@
 .public-skip-link:focus { transform: none; }
 .public-main:focus { outline: none; }
 .privacy-consent { align-items: center; border-radius: var(--radius-md); padding: var(--space-4) var(--space-5); }
+/* Editorial pages use the panel's actual block size at every zoom level.
+   Analytics remains off until an explicit choice. Immersive slides own their inset. */
+.public-shell--editorial .privacy-consent {
+  position: static;
+  margin-block: 0 var(--space-5);
+  box-shadow: none;
+  max-height: none;
+  overflow: visible;
+  z-index: auto;
+  backdrop-filter: none;
+}
+.public-shell--editorial .privacy-consent__actions { flex-wrap: wrap; }
+.public-shell--editorial .privacy-consent__actions .button { min-height: var(--control-min-size); font-size: var(--text-sm); }
 .privacy-consent h2 { font-size: 1.1rem; }
 .privacy-consent p { font-size: var(--text-sm); }
 .privacy-consent__eyebrow { display: none; }

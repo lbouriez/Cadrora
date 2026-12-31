@@ -16,6 +16,10 @@ export function PrivacyConsent({ analyticsAvailable = false, onHeightChange }: {
   const { i18n, t } = useTranslation();
   const [open, setOpen] = useState(() => readPrivacyConsent() === null);
   const panel = useRef<HTMLElement>(null);
+  const fromPreferences = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (open && fromPreferences.current) panel.current?.focus();
+  }, [open]);
   useLayoutEffect(() => {
     const element = panel.current;
     if (!open || !element) { onHeightChange?.(0); return; }
@@ -29,7 +33,10 @@ export function PrivacyConsent({ analyticsAvailable = false, onHeightChange }: {
 
   useEffect(() => {
     const handlePreferences = (event: Event) => {
-      if (event instanceof CustomEvent && event.detail === 'open') setOpen(true);
+      if (!(event instanceof CustomEvent) || event.detail !== 'open') return;
+      fromPreferences.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (panel.current) panel.current.focus();
+      else setOpen(true);
     };
     window.addEventListener(PRIVACY_PREFERENCES_EVENT, handlePreferences);
     return () => window.removeEventListener(PRIVACY_PREFERENCES_EVENT, handlePreferences);
@@ -38,12 +45,14 @@ export function PrivacyConsent({ analyticsAvailable = false, onHeightChange }: {
   const choose = (value: PrivacyConsentValue) => {
     savePrivacyConsent(value);
     setOpen(false);
+    fromPreferences.current?.focus();
+    fromPreferences.current = null;
   };
 
   if (!open) return null;
 
   return (
-    <aside aria-labelledby="privacy-consent-title" className={`privacy-consent${analyticsAvailable ? '' : ' privacy-consent--necessary'}`} ref={panel} role="region">
+    <aside aria-labelledby="privacy-consent-title" className={`privacy-consent${analyticsAvailable ? '' : ' privacy-consent--necessary'}`} ref={panel} role="region" tabIndex={-1}>
       <div>
         <p className="privacy-consent__eyebrow">{t('gallery.consent.eyebrow')}</p>
         <h2 id="privacy-consent-title">{t('gallery.consent.title')}</h2>

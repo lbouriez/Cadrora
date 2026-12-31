@@ -55,7 +55,17 @@ for (const language of ['fr', 'en']) {
       await expect(page.locator('.public-shell')).toHaveCSS('padding-bottom', '0px');
       await page.locator('.public-footer__button').click();
       await expect(page.locator('.privacy-consent')).toBeVisible();
-      await expect.poll(() => page.locator('.public-shell').evaluate(e => Number.parseFloat(getComputedStyle(e).paddingBottom))).toBeGreaterThan(0);
+      const panel = page.locator('.privacy-consent');
+      await expect(panel).toBeFocused();
+      await expect(panel).toBeInViewport();
+      if (await page.locator('.public-shell--editorial').count()) {
+        await expect(panel).toHaveCSS('position', 'static');
+        await expect(page.locator('.public-shell')).toHaveCSS('padding-bottom', '0px');
+      } else {
+        await expect.poll(() => page.locator('.public-shell').evaluate(e => Number.parseFloat(getComputedStyle(e).paddingBottom))).toBeGreaterThan(0);
+      }
+      await panel.getByRole('button').first().click();
+      await expect(page.locator('.public-footer__button')).toBeFocused();
     });
   }
 }

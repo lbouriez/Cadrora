@@ -1,0 +1,39 @@
+name: Public website checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [cadrora, studio]
+    env:
+      CADRORA_SITE: ${{ matrix.profile }}
+      CADRORA_SEED_DEMO: ${{ matrix.profile == 'cadrora' && 'true' || 'false' }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.4'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Check public documents, consent and owner settings on desktop and mobile
+        run: |
+          specs="performance-site-profile request-policy-site-profile service-loading-site-profile"
+          if [ "$CADRORA_SITE" = "cadrora" ]; then
+            specs="$specs public-website public-quality editorial-site-profile showcase-copy-site-profile"
+          else
+            specs="$specs selected-site-profile"
+          fi
+          npx playwright test $specs --project=desktop-chromium --project=mobile-chromium --reporter=dot
