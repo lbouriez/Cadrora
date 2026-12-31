@@ -58,7 +58,7 @@ export function ProductInstallation() {
       <p>{t('gallery.stack.body')}</p>
       <SetupGuide primary />
       <div className="product-examples">
-        <a data-marketing-action="setup_guide" href="https://github.com/lbouriez/Cadrora/blob/main/docs/deployment.md" rel="noreferrer" target="_blank">
+        <a data-marketing-action="setup_guide" href="https://github.com/lbouriez/Cadrora/blob/main/docs/deployment-advanced.md" rel="noreferrer" target="_blank">
           {t('gallery.stack.advanced')} <ExternalLinkIcon />
         </a>
         <a href="https://github.com/lbouriez/Cadrora/blob/main/LICENSE.md" rel="noreferrer" target="_blank">
