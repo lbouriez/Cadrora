@@ -22,7 +22,8 @@ function Invoke-SetupGitHubHelper {
     param($Root, $Node, $Action, $Request)
     $script:calls.Add($Action)
     switch ($Action) {
-        'inspect' { return @{ repository = 'owner/Cadrora'; branch = 'main'; profiles = @(@{ id = 'studio'; name = 'Studio'; example = $true; hostname = '' }) } }
+        'profiles' { return @{ profiles = @(@{ id = 'studio'; name = 'Studio'; example = $true; hostname = '' }) } }
+        'inspect' { return @{ repository = 'owner/Cadrora'; branch = 'main' } }
         'profile' { Assert-Test ($Request.id -eq 'my-studio' -and $Request.name -eq 'Mon studio') 'Profile answers were lost.'; return @{} }
         'prepare' { return @{ files = @('sites/my-studio/site.ts', '.cadrora/deployments/my-studio.json') } }
         'configure' {
@@ -54,6 +55,8 @@ try {
     foreach ($answer in @('', '', 'Mon studio', '')) { $script:answers.Enqueue($answer) }
     Assert-Test (Confirm-SetupGitHubProfile $temporary $env:CADRORA_TEST_NODE 'my-studio') 'Profile setup stopped.'
     Assert-Test ((Get-SetupAnswer 'profile') -eq 'my-studio') 'Profile not saved.'
+    Assert-Test (-not $script:calls.Contains('inspect')) 'Profile selection contacted GitHub.'
+    Assert-Test (Confirm-SetupGitHubRepository $temporary $env:CADRORA_TEST_NODE 'my-studio') 'Repository check stopped.'
     Assert-Test ((Get-SetupAnswer 'githubEnvironment') -eq 'my-studio-production') 'Environment not saved.'
     # Simulate interruption after creating the folder but before saving profile.
     $script:SetupSession.State.answers.Remove('profile')

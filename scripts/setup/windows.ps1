@@ -723,6 +723,7 @@ function Invoke-CadroraSetup {
         $profileId = if ($useGitHub) { Get-SetupAnswer 'profile' } else { 'studio' }
         if (-not (Test-SetupProfileTarget $Root $node $profileId $instance $hostname)) { throw (Get-SetupText 'reserved') }
         Set-SetupStep 'hostname' 'completed' 'validated-exact-hostname'
+        if ($useGitHub -and -not (Confirm-SetupGitHubRepository $Root $node $instance)) { return }
         $cloud.Account = Get-SetupAnswer 'accountId'
         if (-not $cloud.Account) {
             Set-SetupStep 'account' 'running'

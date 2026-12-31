@@ -101,6 +101,9 @@ describe('isolated instance deployment configuration', () => {
     const atelier = loadSiteProfile('atelier-giulia');
     expect(() => assertSiteTarget(studio, { instance: 'alice', hostname: 'alice.example.com' }, false, [studio, atelier])).not.toThrow();
     expect(() => assertSiteTarget(studio, { instance: 'atelier-giulia', hostname: 'ateliergiulia.com' }, false, [studio, atelier])).toThrow('reserved');
+    expect(() => assertSiteTarget(studio, { instance: 'alice', hostname: 'ATELIERGIULIA.COM' }, false, [studio, atelier])).toThrow('Hostname');
+    const mixed = { ...atelier, deployment: { ...atelier.deployment, hostname: 'AtelierGiulia.COM' } };
+    expect(() => assertSiteTarget(studio, { instance: 'alice', hostname: 'ateliergiulia.com' }, false, [studio, mixed])).toThrow('reserved');
     expect(() => assertSiteTarget({ id: 'partial', deployment: { instance: 'partial' } }, { instance: 'partial', hostname: 'example.com' })).toThrow('both');
   });
 });

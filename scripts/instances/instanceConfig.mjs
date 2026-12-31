@@ -26,7 +26,7 @@ export function parseInstanceArguments(argumentsList) {
   return validateInstanceTarget(instance, hostname);
 }
 
-export function validateInstanceTarget(instance, hostname) {
+function validateInstanceTarget(instance, hostname) {
   if (instance === 'preview') throw new Error('Instance preview is reserved.');
   if (typeof instance !== 'string' || !instancePattern.test(instance)) {
     throw new Error('Instance names use 1-30 lowercase letters, numbers, or internal hyphens.');
@@ -111,7 +111,7 @@ WHERE id = 1 AND site_name = 'Cadrora' AND default_language = 'fr'
 }
 
 export function assertSiteTarget(profile, target, showcaseEnabled = false, profiles = [profile]) {
-  if (target.instance === 'preview') throw new Error('Instance preview is reserved.');
+  validateInstanceTarget(target.instance, target.hostname);
   if (showcaseEnabled) throw new Error('The public showcase must never be seeded by an isolated instance deployment.');
   initialSettingsPath(profile);
   const pinnedInstance = profile.deployment?.instance;
@@ -124,7 +124,8 @@ export function assertSiteTarget(profile, target, showcaseEnabled = false, profi
   }
   for (const candidate of profiles) {
     if (candidate.id === profile.id) continue;
-    if (candidate.deployment?.instance === target.instance || candidate.deployment?.hostname === target.hostname) {
+    if (candidate.deployment?.instance?.trim().toLowerCase() === target.instance
+      || candidate.deployment?.hostname?.trim().toLowerCase() === target.hostname) {
       throw new Error('The instance or hostname is reserved by another site profile.');
     }
   }

@@ -86,7 +86,7 @@ function Confirm-SetupGitHubTools {
     return $true
 }
 
-function Confirm-SetupGitHubProfile {
+function Confirm-SetupGitHubRepository {
     param([string]$Root, [string]$Node, [string]$Instance)
     if (-not (Confirm-SetupGitHubTools $Node)) { return $false }
     Set-SetupStep 'github-repository' 'running'
@@ -103,6 +103,13 @@ function Confirm-SetupGitHubProfile {
     Set-SetupAnswer 'githubEnvironment' "$Instance-production"
     Set-SetupStep 'github-repository' 'completed' "$($repository.repository)|$($repository.branch)"
     Write-SetupBlock ((Get-SetupText 'githubRepositoryReady') -f $repository.repository, $repository.branch)
+    return $true
+}
+
+function Confirm-SetupGitHubProfile {
+    param([string]$Root, [string]$Node, [string]$Instance)
+    # This only reads local profile files, before tool installation or GitHub login.
+    $inventory = Invoke-SetupGitHubHelper $Root $Node 'profiles' @{}
     $selected = Get-SetupAnswer 'profile'
     $pending = Get-SetupAnswer 'profilePendingId'
     if (-not $selected -and $pending) {
@@ -114,7 +121,7 @@ function Confirm-SetupGitHubProfile {
         return $true
     }
     if ($selected) {
-        if (-not @($repository.profiles | Where-Object { $_.id -eq $selected }).Count) {
+        if (-not @($inventory.profiles | Where-Object { $_.id -eq $selected }).Count) {
             if ((Get-SetupAnswer 'profileCreated') -ne 'true') { throw (Get-SetupText 'profileMissing') }
             Invoke-SetupGitHubHelper $Root $Node 'profile' @{ id = $selected; name = (Get-SetupAnswer 'profileName'); language = (Get-SetupAnswer 'profileLanguage') } | Out-Null
         }
@@ -124,7 +131,7 @@ function Confirm-SetupGitHubProfile {
     Write-SetupBlock (Get-SetupText 'profileChoose')
     # Upstream-owned examples have pinned production targets. A fork must never
     # accidentally adopt Atelier Giulia's domain or enable showcase demo access.
-    $profiles = @($repository.profiles | Where-Object { -not $_.example })
+    $profiles = @($inventory.profiles | Where-Object { -not $_.example })
     for ($i = 0; $i -lt $profiles.Count; $i++) {
         Write-SetupText ("$($i + 2). $($profiles[$i].name) [$($profiles[$i].id)] $($profiles[$i].hostname)")
     }

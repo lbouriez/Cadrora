@@ -123,6 +123,19 @@ function legacySetup() {
 }
 
 describe('profile and GitHub deployment setup', () => {
+  it('lists personal profiles before Git and GitHub CLI are available', () => {
+    const f = fixture();
+    const request = join(f.directory, 'request.json');
+    const result = join(f.directory, 'result.json');
+    writePublicJson(request, {});
+    const command = spawnSync(process.execPath, [resolve('scripts/setup/githubSetup.mjs'), 'profiles', request, result], {
+      cwd: f.root, env: { ...process.env, CADRORA_GIT_EXE: 'offline-git', CADRORA_GH_EXE: 'offline-gh' },
+    });
+    expect(command.status).toBe(0);
+    expect(JSON.parse(readFileSync(result, 'utf8')).value.profiles)
+      .toContainEqual(expect.objectContaining({ id: 'my-studio', example: false }));
+  });
+
   it('checks a reserved hostname before running any Git or GitHub command for the proposed target', () => {
     const f = fixture();
     const pinned = createStudioProfile(f.root, { id: 'pinned', name: 'Pinned', language: 'fr' });

@@ -10,6 +10,7 @@ function Protect-SetupDirectory { param($Path) New-Item -ItemType Directory -Pat
 function Test-SetupProfileTarget { return $true }
 function Find-SetupNode { return 'offline-node' }
 function Confirm-SetupGitHubProfile { return $true }
+function Confirm-SetupGitHubRepository { return $true }
 function Read-SetupValue { return 'luna' }
 function Write-Host { param($Object, $ForegroundColor) if ($Object -match 'expired-fixture|widget-fixture') { throw 'Private output' } }
 function Restore-SetupPrivateValue {

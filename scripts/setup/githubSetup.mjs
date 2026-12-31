@@ -457,11 +457,16 @@ if (import.meta.main) {
   const [action, requestPath, resultPath] = process.argv.slice(2);
   try {
     const request = JSON.parse(readFileSync(requestPath, 'utf8'));
-    const directory = dirname(requestPath);
-    const service = createGitHubSetup({ root: process.cwd(), directory });
-    const value = action === 'inspect' ? service.inspect()
-      : action === 'profile' ? createStudioProfile(process.cwd(), request)
-        : ['prepare', 'configure', 'publish', 'status', 'retry', 'settings', 'refresh'].includes(action) ? service[action](request) : (() => { throw new Error('githubConfigInvalid'); })();
+    const root = process.cwd();
+    let value;
+    if (action === 'profiles') value = { profiles: availableProfiles(root) };
+    else if (action === 'profile') value = createStudioProfile(root, request);
+    else {
+      const service = createGitHubSetup({ root, directory: dirname(requestPath) });
+      if (action === 'inspect') value = service.inspect();
+      else if (['prepare', 'configure', 'publish', 'status', 'retry', 'settings', 'refresh'].includes(action)) value = service[action](request);
+      else throw new Error('githubConfigInvalid');
+    }
     writePublicJson(resultPath, { ok: true, value });
   } catch (error) {
     const key = /^(?:github|profile)[A-Za-z]+$/u.test(error.message ?? '') ? error.message
