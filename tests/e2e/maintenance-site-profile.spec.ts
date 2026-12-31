@@ -36,7 +36,7 @@ for (const language of ['en', 'fr'] as const) {
     await page.goto('/admin/login');
     await page.evaluate(() => { history.pushState({}, '', '/admin/maintenance'); dispatchEvent(new PopStateEvent('popstate')); });
     await expect(page.getByRole('heading', { name: 'Maintenance', exact: true })).toBeVisible();
-    await expect(page.getByText(/No run recorded yet|Aucune exécution enregistrée/)).toBeVisible();
+    await expect(page.getByText(/No run recorded in the last 90 days|Aucune exécution enregistrée depuis 90 jours/)).toBeVisible();
     expect(calls.some((path) => path.includes('/logs') || path.includes('/jobs') || path.includes('/diagnostics/media'))).toBe(false);
     await assertNoHorizontalOverflow(page);
     await page.locator('.maintenance-section').screenshot({ path: testInfo.outputPath(`maintenance-overview-${language}.png`) });

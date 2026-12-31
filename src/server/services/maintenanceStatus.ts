@@ -1,15 +1,19 @@
 import type { z } from '../../shared/zod';
 import { APP_LOG_RETENTION_DAYS, MaintenanceOverviewSchema, MaintenanceJobPageSchema, type MaintenanceJobQuerySchema } from '../../shared/schemas/maintenance';
+import { logCutoff } from './appLog';
 import { MAINTENANCE_LEASE_MS } from '../repositories/maintenanceRepository';
 
 type RunRow = { started_at: string; finished_at: string | null; state: string; processed: number };
 export async function maintenanceOverview(db: D1Database, now = new Date()) {
+  const cutoff = logCutoff(now);
   const [counts, stale, lastRun, lastSuccess] = await Promise.all([
     db.prepare('SELECT state, COUNT(*) AS total FROM maintenance_jobs GROUP BY state').all<{ state: 'pending' | 'running' | 'failed' | 'completed'; total: number }>(),
     db.prepare("SELECT COUNT(*) AS total FROM maintenance_jobs WHERE state = 'running' AND updated_at <= ?")
       .bind(new Date(now.getTime() - MAINTENANCE_LEASE_MS).toISOString()).first<{ total: number }>(),
-    db.prepare('SELECT started_at, finished_at, state, processed FROM maintenance_runs ORDER BY started_at DESC LIMIT 1').first<RunRow>(),
-    db.prepare("SELECT finished_at FROM maintenance_runs WHERE state = 'completed' ORDER BY finished_at DESC LIMIT 1").first<{ finished_at: string }>(),
+    db.prepare('SELECT started_at, finished_at, state, processed FROM maintenance_runs WHERE started_at >= ? ORDER BY started_at DESC LIMIT 1')
+      .bind(cutoff).first<RunRow>(),
+    db.prepare("SELECT finished_at FROM maintenance_runs WHERE state = 'completed' AND started_at >= ?1 AND finished_at >= ?1 ORDER BY finished_at DESC LIMIT 1")
+      .bind(cutoff).first<{ finished_at: string }>(),
   ]);
   const totals = { pending: 0, running: 0, failed: 0, completed: 0, staleRunning: stale?.total ?? 0 };
   for (const row of counts.results) totals[row.state] = row.total;
