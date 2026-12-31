@@ -8,7 +8,7 @@ Présentez votre travail et livrez vos photos en français et en anglais, sur vo
 powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Language fr
 ```
 
-À la confirmation finale, **Entrée enregistre le plan et suspend la publication**. Saisissez le nom d’hôte complet pour publier. Le [guide français](docs/demarrer-fr.md) explique les droits, les frais éventuels et la reprise.
+À la confirmation finale, **Entrée enregistre le plan et suspend la publication**. Saisissez le nom d’hôte complet pour publier. Après confirmation, l’assistant active GitHub Actions pour tout le dépôt si nécessaire et active le workflow **Publication des sites**. Le [guide français](docs/demarrer-fr.md) explique les droits, les frais éventuels et la reprise.
 
 ---
 
@@ -32,7 +32,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Language en
 
 [Guide d’installation en français](docs/demarrer-fr.md)
 
-The assistant installs missing tools, creates your studio profile or lists your existing profiles, and opens the Cloudflare pages with instructions. You do not need to prepare API keys first. Review the files, hostname and GitHub branch. **Press Enter to save and pause, or type the exact hostname to approve publication.** Publication configures your GitHub environment, pushes the listed files and runs GitHub Actions on your Cloudflare account.
+The assistant installs missing tools, creates your studio profile or lists your existing profiles, and guides you through creating the Cloudflare API token and Turnstile keys. Review the files, hostname and GitHub branch. **Press Enter to save and pause, or type the exact hostname to approve publication.** After approval, the assistant enables GitHub Actions for the entire repository if needed and enables the **Publication des sites** workflow. It configures your GitHub environment and pushes the listed files to publish on Cloudflare.
 
 **Need to stop?** Run the same command later and use the same installation name to resume. Keep the project folder and its saved installation files.
 
