@@ -13,6 +13,18 @@ Exécutez `npm run pilot:sheet` depuis la version à tester, puis ouvrez `.artif
 - Avant la session, l’opérateur termine la configuration initiale. Notez séparément la version commune et les éventuels incidents de préparation. Ne recopiez aucune clé, donnée client, photo, adresse, réponse libre ou capture d’écran dans le relevé. N’enregistrez pas la session.
 - Répartissez les formats 320 × 568, 320 × 667, 390 × 844, 1 280 × 720 et 1 366 × 768 sur les premières visites, ou documentez les appareils physiques disponibles. Un test à cette taille dans Chromium ne remplace pas une qualification sur appareil réel.
 
+### Première visite sans publication
+
+Pour les deux premières observations, vous pouvez utiliser la vitrine de cette version sur un poste avec écran. Après `npm ci` et `npm run test:e2e:install`, préparez la fenêtre **à l’abri du regard du participant**. Utilisez son code et sa langue.
+
+```sh
+npm run pilot:showcase -- --slot A --lang fr
+```
+
+Les fenêtres A à E correspondent dans l’ordre aux cinq formats ci-dessus. Une fois le site chargé, vérifiez que seul **Commencer** est visible. Montrez alors la fenêtre. Le premier clic dévoile l’accueil pendant cinq secondes. Posez la première question quand **Continuer** apparaît. Attendez la réponse avant de poursuivre. Un changement d’onglet ou de taille pendant ces cinq secondes interrompt l’observation. Ne comptez pas cette exposition, même si la personne poursuit la démonstration.
+
+**Continuer** donne accès à la vraie vitrine compilée, à ses galeries fictives et à son portfolio. Le navigateur d’essai affiche les guides du dépôt en texte brut pour observer leur ouverture. Les liens externes ne sont pas envoyés au réseau. La recherche par portrait ne dispose pas d’index dans cet essai. N’entrez aucune donnée personnelle. Après la deuxième observation, fermez la fenêtre ou appuyez sur Entrée dans le terminal avant de lancer le Studio pour la troisième. Les deux commandes utilisent le même dossier de compilation et créent des espaces de données séparés.
+
 ### Espace local supervisé pour la livraison
 
 Après `npm ci` et `npm run test:e2e:install` sur un poste avec écran, lancez cette commande pour la première personne. Choisissez ensuite B, C, D et E dans l’ordre. Chaque lancement crée une nouvelle base et un stockage vides, même si la lettre a déjà servi.
@@ -46,6 +58,10 @@ Le terminal indique les dossiers de l’image d’accueil de 2 700 × 1 800 pixe
 <a id="english"></a>
 ## English protocol
 
+For the first two observations, run `npm ci` and `npm run test:e2e:install`, then `npm run pilot:showcase -- --slot A --lang en` on a desktop. Prepare the page out of sight. Slots A–E correspond to 320 × 568, 320 × 667, 390 × 844, 1280 × 720 and 1366 × 768. Show the window only once **Start** covers the loaded site. Click to reveal the page for five seconds. Collect the answer before **Continue**. A tab switch or resize interrupts the exposure. Discard that observation even if the participant continues to the demo.
+
+The compiled site uses the repository’s sample galleries and portfolio. Links to the guides show local plain-text copies for the opening task. External requests are blocked and portrait search has no index here. Do not enter personal data. Close the window or press Enter in the terminal before running the delivery task. The two commands share the build directory and use separate disposable bindings.
+
 Generate the blank offline worksheet with `npm run pilot:sheet` and open `.artifacts/pilot/Cadrora.html`. Select **EN**. Recruit five volunteer studios already delivering client work, across French and English. Explain the study, obtain agreement and allow them to stop. Use one already configured isolated workspace per studio, unique test credentials, five synthetic images and two separate guest sessions. No customer data, contact details, recording, analytics, passwords or client URLs belong in the record. Use the same release throughout.
 
 Version 3 can resume version 1 and 2 checkpoints. It displays the earlier overall help rating and leaves both phase-specific fields blank. Fill them only when the original observations establish when help was given.
@@ -63,6 +79,8 @@ Ask for a favourite on one photo and a retouch request on another. Ask the studi
 Count errors, requests for help and any differences between what the studio believes is live and what the guest sees. Record the first obstacle and any stop point, and separate active seconds from passive waiting. Repeating the task is a clarification. Pointing to a specific control, fixing settings or operating the device counts as technical help. Save the anonymized JSON checkpoint privately after each session. Close access, remove test media and retire that workspace. Review independent thresholds of four out of five for unaided recall of all three elements and four out of five for verified delivery without technical help. First delivery requires a visible homepage photo, title and contact, a verified private link and no stop before that check is complete. An “Other” stop does not establish completion. Record the highest level of help through verification separately from help with choices, addition and withdrawal. Choose “Unobserved” if the second phase never started. Technical help or stopping in that later phase affects only the separate count of full independent workflows. Use median times and guide openings as diagnostics.
 
 ## Technical rehearsal
+
+Run `npm run test:showcase` for the timed cover, gallery, sample photographer view, read-only portfolio and offline guide in both languages. Finish the showcase before building Studio.
 
 Use `npm run pilot:local -- --slot A --lang fr --check` to publish the supplied homepage photo from the editor in a disposable workspace and verify the displayed image as a guest. The interactive trial always starts with empty storage.
 

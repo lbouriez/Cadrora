@@ -28,6 +28,10 @@ The shared controls have focused rendered tests for labels, error associations, 
 
 Before handoff, run `git diff --check` and inspect `git status --short`. Never describe an in-progress, skipped, or unrelated CI result as validation of the current commit.
 
+## Local product demonstration
+
+`npm run test:showcase` builds Cadrora with the demonstration enabled. Fresh local D1 and R2 bindings use the repository's published samples and portfolio. The check matches every variant with its byte count and checksum, then follows the first click to a gallery, the sample choices, the read-only dashboard and a portfolio collection, and opens both local guides. It also runs the neutral five-second cover used by [the pilot](../pilot.md). The browser serves a fixed allowlist of public documents as local text. Other external requests are blocked. The check uses no portrait models or vectors. Rebuild Studio before the delivery checks below.
+
 ## Local Studio delivery and recovery
 
 Use Node and dependencies from the release, then install Chromium with `npm run test:e2e:install`. These checks build the Studio Worker without deploying it. They use fresh Miniflare bindings on loopback, synthetic images, browser contexts and a local Turnstile stub. Run them sequentially because the build outputs are shared. Set `CADRORA_TEST_CHROMIUM` only for a compatible managed Chromium executable.
