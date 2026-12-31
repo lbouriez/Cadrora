@@ -5,6 +5,8 @@
 
 **Repères du 31 décembre 2026, en dollars US par mois, hors taxes.** Cadrora ne facture pas d’abonnement logiciel. Le domaine est payé séparément. L’activation de R2 peut demander une carte. La gratuité dépend de l’ensemble de vos projets sur ce compte, de la durée de stockage et des opérations. Le tableau ci-dessous suppose que tous les autres quotas de votre formule sont respectés.
 
+**Plafonds par défaut.** Le site accepte jusqu’à 9,9 Go de médias et 39 000 visages indexés. Chaque galerie peut contenir jusqu’à 2 000 photos et 10 000 visages indexés. Le deuxième exemple dépasse les plafonds du site. Il suppose une modification de la configuration et un abonnement Workers Paid.
+
 | Un mois complet, sans originaux | Stockage R2 Standard | Total avec R2 à 0,015 $/Go-mois | Total avec R2 à 0,0185 $/Go-mois |
 | --- | --- | ---: | ---: |
 | 500 photos, 2 Mo par photo pour toutes les variantes réunies, sans recherche par portrait | 1 Go, environ 2 500 écritures si 5 variantes | 0 $ | 0 $ |
@@ -40,6 +42,8 @@ Cloudflare's Workers pricing page currently contains a contradictory sentence sa
 
 ## Monthly price examples
 
+**Default limits.** Cadrora allows up to 9.9 GB of media and 39,000 indexed faces per site, with at most 2,000 photos and 10,000 faces per gallery. Larger examples assume reviewed increases to the relevant deployment limits. The owner can set lower limits in the administration.
+
 This is a **planning grid, not a bill forecast or load test**. It varies galleries, photos, and indexed faces separately. All data is assumed to exist for a full 30-day month; the face-search feature is on only in rows with faces, and no face records expire during that month. The figures exclude a domain, tax, other Cloudflare projects in the account, and optional third-party services.
 
 ### Assumptions behind every row
@@ -71,7 +75,7 @@ In the **50 × 1,000 × 3** example at the earlier rate, 50,000 photos, 150,000 
 
 The **large archive** deliberately makes Vectorize usage visible: 600,000 faces produce 76.8m stored dimensions ($0.0334 overage) and, with 10,000 provider queries, 78.08m queried dimensions ($0.2808 overage), or ~$0.31 combined. At the earlier rate R2 contributes `$2.865`. D1's modelled 717 MB exceeds the Free 500 MB database limit but is within Paid's included 5 GB. The approximate total is `$5 + $2.865 + $0.3142 = $8.1792`, displayed as ~$8.18. At the new rate, 191 × $0.0185 = $3.5335 for R2 and the full estimate is about $8.85. Real face-search fan-out, D1 size, and traffic can be quite different.
 
-**Capacity warning:** Cadrora ships with 2,000 photos/gallery, 9.9 GB media, 10,000 faces/gallery, and 39,000 faces overall. Any row above 9.9 GB media requires a reviewed `MAX_STORAGE_BYTES` change in production and preview `wrangler.jsonc`; rows above 39,000 faces also need `MAX_TOTAL_FACES` raised and Workers Paid. Each gallery in the face-heavy rows remains under the default 10,000-face *per-gallery* cap. None of the high-volume rows is a validated performance target. Measure actual D1 size against the Free 500 MB or Paid 10 GB per-database limit before importing; the admin UI cannot override a lower deployment ceiling.
+Any row above 9.9 GB of media requires a reviewed `MAX_STORAGE_BYTES` change in production and preview `wrangler.jsonc`. Above 39,000 faces, raise `MAX_TOTAL_FACES` after reviewing the account allowance. The Free storage quota of 5 million dimensions accommodates at most 39,062 vectors of 128 dimensions on an otherwise unused account. Every larger example in the table assumes Workers Paid. Each gallery in the face-heavy rows remains under the default 10,000-face *per-gallery* cap. None of the high-volume rows is a validated performance target. Measure actual D1 size against the Free 500 MB or Paid 10 GB per-database limit before importing; the admin UI cannot override a lower deployment ceiling.
 
 If a real D1 database grows beyond the Paid plan's included **5 GB account-wide**, its published storage overage is **$0.75 per additional GB-month** (for example, approximately $0.75 for 6 GB stored all month in an otherwise empty account). D1 row operations can add more even when storage remains included: Workers Paid includes 25 billion rows read and 50 million rows written per month, then lists $0.001/million reads and $1/million writes. A hypothetical 60 million rows written in a month would add about **$10** in D1 write charges, even if the database occupied less than 5 GB. These counts cannot be inferred from photo count alone; use D1 Row Metrics. Cloudflare's actual invoice rounding may vary. Refer to [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [R2 pricing](https://developers.cloudflare.com/r2/pricing/), [Vectorize pricing](https://developers.cloudflare.com/vectorize/platform/pricing/), and [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) before quoting a customer.
 
@@ -83,7 +87,7 @@ If a real D1 database grows beyond the Paid plan's included **5 GB account-wide*
 - **Other projects.** Free allowances and the Workers Paid subscription are at account level. Another Worker, bucket, D1 database, or Vectorize index in the same account changes available headroom. Preview resources also use that account's pools.
 - **Time retained.** R2 GB-month is based on storage over the billing period. Deleting a gallery fences access immediately, then asynchronously removes gallery-owned R2 objects and Vectorize records; future storage use falls after cleanup. An *offline* gallery remains stored and continues to count. Deletion does not refund prior storage time and may add D1 write work.
 
-For a cautious first release, import one representative gallery, record R2 bytes and object counts plus D1/Worker/Vectorize dashboard metrics, then substitute those measured values into this model. Cloudflare's [R2 pricing calculator](https://r2-calculator.cloudflare.com/) can help test different storage and traffic assumptions. See the [admin guide](admin-guide.md) for gallery lifecycle and the [deployment guide](deployment.md) for changing instance limits.
+For a cautious first release, import one representative gallery, record R2 bytes and object counts plus D1/Worker/Vectorize dashboard metrics, then substitute those measured values into this model. Cloudflare's [R2 pricing calculator](https://r2-calculator.cloudflare.com/) can help test different storage and traffic assumptions. See the [admin guide](admin-guide.md) for gallery lifecycle and the [deployment variables](deployment-advanced.md#variables-and-secrets) for changing instance limits.
 
 The 10 ms Workers Free CPU allowance is also an authentication design constraint, not just a capacity number. A 600,000-iteration PBKDF2 check can exceed that request budget even when the password is correct. Cadrora therefore uses domain-separated HMAC-SHA-256 verifiers keyed by a random, Worker-only `AUTH_PEPPER` of at least 32 bytes. This keeps verification within the target budget while Turnstile, per-IP limiting, strong generated passwords, and pepper confidentiality provide the surrounding protection.
 

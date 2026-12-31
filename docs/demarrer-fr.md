@@ -48,7 +48,7 @@ Ouvrez votre propre adresse en HTTPS puis `/admin/login`. Le mot de passe d’ad
 
 1. Configurez vos coordonnées, remplacez les photos de démonstration et relisez les textes en français et en anglais.
 2. [Livrez une première galerie privée](livraison-privee.md). Ouvrez le lien dans un second navigateur avant de le donner à un client.
-3. [Préparez et vérifiez une sauvegarde](backup.md). [Réduisez les droits de publication et préparez les mises à jour](upgrading.md#fork).
+3. [Préparez et vérifiez une sauvegarde](backup.md). [Réduisez les droits de publication](deployment-advanced.md#cloudflare-permissions) et [préparez les mises à jour](upgrading.md).
 
 Les modifications faites dans l’administration sont enregistrées sur votre compte Cloudflare. Envoyer du code sur la branche de publication de GitHub peut mettre à jour **tous** les sites associés à cette branche.
 

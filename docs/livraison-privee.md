@@ -6,34 +6,36 @@ Préparez deux petites images sans personne identifiable et deux navigateurs ind
 
 ## Avant la première séance
 
-1. Dans les réglages du site, renseignez un courriel ou un téléphone. Vérifiez le lien depuis l’accueil et une séance. Remplacez le portrait, les images, les tarifs et les textes d’exemple. Masquez les rubriques inachevées.
-2. Modifiez le titre de l’introduction. Transférez la photo. **« Photo de l’introduction publiée »** concerne uniquement l’image. Tant que le texte est en attente, une autre fenêtre doit montrer l’ancien titre avec la nouvelle photo.
-3. Relisez les champs français et anglais, y compris la description accessible de la photo et les boutons. Choisissez **Enregistrer l’introduction**. Utilisez aussi la commande d’enregistrement des réglages publics pour le nom, les coordonnées et les langues. Rechargez l’accueil dans les deux langues. Vérifiez les trois changements.
+1. Dans **Réglages du site → Contact**, renseignez un courriel ou un téléphone professionnel. Cliquez sur **Enregistrer les réglages publics**. Vérifiez le lien depuis l’accueil et une séance. Dans **Séances**, vous pouvez ajouter un **Lien de réservation** HTTPS public, sans identifiant ni jeton privé. Videz ce champ pour rétablir le contact direct.
+2. Dans **Réglages du site → Accueil → Introduction de l’accueil**, modifiez le titre sans l’enregistrer. Transférez la photo. **« Photo de l’introduction publiée »** concerne uniquement l’image. Tant que le texte est en attente, une autre fenêtre doit montrer l’ancien titre avec la nouvelle photo.
+3. Ouvrez **Traductions** à côté des champs de l’introduction. Relisez les textes, la description accessible de la photo et les boutons en français et en anglais. Vérifiez le cadrage sur téléphone, puis choisissez **Enregistrer l’introduction**.
+4. Dans **Site Web**, vérifiez le nom et les langues. Cliquez sur **Enregistrer les réglages publics**. Après une minute, rechargez l’accueil dans l’autre navigateur pour vérifier la photo, chaque traduction activée et le lien de contact.
+5. Remplacez le portrait, les images, les tarifs et les textes d’exemple dans l’administration. Masquez les rubriques inachevées. Le logo, l’icône d’onglet et les images de secours font partie du [profil à republier](upgrading.md).
 
 ## Préparer un lien discret
 
-Dans **Galeries**, créez une galerie. Donnez-lui un titre neutre, par exemple « Séance 24 ». Vérifiez la date de la séance et chaque traduction. Évitez les noms de famille, les adresses et les informations personnelles dans le titre et la description.
+Dans **Galeries**, créez une galerie. Donnez-lui un titre neutre, par exemple « Séance 24 ». Vérifiez la date de la séance. Le formulaire demande un seul titre et une seule description pour les deux langues. Évitez les noms de famille, les adresses et les informations personnelles dans le titre et la description.
 
 | Choix | Conséquence pour un visiteur |
 | --- | --- |
 | **Protégée par mot de passe** | Le lien montre le titre, la date et la description avant déverrouillage. Les photos ne sont accessibles qu’après vérification. |
 | **Non répertoriée** | Le lien fonctionne. La galerie ne figure pas dans les listes publiques. Toute personne qui reçoit un lien sans protection peut ouvrir les photos. |
 | **Publiée** avec affichage dans l’annuaire | Si l’annuaire est actif, une carte peut y présenter les informations de la séance. Pour une galerie protégée, l’accès aux photos reste verrouillé. |
-| **Brouillon**, **hors ligne** ou échéance passée | Les visiteurs n’ont plus accès aux photos, même avec un lien déjà ouvert. |
+| **Brouillon**, **hors ligne** ou échéance passée | Le serveur refuse les nouvelles demandes. Une image déjà chargée ou téléchargée peut rester visible. |
 
-Pour cet essai, gardez la protection par mot de passe, choisissez un mot de passe inédit et laissez l’affichage dans l’annuaire décoché. Les données de l’aperçu comprennent également l’identifiant, l’adresse courte, les textes traduits, la catégorie de séance, la date de création et, si elle est définie, l’échéance. L’aperçu ne doit contenir aucun secret.
+Pour cet essai, gardez la protection par mot de passe, choisissez un mot de passe inédit et laissez l’affichage dans l’annuaire décoché. Les données de l’aperçu comprennent également l’identifiant, l’adresse courte, les éventuelles traductions, la catégorie de séance, la date de création et, si elle est définie, l’échéance. L’aperçu ne doit contenir aucun secret.
 
 <a id="donnees"></a>
 ## Avant d’activer une option
 
 - **Téléchargements et originaux.** Un original conserve ses octets et peut contenir les données EXIF, la date, le modèle d’appareil ou les coordonnées GPS. Masquer les métadonnées à l’écran ne nettoie pas le fichier. Retirez les informations indésirables avant import. Si vous autorisez les téléchargements, vérifiez le fichier réellement remis.
 - **Reprise d’un import.** Le navigateur peut conserver temporairement les sources dans son stockage local pour reprendre un transfert. Utilisez un profil privé au studio. Une fin ou une annulation définitive nettoie les sources correspondantes. Après une interruption, reprenez le lot sur le même navigateur ou effacez les reprises devenues inutiles depuis l’import. La suppression locale ne retire pas les fichiers déjà publiés.
-- **Recherche par portrait.** Laissez-la inactive pour cette première livraison. Avant de l’activer, vérifiez les autorisations, la durée de conservation, les informations remises aux personnes concernées et la procédure d’effacement. Les images de la galerie sont analysées pour construire un index. Le portrait de recherche reste sur l’appareil de l’invité. Sa représentation numérique est transmise au serveur pour trouver des correspondances dans cette galerie. L’index est distinct des originaux. La mise hors ligne ne l’efface pas. [Fonctionnement et protection des données](face-search.md).
+- **Recherche par portrait.** Laissez-la inactive pour cette première livraison. Avant de l’activer, vérifiez les autorisations, la durée de conservation, les informations remises aux personnes concernées et la procédure d’effacement. Les images de la galerie sont analysées pour construire un index. Le portrait de recherche reste sur l’appareil de l’invité. Sa représentation numérique est transmise au serveur puis à Cloudflare Vectorize pour trouver des correspondances dans cette galerie. L’index est distinct des originaux. La mise hors ligne ne l’efface pas. [Fonctionnement et protection des données](face-search.md).
 
 ## Publier et contrôler depuis le second navigateur
 
 1. Importez une photo, attendez qu’elle soit prête, choisissez une couverture et vérifiez les téléchargements. Choisissez **Non répertoriée**, puis **Publier la galerie**. Relisez **Visible avant le mot de passe** avant de copier le lien.
-2. Dans l’autre navigateur, ouvrez l’annuaire. La galerie doit en être absente. Ouvrez le lien, vérifiez le titre, la date, la description et l’absence de clichés. Un mauvais mot de passe doit laisser les photos verrouillées. Entrez le bon et contrôlez la première photo ainsi que l’absence ou le contenu du téléchargement.
+2. Dans l’autre navigateur, vérifiez que la galerie est absente de l’annuaire s’il est activé. Ouvrez le lien dans chaque langue activée. Vérifiez le titre, la date, la description et l’absence de clichés. Un mauvais mot de passe doit laisser les photos verrouillées. Entrez le bon et contrôlez la première photo ainsi que l’absence ou le contenu du téléchargement.
 3. Importez une deuxième photo depuis l’administration. **Publier la nouvelle photo** conserve le même accès. Vérifiez le compteur **Photos publiées**, puis rechargez le lien de l’invité. Il doit afficher deux photos distinctes. Vérifiez aussi l’affichage sur téléphone.
 4. Après ces contrôles, transmettez le lien et le mot de passe par des canaux distincts. Toute personne qui possède les deux peut entrer. Les cœurs et les choix de retouche sont partagés entre les invités de cette galerie.
 

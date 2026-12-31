@@ -44,7 +44,7 @@ All these routes require a manage-capable owner session and return `no-store`; t
 | Method and path | Access | Input/result |
 | --- | --- | --- |
 | `GET /galleries?access=&cursor=&limit=` | Public | Lists published, online galleries enabled for public listing, newest by event date (`startsAt DESC`, then ID). `access` is `all` (default) or `public`; `limit` defaults to 24 and must be 1–48. Returns `{ events, protectedGalleries, nextCursor }`; pass `nextCursor` to load more. Protected cards can include ID, slug, title, description, translated copy, service, event date, creation date and an optional access deadline. No cover or photo URL is included. The home page uses `access=public&limit=12`. |
-| `GET /site` | Public | Validated public `SiteSettings` singleton, including `homeGalleries: { enabled, limit }`; the static portfolio does not depend on it. |
+| `GET /site` | Public | Validated public `SiteSettings`, including contact details and `homeGalleries: { enabled, limit }`. Portfolio collections have a separate endpoint. |
 | `GET /galleries/:eventId` | Public or grant | Public event metadata, or `401` for a protected event without access. `eventId` may be the stored ID or slug. |
 | `GET /galleries/:eventId/preview` | Public | The same text and identifiers as a protected card, with optional `accessEndsAt`, including unlisted online galleries. No cover or photo URL. The full gallery still requires its password. |
 | `POST /galleries/:eventId/unlock` | Public + Turnstile | `{ password, turnstileToken }`; on success `{ unlocked: true }` and an event-grant cookie. |
@@ -146,7 +146,7 @@ Media variant is one of `thumb`, `small`, `medium`, `large`, `download`, or `ori
 
 ## Site settings
 
-`GET /api/v1/site` uses a 60-second public cache policy. The public shell reads `themeMode`, `enabledLanguages`, and `defaultLanguage` from this endpoint. One enabled language is enforced with no language button; two expose the visitor choice. If the request fails, the shell preserves its build-time language and visitor-choice fallbacks. Portfolio content and contact details remain build-time static, so an API outage cannot blank the photographer website.
+`GET /api/v1/site` uses a 60-second public cache policy. The public shell reads `themeMode`, `enabledLanguages`, and `defaultLanguage` from this endpoint. One enabled language is enforced with no language button; two expose the visitor choice. If the request fails, the shell preserves its build-time language and visitor-choice fallbacks. The shell falls back to compiled contact details when settings are unavailable. An empty email address or phone number explicitly clears the corresponding fallback. Studio only promotes Contact with a public email address or phone number. Portfolio highlights depend on published collections with photos returned by `GET /api/v1/portfolio`.
 
 ### Session booking
 

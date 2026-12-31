@@ -52,11 +52,13 @@ Run `npm run check:routes` to compare this table with the running router definit
 
 ## Public content and files
 
+The Home image endpoint accepts `source=hero` (default) or `source=first-session`. If the first featured session has that photo variant, the second option returns a non-cacheable 302 redirect to it. Otherwise the endpoint serves the Home image or its configured fallback.
+
 | Registered operation | Access | Input or constraints | Success | Handler |
 | --- | --- | --- | --- | --- |
 | `GET /api/v1/site` | public | — | [SiteSettingsSchema](../../src/shared/schemas/site.ts) | [public/site](../../src/server/routes/public/site.ts) |
 | `GET /api/v1/services` | public | — | [ServiceCardsSchema](../../src/shared/schemas/services.ts) | [services](../../src/server/routes/services.ts) |
-| `GET /home-hero-image/:variant` | public | [ServiceVariantSchema](../../src/shared/schemas/services.ts) | image | [services](../../src/server/routes/services.ts) |
+| `GET /home-hero-image/:variant` | public | [ServiceVariantSchema](../../src/shared/schemas/services.ts), [HomeHeroImageSourceSchema](../../src/shared/schemas/services.ts) | image | [services](../../src/server/routes/services.ts) |
 | `GET /about-hero-image/:variant` | public | [ServiceVariantSchema](../../src/shared/schemas/services.ts) | image | [services](../../src/server/routes/services.ts) |
 | `GET /service-media/:id/:revision/:variant` | public | [ServiceIdSchema](../../src/shared/schemas/services.ts), [ServiceVariantSchema](../../src/shared/schemas/services.ts) | image | [services](../../src/server/routes/services.ts) |
 | `GET /api/v1/portfolio` | public | — | [PortfolioCollectionsSchema](../../src/shared/schemas/portfolio.ts) | [portfolio](../../src/server/routes/portfolio.ts) |
