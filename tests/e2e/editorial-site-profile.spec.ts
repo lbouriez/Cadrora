@@ -80,7 +80,7 @@ for (const language of ['fr', 'en']) {
     });
     await page.route('**/api/v1/site', route => route.fulfill({ json: {
       ...ownerSettings, siteName: studio ? 'Studio Lumen' : 'Cadrora', homeHeroCopy: null, homeHeroImageRevision: null,
-      galleryDirectoryEnabled: !studio, themeMode: 'light', contactEmail: studio ? 'studio@example.org' : null,
+      galleryDirectoryEnabled: !studio, sessionsPageEnabled: studio, themeMode: 'light', contactEmail: studio ? 'studio@example.org' : null,
       analyticsMeasurementId: language === 'fr' ? 'G-ANALYTICS1' : null,
     } }));
     await page.route('**/api/v1/portfolio', route => route.fulfill({ json: [] }));
