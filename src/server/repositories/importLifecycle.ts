@@ -1,4 +1,4 @@
-import type { ImportCancellationSnapshot, ImportRecoverySnapshot } from '../../shared/schemas/import';
+import type { Import, ImportDeclarePhotosRequest, ImportCancellationSnapshot, ImportRecoverySnapshot } from '../../shared/schemas/import';
 
 type Cancellation = { importId: string; recovery?: ImportRecoverySnapshot | ImportCancellationSnapshot } | { originalEventId: string };
 
@@ -121,4 +121,49 @@ export async function finalizeImportPhoto(database: D1Database, photoId: string,
        WHERE id = ?1 AND changes() = 1 AND state NOT IN ('completed', 'cancelled')`,
     ).bind(importId, now),
   ]);
+}
+
+/** Count the IDs still missing at the point of admission. A single guarded
+ * write gates both following statements in the D1 transaction via changes().
+ * No per-photo quota reads, and a duplicate source aborts the full batch.
+ */
+export async function declareImportChunk(
+  database: D1Database, job: Import, chunk: ImportDeclarePhotosRequest, limit: number, now: string,
+): Promise<boolean> {
+  const ids = JSON.stringify(chunk.photos.map(photo => photo.id));
+  const [admission] = await database.batch([
+    database.prepare(
+      `WITH requested AS (
+         SELECT ids.value, p.import_id, p.event_id FROM json_each(?3) ids LEFT JOIN photos p ON p.id = ids.value
+       ), capacity AS (SELECT COUNT(*) AS needed FROM requested WHERE import_id IS NULL)
+       INSERT INTO import_chunks (import_id, chunk_number, state, photo_ids_json, updated_at)
+       SELECT i.id, ?2, 'uploading', ?3, ?4 FROM imports i CROSS JOIN capacity
+       WHERE i.id = ?1 AND i.event_id = ?5 AND i.state NOT IN ('cancelled', 'completed')
+         AND EXISTS (SELECT 1 FROM events WHERE id = ?5 AND deleting_at IS NULL)
+         AND NOT EXISTS (SELECT 1 FROM requested WHERE import_id <> ?1 OR event_id <> ?5)
+         AND (needed = 0 OR (
+           (SELECT COUNT(*) FROM photos WHERE import_id = ?1) + needed <= i.total_photos
+           AND (SELECT COUNT(*) FROM photos WHERE event_id = ?5 AND state NOT IN ('deleting', 'deleted'))
+             + needed <= ?6 + (i.replacement_photo_id IS NOT NULL)
+         ))
+       ON CONFLICT(import_id, chunk_number) DO UPDATE SET
+         state = CASE WHEN import_chunks.state = 'finalized' THEN 'finalized' ELSE 'uploading' END,
+         updated_at = excluded.updated_at
+       WHERE json(import_chunks.photo_ids_json) = excluded.photo_ids_json`,
+    ).bind(job.id, chunk.chunkNumber, ids, now, job.eventId, limit),
+    database.prepare(
+      "UPDATE imports SET state = 'processing', updated_at = ?2 WHERE id = ?1 AND changes() = 1",
+    ).bind(job.id, now),
+    database.prepare(
+      `INSERT INTO photos (id, event_id, import_id, filename, content_type, width, height, captured_at,
+         sort_key, revision, state, face_state, source_sha256, created_at, updated_at)
+       SELECT item.value ->> 'id', i.event_id, i.id, item.value ->> 'filename', item.value ->> 'contentType',
+         item.value ->> 'width', item.value ->> 'height', item.value ->> 'capturedAt',
+         item.value ->> 'sortKey', 0, 'pending', 'disabled',
+         CASE WHEN i.replacement_photo_id IS NULL THEN item.value ->> 'sourceSha256' END, ?3, ?3
+       FROM imports i CROSS JOIN json_each(?2) item WHERE i.id = ?1 AND changes() = 1
+         AND NOT EXISTS (SELECT 1 FROM photos WHERE id = item.value ->> 'id')`,
+    ).bind(job.id, JSON.stringify(chunk.photos), now),
+  ]);
+  return admission?.meta.changes === 1;
 }
