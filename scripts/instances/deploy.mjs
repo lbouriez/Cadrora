@@ -5,13 +5,13 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  assertManifestTarget,
   assertSiteTarget,
   initialSettingsSql,
   instanceResourceNames,
   instanceUsage,
   instanceWranglerConfig,
   parseInstanceArguments,
+  pendingIdentity,
   readInitialSettings,
 } from './instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
@@ -64,7 +64,7 @@ function requiredEnvironment(name) {
   return value;
 }
 
-async function ensureCredentials(instanceDirectory) {
+async function ensureCredentials(instanceDirectory, allowCreation) {
   const environmentHash = process.env.ADMIN_SECRET_HASH?.trim();
   const environmentPepper = process.env.AUTH_PEPPER?.trim();
   if (environmentHash || environmentPepper) {
@@ -79,6 +79,7 @@ async function ensureCredentials(instanceDirectory) {
   }
   const credentialsPath = join(instanceDirectory, 'admin-credentials.env');
   if (!existsSync(credentialsPath)) {
+    if (!allowCreation) throw new Error('Restore the original administrator credentials before publishing.');
     run(process.execPath, ['scripts/setup/adminCredentials.mjs', '--output', credentialsPath]);
   }
   return { ...validateSavedCredentials(await readFile(credentialsPath, 'utf8')), credentialsPath };
@@ -110,16 +111,19 @@ try {
   await mkdir(instanceDirectory, { recursive: true });
   const manifestPath = join(instanceDirectory, 'manifest.json');
   const manifest = existsSync(manifestPath) ? parseJson(await readFile(manifestPath, 'utf8'), 'Instance manifest') : undefined;
-  assertManifestTarget(manifest, target);
   const hasCredentials = Boolean(process.env.ADMIN_SECRET_HASH && process.env.AUTH_PEPPER)
     || existsSync(join(instanceDirectory, 'admin-credentials.env'));
   if (manifest && !hasCredentials) throw new Error('Restore the original administrator credentials before publishing.');
-  const plan = await inspectResources(auth, host, target, { manifest, hasCredentials, faceSearch: process.env.CADRORA_FACE_SEARCH || undefined });
+  const saved = hasCredentials ? await ensureCredentials(instanceDirectory, false) : undefined;
+  const plan = await inspectResources(auth, host, target, {
+    manifest, hasCredentials, faceSearch: process.env.CADRORA_FACE_SEARCH || undefined,
+    pendingIdentity: manifest?.pending && pendingIdentity(saved, site, declaredSettings, manifest.resourceId),
+  });
   if (process.env.GITHUB_ACTIONS === 'true' && plan.fresh && !process.env.CADRORA_FACE_SEARCH) {
     throw new Error('This legacy installation has no Worker to inherit from. Resume the Windows assistant or set CADRORA_FACE_SEARCH=false in the selected GitHub environment before retrying.');
   }
   await checkInstanceUpgrade(auth, plan);
-  const credentials = await ensureCredentials(instanceDirectory);
+  const credentials = saved ?? await ensureCredentials(instanceDirectory, plan.fresh);
 
   const buildEnv = buildEnvironment(process.env, { CADRORA_SITE: siteId, CADRORA_HOSTNAME: target.hostname,
     CADRORA_SEED_DEMO: 'false', VITE_APP_NAME: site.name });
@@ -145,7 +149,8 @@ try {
     createdBy: 'scripts/instances/deploy.mjs', resources: names, pending, ...target,
     accountId, resourceId: resources.resourceId, databaseId: resources.databaseId, mediaBucketId: resources.mediaBucketId,
     faces: resources.faces, modelsBucketId: resources.modelsBucketId, indexCreated: resources.indexCreated,
-    ...(!pending ? { deployedAt: new Date().toISOString() } : {}),
+    ...(pending ? { pendingIdentity: pendingIdentity(credentials, site, declaredSettings, resources.resourceId) }
+      : { deployedAt: new Date().toISOString() }),
   }, null, 2) + '\n', 'utf8');
   if (!resources.workerExists) await record(true);
   const revalidate = async () => {

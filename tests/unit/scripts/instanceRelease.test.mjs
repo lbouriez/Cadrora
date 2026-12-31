@@ -3,11 +3,12 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createStudioProfile } from '../../../scripts/setup/siteProfile.mjs';
 
 const folders = [];
 afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }); });
 
-function publish(scenario) {
+function publish(scenario, change) {
   const root = mkdtempSync(join(tmpdir(), 'cadrora-cli-test-'));
   folders.push(root);
   for (const path of ['scripts/instances', 'scripts/config', 'scripts/release', 'scripts/models/manifest.json',
@@ -37,6 +38,35 @@ function publish(scenario) {
   const run = (name, ...args) => spawnSync(process.execPath,
     ['--import', new URL('../../../tests/fixtures/instances/offlineCloudflare.mjs', import.meta.url).href,
       'scripts/instances/' + name + '.mjs', ...args], { cwd: root, encoding: 'utf8', env, timeout: 20_000 });
+  if (scenario === 'interrupt') {
+    const profile = createStudioProfile(root, { id: 'nova', name: 'Nova Studio', language: 'en' });
+    Object.assign(env, { GITHUB_ACTIONS: 'false', CADRORA_SITE: profile.id, CLOUDFLARE_API_TOKEN: 'fixture-token',
+      CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), TURNSTILE_SECRET_KEY: 'private-key' });
+    const directory = join(root, '.artifacts/instances/fixture');
+    const generate = () => {
+      const result = spawnSync(process.execPath, [resolve('scripts/setup/adminCredentials.mjs'),
+        '--output', join(directory, 'admin-credentials.env'), '--force'], { cwd: root, encoding: 'utf8', env: {} });
+      expect(result.status, result.stderr).toBe(0);
+    };
+    generate();
+    const deploy = () => run('deploy', '--instance', env.CADRORA_INSTANCE, '--hostname', env.CADRORA_HOSTNAME, '--confirm');
+    const first = deploy();
+    expect(first.status, first.stderr).toBe(2);
+    expect(first.stdout).toContain('offline d1-execute');
+    expect(first.stdout).not.toContain('offline publish');
+    const read = (file) => readFileSync(join(directory, file), 'utf8');
+    const saved = read('manifest.json');
+    expect(JSON.parse(saved)).toMatchObject({ profile: 'nova', pending: true, pendingIdentity: expect.stringMatching(/^[a-f0-9]{64}$/u) });
+    expect(saved).not.toMatch(/ADMIN_PASSWORD|AUTH_PEPPER|ADMIN_SECRET_HASH|hmac-sha256/u);
+    expect(read('initial-settings.sql')).toContain("site_name = 'Nova Studio', default_language = 'en'");
+    env.SCENARIO = 'resume';
+    if (change === 'profile') delete env.CADRORA_SITE;
+    if (change === 'credentials') generate();
+    if (change === 'settings') write('sites/nova/initial-settings.sql', 'SELECT 1;');
+    const second = deploy();
+    if (change !== 'same') expect(read('manifest.json')).toBe(saved);
+    return { ...second, manifest: JSON.parse(read('manifest.json')), vars: JSON.parse(read('wrangler.json')).vars };
+  }
   const preparation = run('artifact');
   if (scenario === 'missing-attempt') return preparation;
   expect(preparation.status, preparation.stderr).toBe(0);
@@ -61,6 +91,20 @@ describe.skipIf(process.platform === 'win32')('isolated CLI and offline Cloudfla
       instance: 'fixture', commit: 'a'.repeat(40), run: '17', attempt: '2', domainId: 'domain',
     });
     expect(readFileSync(join(result.root, 'summary'), 'utf8')).toContain('Worker version');
+  }, 40_000);
+  it('resumes an interrupted local setup with the original profile and credentials', () => {
+    const result = publish('interrupt', 'same');
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('offline publish');
+    expect(result.manifest).toMatchObject({ pending: false, profile: 'nova' });
+    expect(result.manifest.pendingIdentity).toBeUndefined();
+    expect(result.vars).toMatchObject({ SITE_NAME: 'Nova Studio', SITE_DEFAULT_LANG: 'en', CADRORA_SITE_ID: 'nova' });
+  }, 40_000);
+  it.each(['profile', 'credentials', 'settings'])('stops before writes if pending %s changed', (change) => {
+    const result = publish('interrupt', change);
+    expect(result.status, result.stderr).toBe(2);
+    expect(result.stderr).toContain('Pending installation');
+    expect(result.stdout).not.toMatch(/offline (build|write|d1-|publish)/u);
   }, 40_000);
   it.each(['partial', 'paused'])('refuses a %s zone before all Cloudflare writes', (scenario) => {
     const result = publish(scenario);

@@ -1,8 +1,10 @@
 import { createHmac } from 'node:crypto';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pendingIdentity, readInitialSettings } from '../../../scripts/instances/instanceConfig.mjs';
+import { createStudioProfile } from '../../../scripts/setup/siteProfile.mjs';
 import { checkInstallation, validateSavedCredentials } from '../../../scripts/setup/instancePreflight.mjs';
 
 const accountId = 'a'.repeat(32);
@@ -54,6 +56,21 @@ describe('guided installation preflight', () => {
     const folder = workspace();
     writeFileSync(join(folder, '.artifacts/instances/example/admin-credentials.env'), credentials());
     await checkInstallation({ target, environment, workspace: folder, fetcher: provider() });
+  });
+  it.each(['profile', 'credentials'])('rejects a changed pending %s before the wizard contacts Cloudflare', async (change) => {
+    const folder = workspace();
+    cpSync('sites/studio', join(folder, 'sites/studio'), { recursive: true });
+    const site = createStudioProfile(folder, { id: 'nova', language: 'en', name: 'Nova Studio' });
+    const directory = join(folder, '.artifacts/instances/example');
+    const resourceId = 'a'.repeat(64);
+    const proof = pendingIdentity(validateSavedCredentials(credentials()), site, readInitialSettings(site, folder), resourceId);
+    writeFileSync(join(directory, 'admin-credentials.env'), credentials(change === 'credentials' ? 64 : 43));
+    writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ ...target, resourceId,
+      profile: site.id, pending: true, pendingIdentity: proof }));
+    const fetcher = provider();
+    const env = change === 'profile' ? environment : { ...environment, CADRORA_SITE: site.id };
+    await expect(checkInstallation({ target, environment: env, workspace: folder, fetcher })).rejects.toThrow('Pending installation');
+    expect(fetcher).not.toHaveBeenCalled();
   });
   it('fails before remote checks when a saved password no longer matches its verifier', async () => {
     const folder = workspace();

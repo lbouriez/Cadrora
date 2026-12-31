@@ -13,6 +13,8 @@ const state = { domains: [], db: [], buckets: [] };
 const existing = process.env.SCENARIO === 'seedless-live';
 if (existing) {
   state.domains.push({ id: 'domain', service: worker, hostname, zone_id: 'zone', environment: 'production' });
+}
+if (existing || process.env.SCENARIO === 'resume') {
   state.db.push({ name: worker, uuid: 'fixture-uuid' });
   state.buckets.push({ name: worker + '-media' });
 }
@@ -25,6 +27,10 @@ timers.setTimeout = async () => {};
 childProcess.spawnSync = (command, args, options) => {
   const success = { status: 0, stdout: '' };
   if (command === 'git') return { ...success, stdout: process.env.GITHUB_SHA + '\n' };
+  if (command === 'npm' && args.join(' ') === 'run build') {
+    log('build');
+    return success;
+  }
   if (args[0] === 'scripts/models/download.mjs') {
     if (options.env.CLOUDFLARE_API_TOKEN || options.env.AUTH_PEPPER) throw new Error('Secret reached model preparation');
     log('download');
@@ -42,14 +48,22 @@ childProcess.spawnSync = (command, args, options) => {
       throw new Error('Unexpected or missing D1 settings file');
     }
     log('d1-' + args[2]);
+    if (process.env.SCENARIO === 'interrupt' && args[2] === 'execute') return { status: 1 };
     return success;
   }
   if (args[1] === 'deploy') {
     state.path = args[args.indexOf('--secrets-file') + 1];
     if (!existsSync(state.path)) throw new Error('Missing release secrets');
     const secrets = JSON.parse(readFileSync(state.path, 'utf8'));
+    const expected = { ...process.env };
+    if (process.env.SCENARIO === 'resume') {
+      const content = readFileSync('.artifacts/instances/fixture/admin-credentials.env', 'utf8');
+      for (const name of ['ADMIN_SECRET_HASH', 'AUTH_PEPPER']) {
+        expected[name] = content.split(name + '=')[1].split('\n')[0];
+      }
+    }
     if (Object.keys(secrets).length !== 3 ||
-      ['ADMIN_SECRET_HASH', 'AUTH_PEPPER', 'TURNSTILE_SECRET_KEY'].some((name) => secrets[name] !== process.env[name])) {
+      ['ADMIN_SECRET_HASH', 'AUTH_PEPPER', 'TURNSTILE_SECRET_KEY'].some((name) => secrets[name] !== expected[name])) {
       throw new Error('Unexpected release secrets');
     }
     const message = Buffer.from(args[args.indexOf('--message') + 1]).subarray(0, 100).toString();

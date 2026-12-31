@@ -83,7 +83,7 @@ function identify(auth, target, names, ids, faces) {
 export async function inspectResources(auth, host, target, options = {}) {
   const names = instanceResourceNames(target.instance);
   const { manifest, hasCredentials = true, expected, faceSearch } = options;
-  assertManifestTarget(manifest, target);
+  assertManifestTarget(manifest, target, options.pendingIdentity);
   if (host.hostname !== target.hostname || host.worker !== names.worker) throw new Error('Unexpected Worker target.');
   if (faceSearch !== undefined && !['true', 'false'].includes(faceSearch)) throw new Error('CADRORA_FACE_SEARCH must be true or false.');
   const prefix = account(auth);

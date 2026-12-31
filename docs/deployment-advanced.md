@@ -286,6 +286,8 @@ This ownership boundary matters for forks. Your account can create `toto.cadrora
 
 Generated private material is ignored below `.artifacts/instances/<instance>/`. Open `admin-credentials.env` in a trusted local editor and store `ADMIN_PASSWORD` in the customer's password manager. The temporary Turnstile deployment-secret file is removed even when deployment fails. The retained manifest and generated Wrangler file contain resource identifiers but no secret values.
 
+If an installation stops after creating resources, keep its pending `manifest.json`, original administrator credentials, `CADRORA_SITE` selection and initial profile settings together. The installer checks a private local fingerprint of this combination before reusing those resources. A different pair, an omitted custom profile or an older pending manifest without this proof requires manual review. Restore the original files from backup. Regenerating credentials or removing the manifest cannot establish ownership.
+
 The selected release is built before the temporary Worker secrets are written.
 The local `artifact.json` identifies the checked Vite output. After publication,
 `release.json` links its SHA-256 digest to the instance, Git revision, Worker

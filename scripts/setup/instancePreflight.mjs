@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import { inspectResources } from '../instances/resources.mjs';
 import { inspectHostname } from '../instances/domain.mjs';
 import { checkInstanceUpgrade } from '../release/migrationSafety.mjs';
-import { assertManifestTarget, instanceResourceNames, parseInstanceArguments } from '../instances/instanceConfig.mjs';
+import { loadSiteProfile } from '../sites/loadProfile.mjs';
+import { assertManifestTarget, instanceResourceNames, parseInstanceArguments, pendingIdentity, readInitialSettings } from '../instances/instanceConfig.mjs';
 
 // Keep the wire format in sync with src/server/auth/password.ts. Existing
 // credentials may have a longer salt than the default 32 bytes.
@@ -48,17 +49,23 @@ export async function checkInstallation({ target, environment = process.env, wor
   const directory = resolve(workspace, '.artifacts', 'instances', target.instance);
   const credentialPath = resolve(directory, 'admin-credentials.env');
   const hasCredentials = existsSync(credentialPath);
-  if (hasCredentials) validateSavedCredentials(readFileSync(credentialPath, 'utf8'));
+  const credentials = hasCredentials && validateSavedCredentials(readFileSync(credentialPath, 'utf8'));
   const path = resolve(directory, 'manifest.json');
   const manifest = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined;
+  const selected = { ...target, profile: environment.CADRORA_SITE?.trim() || 'studio' };
+  let identity;
   if (manifest) {
-    assertManifestTarget(manifest, target);
+    if (manifest.pending && credentials) {
+      const site = loadSiteProfile(selected.profile, workspace);
+      identity = pendingIdentity(credentials, site, readInitialSettings(site, workspace), manifest.resourceId);
+    }
+    assertManifestTarget(manifest, selected, identity);
     if (!hasCredentials) throw new Error('This installation has lost its local credentials. Restore them before deploying again.');
   }
   const worker = instanceResourceNames(target.instance).worker;
   const host = await inspectHostname({ accountId, token, fetcher }, target.hostname, worker);
-  const plan = await inspectResources({ accountId, token, fetcher }, host, { ...target, profile: environment.CADRORA_SITE }, {
-    manifest, hasCredentials, faceSearch: environment.CADRORA_FACE_SEARCH || undefined,
+  const plan = await inspectResources({ accountId, token, fetcher }, host, selected, {
+    manifest, hasCredentials, pendingIdentity: identity, faceSearch: environment.CADRORA_FACE_SEARCH || undefined,
   });
   await checkInstanceUpgrade({ accountId, token, fetcher }, plan);
   return { host, plan };
