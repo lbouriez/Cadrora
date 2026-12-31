@@ -3,6 +3,7 @@ import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:f
 import { join, resolve } from 'node:path';
 import { staticProfileImages } from '../sites/profileAssets.mjs';
 import { loadSiteProfile } from '../sites/loadProfile.mjs';
+import { literalSitePhotos } from './literalSitePhotos.mjs';
 import { profileFiles } from './siteProfile.mjs';
 
 const profileEntries = ['profile.json', 'site.ts', 'theme.css'];
@@ -85,9 +86,12 @@ export function publicationTree(root, directory, git, withIndex, scope, config, 
   } else {
     tree = git('rev-parse', 'HEAD^{tree}');
   }
-  const entries = git('ls-tree', '-r', '-z', tree, '--', ...required).split('\0');
+  const entries = git('ls-tree', '-r', '-z', tree, '--', ...required, 'public/brand', 'public/demo/face-search').split('\0');
   const regular = new Set(entries.filter((line) => /^100(?:644|755) blob [a-f0-9]+\t/u.test(line))
     .map((line) => line.slice(line.indexOf('\t') + 1)));
   if (required.some((path) => !regular.has(path))) throw new Error('githubIncompleteProfile');
+  // Check the proposed blob, including any Git clean filters, without importing it.
+  const module = git('cat-file', 'blob', tree + ':' + scope[1] + '/site.ts');
+  if (literalSitePhotos(module).some(url => !regular.has('public' + url))) throw new Error('githubIncompleteProfile');
   return tree;
 }

@@ -6,6 +6,7 @@ import { copyStudio, renderSite } from '../../fixtures/instances/renderedSite.mj
 import { loadSiteProfile } from '../../../scripts/sites/loadProfile.mjs';
 import { removeUnusedImages } from '../../../scripts/build/checkBrandAssets.mjs';
 import { profilePhotos } from '../../../scripts/build/siteDefinition.mjs';
+import { literalSitePhotos } from '../../../scripts/setup/literalSitePhotos.mjs';
 import { checkCompiledAssets } from '../../../scripts/sites/profileAssets.mjs';
 
 const folders = [];
@@ -77,6 +78,38 @@ describe('first-visit and share media', () => {
 });
 
 describe('profile image inventory', () => {
+  it('finds the same static pictures as the build for each maintained profile', async () => {
+    const sites = [await import('../../../sites/studio/site.ts'), await import('../../../sites/atelier-giulia/site.ts'),
+      await import('../../../sites/cadrora/site.ts')];
+    for (const { default: site } of sites) {
+      const source = readFileSync(join('sites', site.id, 'site.ts'), 'utf8');
+      const images = literalSitePhotos(source);
+      images.push(loadSiteProfile(site.id).heroImageUrl);
+      expect(new Set(images)).toEqual(new Set(profilePhotos(site, false)));
+    }
+  });
+
+  it('limits the check to literal image fields of the exported object and enabled sections', () => {
+    const source = `
+      const example = { logoUrl: '/brand/example.png' };
+      throw new Error('Do not run profile code');
+      export default {
+        // logoUrl: '/brand/comment.png',
+        /* additionalImages: ['/brand/unused.webp'] */
+        description: { fr: "logoUrl: '/brand/quoted.png'", en: '/brand/example.webp' },
+        "logoUrl": "/brand/wordmark.png",
+        mapPreviewUrl: dynamic ? '/brand/other.webp' : '/brand/dynamic.webp',
+        serviceImages: { family: '/brand/portrait.jpg' },
+        home: { sections: ['services'], featuredSites: [{ logoUrl: '/brand/disabled.png' }] },
+        additionalImages: ['/brand/custom.svg', \`/demo/face-search/sample.webp\`],
+      } as const;
+    `;
+    expect(new Set(literalSitePhotos(source))).toEqual(new Set([
+      '/brand/wordmark.png', '/brand/portrait.jpg', '/brand/custom.svg', '/demo/face-search/sample.webp',
+      '/brand/service-brand.webp', '/brand/cadrora-credit.webp',
+    ]));
+  });
+
   it('keeps shared credits, cross-profile examples, custom pictures and enabled demo portraits', async () => {
     const { default: studio } = await import('../../../sites/studio/site.ts');
     const { default: atelier } = await import('../../../sites/atelier-giulia/site.ts');
