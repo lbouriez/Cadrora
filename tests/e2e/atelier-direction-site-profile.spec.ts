@@ -160,7 +160,7 @@ for (const language of ['fr', 'en'] as const) {
     await expect(dialog.locator('.service-details-modal__good-to-know')).toBeVisible();
     await expect(dialog.locator('details')).not.toHaveAttribute('open');
     await dialog.locator('.service-details-modal__tariffs a').click();
-    await expect(page).toHaveURL(`/${language}/contact?session=family&tariff=0`);
+    await expect(page).toHaveURL(new RegExp(`/${language}/contact[?]session=family&tariff=[0-9a-f]{32}$`, 'u'));
     const subject = `${copy[language].title} — ${copy[language].tariffs[0].name}`;
     await expect(page.getByRole('link', { name: ownerSettings.contactEmail })).toHaveAttribute('href',
       `mailto:${ownerSettings.contactEmail}?subject=${encodeURIComponent(subject)}`);
@@ -265,3 +265,105 @@ test('About keeps owner alt text, including an explicit decorative choice', asyn
     }
   }
 });
+
+for (const language of ['fr', 'en'] as const) {
+  test(`${language}: slider focus stays inside the frame and live motion changes settle the whole slide`, async ({ page }) => {
+    test.skip(!immersive, 'Immersive session presentation.');
+    await page.setViewportSize(language === 'fr' ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`/${language}/`);
+    const slider = page.locator('.vertical-story-slider');
+    const dots = page.locator('.vertical-story-slider__page');
+    await expect(slider).toBeVisible();
+    await expect(slider.locator('..')).not.toHaveAttribute('inert');
+    for (let count = 0; count < 16 && !await slider.evaluate(node => node === document.activeElement); count++) {
+      await page.keyboard.press('Tab');
+    }
+    await expect(slider).toBeFocused();
+    expect(await slider.evaluate(element => {
+      const frame = getComputedStyle(element, '::after');
+      const header = document.querySelector('.public-masthead')!.getBoundingClientRect();
+      const notice = document.querySelector('.privacy-consent')?.getBoundingClientRect();
+      return frame.borderStyle === 'solid' && frame.boxShadow !== 'none' && parseFloat(frame.left) > 0
+        && parseFloat(frame.top) >= header.bottom && (!notice || innerHeight - parseFloat(frame.bottom) <= notice.top);
+    })).toBe(true);
+    const state = () => slider.evaluate(element => {
+      const { swiper } = element as HTMLElement & { swiper: {
+        animating: boolean; params: { speed: number; parallax: { enabled: boolean } };
+      } };
+      return [swiper.animating, swiper.params.speed, swiper.params.parallax.enabled];
+    });
+    const reduced = async () => {
+      await expect.poll(state).toEqual([false, 0, false]);
+      for (const dot of await dots.locator('span').all()) await expect(dot).toHaveCSS('transition-duration', '0s');
+      await expect(slider.locator('.swiper-wrapper')).toHaveCSS('transition-duration', '0s');
+      await expect(slider.locator('.swiper-slide-active .session-story__copy')).toHaveCSS('transform', 'none');
+    };
+    await reduced();
+    await page.keyboard.press('ArrowDown');
+    await expect(dots.nth(1)).toHaveAttribute('aria-current', 'step');
+    await reduced();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect.poll(state).toEqual([false, 1200, true]);
+    await page.keyboard.press('ArrowUp');
+    await expect(dots.first()).toHaveAttribute('aria-current', 'step');
+    await expect.poll(state).toEqual([true, 1200, true]);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await reduced();
+    await page.keyboard.press('ArrowDown');
+    await expect(dots.nth(1)).toHaveAttribute('aria-current', 'step');
+    await page.keyboard.press('Tab');
+    await expect(slider).not.toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(slider).toBeFocused();
+  });
+}
+
+for (const language of ['fr', 'en'] as const) {
+  test(`${language}: the same Contact link survives a reorder, a rename and a language change, never a deletion`, async ({ page }) => {
+    test.slow(); // Visit both translations and replay the stale or malformed links.
+    const ids = ['a'.repeat(32), 'b'.repeat(32)];
+    const packages = {
+      fr: [{ id: ids[0], name: 'Mini', summary: 'Court', price: '200' }, { id: ids[1], name: 'Signature', summary: 'Long', price: '400' }],
+      en: [{ id: ids[0], name: 'Small', summary: 'Short', price: '200' }, { id: ids[1], name: 'Original', summary: 'Long', price: '400' }],
+    };
+    await page.route('**/api/v1/services', route => route.fulfill({ json: [{ ...card, copy: {
+      fr: { ...copy.fr, tariffs: packages.fr }, en: { ...copy.en, tariffs: packages.en },
+    } }] }));
+    await page.goto(`/${language}/services?session=family`);
+    const dialog = page.getByRole('dialog');
+    const packageLink = dialog.locator('.service-details-modal__tariffs a').nth(1);
+    await expect(packageLink).toHaveAttribute('href', `/${language}/contact?session=family&tariff=${ids[1]}`);
+    await packageLink.click();
+    const email = page.getByRole('link', { name: ownerSettings.contactEmail });
+    const subject = async (text: string) => {
+      await expect(email).toHaveAttribute('href', `mailto:${ownerSettings.contactEmail}?subject=${encodeURIComponent(text)}`);
+      await expect(page.locator('.contact-page__session')).toContainText(text);
+    };
+    await subject(`${copy[language].title} — ${packages[language][1].name}`);
+    const shared = page.url();
+    await page.goBack();
+    await expect(dialog.getByRole('button')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-session-trigger="family"]')).toBeFocused();
+    packages.fr.reverse();
+    packages.en.reverse();
+    await page.goto(shared);
+    await subject(`${copy[language].title} — ${packages[language][0].name}`);
+    packages.fr[0].name = 'Éditorial';
+    packages.en[0].name = 'Editorial';
+    await page.reload();
+    await subject(`${copy[language].title} — ${packages[language][0].name}`);
+    const other = language === 'fr' ? 'en' : 'fr';
+    await page.goto(shared.replace(`/${language}/contact`, `/${other}/contact`));
+    await subject(`${copy[other].title} — ${packages[other][0].name}`);
+    packages.fr.shift();
+    packages.en.shift();
+    for (const raw of [ids[1], '1', '0', ids[0] + '&tariff=0', 'x%0D%0ABcc%3Aevil']) {
+      await page.goto(`/${language}/contact?session=family&tariff=${raw}`);
+      await subject(copy[language].title);
+      await expect(page.getByText(/confirmer votre forfait|confirm the package/u)).toBeVisible();
+      await expect(page.locator('.contact-page__session')).not.toContainText(packages[language][0].name);
+    }
+  });
+}

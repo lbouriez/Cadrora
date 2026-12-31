@@ -1,11 +1,16 @@
 import { AdminEventListSchema, AdminEventSchema, ProtectedGalleryPreviewSchema, PublicEventListSchema, PublicEventSchema } from './gallery';
 import { PortfolioCollectionDetailSchema, PortfolioCollectionSchema } from './portfolio';
 import { SharedSelectionSchema } from './selection';
-import { ServiceCardSchema } from './services';
+import { MAX_SERVICE_TARIFFS, ServiceCardSchema, ServiceCopyLanguageSchema, ServiceCopySchema, ServiceTariffSchema } from './services';
 
 /** Historical read models. Input has already passed the current, stricter
  * response validation. Strip additions only at the specific level concerned. */
-export const PreviousCard = ServiceCardSchema.omit({ bookingUrl: true, mobilePhotoFocus: true }).strip();
+const previousLanguage = ServiceCopyLanguageSchema.extend({
+  tariffs: ServiceTariffSchema.strip().array().max(MAX_SERVICE_TARIFFS).optional(),
+});
+export const PreviousCard = ServiceCardSchema.omit({ bookingUrl: true, mobilePhotoFocus: true }).extend({
+  copy: ServiceCopySchema.extend({ fr: previousLanguage, en: previousLanguage }).nullable(),
+}).strip();
 export const PreviousCards = PreviousCard.array();
 export const PreviousCollection = PortfolioCollectionDetailSchema.strip();
 export const PreviousCollections = PortfolioCollectionSchema.strip().array();

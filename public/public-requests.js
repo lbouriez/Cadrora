@@ -18,7 +18,9 @@
     }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
-    requests.set(url, fetch(url, { headers, signal: controller.signal }).then(async (response) => {
+    const requestHeaders = url === '/api/v1/services' && window.document?.currentScript?.dataset.tariffIds === '1'
+      ? { ...headers, 'X-Cadrora-Tariff-Ids': '1' } : headers;
+    requests.set(url, fetch(url, { headers: requestHeaders, signal: controller.signal }).then(async (response) => {
       // Finish the small metadata body inside the deadline. The application may
       // start later; keep a buffered Response whose body cannot then be aborted.
       const body = await response.arrayBuffer();

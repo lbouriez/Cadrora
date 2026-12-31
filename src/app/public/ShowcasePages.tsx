@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate } from 'react-router-dom';
 
@@ -17,6 +16,7 @@ import { useGalleryDirectory } from './useGalleryDirectory';
 import { usePublicServiceCatalog } from './usePublicServiceCatalog';
 import { localizedMarketingPath } from './localizedMarketingPath';
 import { SessionDetailsModal } from './SessionDetailsModal';
+import { useSessionDetails } from './useSessionDetails';
 
 export function ServicesPage() {
   const { t } = useTranslation();
@@ -29,13 +29,12 @@ export function ServicesPage() {
 
 export function DefaultServicesPage() {
   const { i18n, t } = useTranslation();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, retryOnMount: false, staleTime: 60_000 });
   const services = usePublicServiceCatalog(settings);
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
   const contactAvailable = showContact(settings.data, settings.isPending);
   const visibleServices = services.cards.filter((card) => card.enabled);
-  const selectedCard = visibleServices.find((card) => card.id === selectedId);
+  const details = useSessionDetails(visibleServices);
   return (
     <PublicLayout>
       <PublicPageIntro eyebrow={t('gallery.servicesPage.eyebrow')}
@@ -52,7 +51,7 @@ export function DefaultServicesPage() {
               immediate={index === 0} priority={index === 0} sizes="(max-width: 48rem) 100vw, 50vw" title={copy.title} />
             <div className="service-detail-card__copy">
               <p>{copy.shortDescription}</p>
-              <Button aria-haspopup="dialog" onClick={() => setSelectedId(card.id)} variant="secondary">{studioLayout ? t('gallery.serviceDetails', { name: copy.title }) : t('gallery.servicesPage.moreInfo')}</Button>
+              <Button aria-haspopup="dialog" data-session-trigger={card.id} onClick={() => details.open(card.id)} variant="secondary">{studioLayout ? t('gallery.serviceDetails', { name: copy.title }) : t('gallery.servicesPage.moreInfo')}</Button>
             </div>
           </MotionReveal>;
         })}
@@ -72,7 +71,7 @@ export function DefaultServicesPage() {
         <div><p className="site-eyebrow">{t('gallery.contactEyebrow')}</p><h2>{t('gallery.servicesPage.cta')}</h2></div>
         <Link className="button button--primary" to={localizedMarketingPath('/contact', language)}>{t('gallery.contactCalloutAction')}</Link>
       </MotionReveal> : null}
-      <SessionDetailsModal contactAvailable={contactAvailable} card={selectedCard ?? null} onClose={() => setSelectedId(null)} />
+      <SessionDetailsModal contactAvailable={contactAvailable} card={details.card} onClose={details.close} />
     </PublicLayout>
   );
 }

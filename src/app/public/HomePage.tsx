@@ -15,6 +15,7 @@ import { serviceText } from './serviceCatalog';
 import { ServicePhotoHeader } from './ServicePhotoHeader';
 import { SessionScrollStory } from './SessionScrollStory';
 import { SessionDetailsModal } from './SessionDetailsModal';
+import { useSessionDetails } from './useSessionDetails';
 import { homeHasGalleries, homePresentation, siteProfile } from './siteProfile';
 import { StudioWork } from './StudioWork';
 import { studioActions, studioLayout, useStudioLinks } from './studioLinks';
@@ -47,7 +48,6 @@ export function DefaultHomePage() {
   const { t, i18n } = useTranslation();
   const [heroPhotoReady, setHeroPhotoReady] = useState(false);
   const [focusedAction, setFocusedAction] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const markHeroPhotoReady = useCallback(() => setHeroPhotoReady(true), []);
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, staleTime: 60_000 });
   const services = usePublicServiceCatalog(settings);
@@ -67,7 +67,7 @@ export function DefaultHomePage() {
   const preview = product && settings.data?.sessionsPageEnabled === true
     && eligibleServices.every(card => card.enabled && card.isBuiltin && !card.copy && !card.imageRevision);
   const featuredServices = preview ? eligibleServices.slice(0, 3) : eligibleServices;
-  const selectedCard = featuredServices.find((card) => card.id === selectedId);
+  const details = useSessionDetails(featuredServices);
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
   const hero = settings.data?.homeHeroCopy;
   const editorial = siteProfile.home.presentation === 'editorial';
@@ -203,7 +203,7 @@ export function DefaultHomePage() {
                   <ServicePhotoHeader card={card} className="service-card__visual" heading="h3"
                     sizes="(max-width: 48rem) 100vw, 33vw" title={copy.title} />
                   <div className="service-card__copy"><p>{copy.shortDescription}</p>
-                    <Button aria-haspopup="dialog" onClick={() => setSelectedId(card.id)} variant="secondary">{studioLayout ? t('gallery.serviceDetails', { name: copy.title }) : t('gallery.servicesPage.moreInfo')}</Button>
+                    <Button aria-haspopup="dialog" data-session-trigger={card.id} onClick={() => details.open(card.id)} variant="secondary">{studioLayout ? t('gallery.serviceDetails', { name: copy.title }) : t('gallery.servicesPage.moreInfo')}</Button>
                   </div>
                 </MotionReveal>;
               })}
@@ -248,7 +248,7 @@ export function DefaultHomePage() {
             </div>
             <Link className="button button--primary" to={localizedMarketingPath('/contact', language)}>{t('gallery.contactCalloutAction')}</Link>
           </MotionReveal> : null}</Fragment>)}
-          <SessionDetailsModal contactAvailable={links.contact} card={selectedCard ?? null} onClose={() => setSelectedId(null)} />
+          <SessionDetailsModal contactAvailable={links.contact} card={details.card} onClose={details.close} />
         </PublicLayout>
       </FirstFrameReveal>
     </div>

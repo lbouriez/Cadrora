@@ -125,3 +125,50 @@ test('Contact remains usable with invalid, unknown, hidden, or unavailable sessi
   await expect(page.getByRole('link', { name: 'hello@example.test' })).toBeVisible();
   await expect(page.locator('.contact-page__session')).toHaveCount(0);
 });
+
+for (const language of ['fr', 'en'] as const) {
+  test(`${language}: sharing a detail, Back from Contact and Forward preserve the owner session`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const home = `/${language}/?source=invite`;
+    await page.goto(home);
+    const dialog = page.getByRole('dialog');
+    const trigger = page.locator('[data-session-trigger="wedding"]');
+    const consent = page.getByRole('button', { name: /nécessaire seulement|necessary only/iu });
+    await expect(page.locator('[data-session-trigger]').first()).toBeVisible();
+    if (await consent.isVisible()) await consent.click();
+    if (immersive) {
+      const previousLength = await page.evaluate(() => history.length);
+      await page.locator('.vertical-story-slider').focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(trigger.locator('xpath=ancestor::article')).toHaveClass(/swiper-slide-active/u);
+      expect(await page.evaluate(() => history.length)).toBe(previousLength);
+    }
+    await trigger.click();
+    await expect(dialog.getByRole('button')).toBeFocused();
+    const shared = page.url();
+    expect(new URL(shared).searchParams.get('session')).toBe('wedding');
+    await dialog.getByRole('link').first().click();
+    await expect(page).toHaveURL(`/${language}/contact?session=wedding`);
+    await page.goBack();
+    await expect(dialog.getByRole('button')).toBeFocused();
+    if (immersive) await expect(trigger.locator('xpath=ancestor::article')).toHaveClass(/swiper-slide-active/u);
+    await page.goBack();
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await page.goForward();
+    await expect(dialog.getByRole('button')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await expect(page).toHaveURL(home);
+    await page.goto(shared);
+    await expect(dialog.getByRole('button')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await expect(page).toHaveURL(home);
+    await page.route('**/api/v1/services', route => route.fulfill({ json: sessions.filter(item => item.id !== 'wedding') }));
+    await page.goto(shared);
+    await expect(page.locator('[data-session-trigger="family"]')).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toHaveCount(0);
+  });
+}

@@ -5,8 +5,21 @@ import { Modal } from '../components';
 import type { ServiceCard } from '../../shared/schemas/services';
 import { localizedMarketingPath } from './localizedMarketingPath';
 import { serviceText } from './serviceCatalog';
+import { uniqueTariff } from './sessionTariffs';
 import { studioLayout } from './studioLinks';
 import { siteProfile } from './siteProfile';
+
+// Keep the package in view on keyboard entry, including backwards navigation.
+// An enlarged or unusually long card must give priority to the focused action.
+function revealPackage(link: HTMLAnchorElement) {
+  const card = link.closest('li');
+  const body = link.closest('.service-details-modal__body');
+  const dialog = link.closest('[role="dialog"]');
+  if (!card || !body || !dialog) return;
+  const height = Math.min(body.clientHeight, dialog.clientHeight);
+  const target = card.offsetHeight <= height ? card : link;
+  target.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+}
 
 /** One session-detail experience for Home cards, Home slides, and the full catalog. */
 export function SessionDetailsModal({ card, onClose, contactAvailable }: { card: ServiceCard | null; contactAvailable: boolean; onClose: () => void }) {
@@ -16,13 +29,14 @@ export function SessionDetailsModal({ card, onClose, contactAvailable }: { card:
   const sample = card?.isBuiltin && !card.copy && (studioLayout || (!contactAvailable && !siteProfile.demo.enabled));
   const duration = sample ? '' : copy?.duration;
   const price = sample ? contactAvailable ? t('gallery.priceOnRequest') : '' : copy?.priceRange;
-  const contactPath = (tariff?: number) => `${localizedMarketingPath('/contact', language)}?${new URLSearchParams({
-    session: card?.id ?? '', ...(tariff === undefined ? {} : { tariff: String(tariff) }),
+  const contactPath = (tariff?: string) => `${localizedMarketingPath('/contact', language)}?${new URLSearchParams({
+    session: card?.id ?? '', ...(tariff === undefined ? {} : { tariff }),
   })}`;
   const contactLabel = t(siteProfile.demo.enabled ? 'gallery.sampleContact' : 'gallery.servicesPage.contactAction');
+  const packageLabel = t(siteProfile.demo.enabled ? 'gallery.sampleContact' : 'gallery.servicesPage.tariffContact');
   return <Modal backdropClassName="modal-backdrop--session-details" className="service-details-modal"
     closeLabel={t('gallery.servicesPage.closeDetails')} onClose={onClose} open={Boolean(copy)} title={copy?.title ?? ''}>
-    {copy && card ? <div className="service-details-modal__body">
+    {copy && card ? <div className="service-details-modal__body" tabIndex={contactAvailable || card.bookingUrl ? -1 : 0}>
       <div className="service-details-modal__summary">
         <p>{copy.shortDescription}</p>
         {duration || price ? <dl className="service-details-modal__facts">
@@ -34,7 +48,7 @@ export function SessionDetailsModal({ card, onClose, contactAvailable }: { card:
             {t('gallery.servicesPage.booking')}
           </a>
           <small>{t('gallery.servicesPage.bookingSite', { host: new URL(card.bookingUrl).hostname })}</small>
-        </> : contactAvailable ? <Link className="button button--primary" onClick={onClose} to={contactPath()}>{contactLabel}</Link> : null}
+        </> : contactAvailable ? <Link className="button button--primary" to={contactPath()}>{contactLabel}</Link> : null}
       </div>
       {copy.illustrativeExample && !sample ? <p className="service-details-modal__example-note">{t('gallery.servicesPage.exampleNotice')}</p> : null}
       {copy.tariffs.length ? <section className="service-details-modal__pricing" aria-label={t('gallery.servicesPage.tariffsLabel')}>
@@ -44,9 +58,10 @@ export function SessionDetailsModal({ card, onClose, contactAvailable }: { card:
               <h4>{tariff.name}</h4>
               <p className="service-details-modal__price">{tariff.price}</p>
               <p>{tariff.summary}</p>
-              {contactAvailable ? <Link aria-label={t('gallery.servicesPage.tariffContactName', { tariff: tariff.name })}
-                className="button button--secondary" onClick={onClose} to={contactPath(index)}>
-                {t(siteProfile.demo.enabled ? 'gallery.sampleContact' : 'gallery.servicesPage.tariffContact')}
+              {contactAvailable ? <Link aria-label={`${packageLabel} — ${tariff.name}`}
+                onFocus={event => revealPackage(event.currentTarget)}
+                className="button button--secondary" to={contactPath(uniqueTariff(copy.tariffs, tariff.id)?.id ?? 'confirm')}>
+                {packageLabel}
               </Link> : null}
             </li>)}
           </ul>

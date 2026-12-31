@@ -11,7 +11,8 @@ import { PublicPageIntro } from './PublicPageIntro';
 import { ServiceAreaMap } from './ServiceAreaMap';
 import { siteProfile } from './siteProfile';
 import { localizedMarketingPath } from './localizedMarketingPath';
-import { ServiceIdSchema, ServiceTariffIndexSchema } from '../../shared/schemas/services';
+import { sessionFromQuery } from './useSessionDetails';
+import { uniqueTariff } from './sessionTariffs';
 import { publicContact } from './studioLinks';
 import { serviceText } from './serviceCatalog';
 
@@ -76,16 +77,17 @@ export function DefaultContactPage() {
   };
   const { i18n, t } = useTranslation();
   const [searchParams] = useSearchParams();
-  const selectedSession = ServiceIdSchema.safeParse(searchParams.get('session'));
-  const selectedTariff = ServiceTariffIndexSchema.safeParse(searchParams.get('tariff'));
+  const selectedSession = sessionFromQuery(searchParams);
+  const tariffIds = searchParams.getAll('tariff');
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, staleTime: 60_000 });
   // Optional context never blocks the direct contact methods and never trusts URL-supplied labels.
-  const services = useQuery({ queryFn: getPublicServices, queryKey: ['public-services'], enabled: selectedSession.success,
+  const services = useQuery({ queryFn: getPublicServices, queryKey: ['public-services'], enabled: Boolean(selectedSession),
     retry: false, staleTime: 60_000 });
-  const card = selectedSession.success ? services.data?.find(item => (item.enabled || item.showOnHome) && item.id === selectedSession.data) : undefined;
+  const card = selectedSession ? services.data?.find(item => (item.enabled || item.showOnHome) && item.id === selectedSession) : undefined;
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
   const session = card ? serviceText(card, language, key => t(key)) : null;
-  const tariff = selectedTariff.success ? session?.tariffs[selectedTariff.data] : undefined;
+  const tariff = session && tariffIds.length === 1 ? uniqueTariff(session.tariffs, tariffIds[0]) : undefined;
+  const confirm = selectedSession && !services.isPending && tariffIds.length > 0 && !tariff;
   const subject = session ? [session.title, tariff?.name].filter(Boolean).join(' — ') : '';
   const contact = publicContact(settings.data, settings.isPending);
   const { reachable } = contact;
@@ -137,6 +139,7 @@ export function DefaultContactPage() {
         {reachable && contactCopy?.emailAction && emailHref
           ? <a className="button button--primary contact-page__action" href={emailHref}>{contactCopy.emailAction}</a> : null}
         {session && reachable ? <p className="contact-page__session">{t('gallery.servicesPage.contactContext', { session: subject })}</p> : null}
+        {confirm && reachable ? <p role="status">{t('gallery.servicesPage.confirmTariff')}</p> : null}
         <div className={settings.isPending ? 'public-data-region--pending' : undefined}>
         {contactItems.length > 0 ? (
           <dl className="contact-list">

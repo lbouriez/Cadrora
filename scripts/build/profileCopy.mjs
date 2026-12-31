@@ -32,7 +32,7 @@ export function requiredProfileKeys(site) {
     ...prefix('aboutPage', ['body', 'title', 'imageAlt']),
     ...prefix('portfolioPage', ['title', 'lead', 'emptyCollections', 'unavailable']),
     ...prefix('servicesPage', ['booking', 'bookingSite', 'closeDetails', 'contactAction', 'contactContext', 'descriptionLabel',
-      'durationLabel', 'goodToKnowLabel', 'includedLabel', 'priceLabel', 'tariffContact', 'tariffContactName', 'tariffsLabel'])];
+      'durationLabel', 'goodToKnowLabel', 'includedLabel', 'priceLabel', 'tariffContact', 'confirmTariff', 'tariffsLabel'])];
   if (site.heroAccentImageUrl && home.presentation !== 'editorial') keys.push('heroAiLabel', 'heroAiValue');
   if (home.layout) keys.push('heroEmphasis');
   if (home.layout === 'studio') keys.push('viewStory', 'studioSessionsAction', 'contactCalloutAction', 'serviceDetails', 'priceOnRequest');

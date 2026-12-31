@@ -5,7 +5,7 @@ import { ApiException } from '../../shared/errors/ApiError';
 import { MAX_SITE_SERVICES, SERVICE_VARIANT_WIDTHS } from '../../shared/constants';
 import {
   AdminServiceCardSchema, AdminServiceCardsSchema, ServiceResetSchema,
-  ServiceCardSchema, ServiceCardsSchema, ServiceCardUpdateSchema, ServiceCopySchema, ServiceCreateSchema,
+  ServiceCardSchema, ServiceCardsSchema, ServiceCardUpdateSchema, CatalogCopySchema, ServiceCreateSchema,
   ServiceIdSchema, ServiceImageUploadHeadersSchema, ServiceVariantSchema,
   ServiceImageRevisionSchema, ServiceImageUploadResponseSchema,
   HomeHeroImageSourceSchema,
@@ -13,6 +13,8 @@ import {
 import type { ServiceCard } from '../../shared/schemas';
 import { PreviousCard, PreviousCards } from '../../shared/schemas/previous';
 import { forReader } from '../http/responseFormat';
+import { CURRENT_FORMAT, FORMAT_HEADER, TARIFF_IDS_HEADER } from '../../shared/responseFormat';
+import { readServiceCopy, writeServiceCopy } from '../services/sessionTariffs';
 import { catalogConflict, catalogUpdate, checkCatalogRevision } from '../repositories/catalogEdits';
 import { applyCachePolicy } from '../middleware/cacheHeaders';
 import { contentTypeWithoutParameters } from '../services/imageUpload';
@@ -29,6 +31,7 @@ interface ServiceRow {
   enabled: number;
   show_on_home: number;
   copy_json: string | null;
+  tariff_ids: string | null;
   booking_url: string | null;
   image_revision: number;
   pending_image_revision: number | null;
@@ -75,7 +78,13 @@ async function serviceRow(db: D1Database, id: string): Promise<ServiceRow | null
   return db.prepare('SELECT * FROM site_services WHERE id = ?').bind(id).first<ServiceRow>();
 }
 
-async function listServices(db: D1Database, admin = false): Promise<ServiceCard[]> {
+// Older format-2 clients also validate each tariff strictly.
+function includeTariffIds(context: Context<AppEnv>) {
+  context.header('Vary', TARIFF_IDS_HEADER, { append: true });
+  return context.req.header(FORMAT_HEADER) === CURRENT_FORMAT && context.req.header(TARIFF_IDS_HEADER) === '1';
+}
+
+async function listServices(db: D1Database, admin = false, includeIds = false): Promise<ServiceCard[]> {
   const [cards, variants] = await Promise.all([
     db.prepare(`SELECT * FROM site_services WHERE id NOT IN ('home-hero', 'about-hero') ORDER BY sort_order, id LIMIT ${MAX_SITE_SERVICES}`).all<ServiceRow>(),
     db.prepare('SELECT service_id, revision, variant, storage_key, content_type, byte_size, width, height, checksum_sha256 FROM site_service_variants ORDER BY width').all<VariantRow>(),
@@ -91,7 +100,7 @@ async function listServices(db: D1Database, admin = false): Promise<ServiceCard[
       sortOrder: row.sort_order,
       enabled: row.enabled === 1,
       showOnHome: row.show_on_home === 1,
-      copy: row.copy_json ? ServiceCopySchema.parse(JSON.parse(row.copy_json) as unknown) : null,
+      copy: readServiceCopy(row.copy_json, includeIds ? row.tariff_ids : null),
       imageRevision: published.length ? row.image_revision : null,
       photoAlignment: row.photo_alignment,
       mobilePhotoAlignment: row.mobile_photo_alignment,
@@ -145,13 +154,18 @@ async function updateCard(db: D1Database, previous: ServiceRow, input: ReturnTyp
         id, expectedRevision, other.id, swapWith.expectedRevision);
   } else {
     let copyJson: string | null | undefined = copy === null ? null : undefined;
+    let tariffIds: string | null | undefined = copy === null ? null : undefined;
     if (copy) {
-      const original = previous.copy_json ? ServiceCopySchema.parse(JSON.parse(previous.copy_json) as unknown) : null;
-      const merged = ServiceCopySchema.safeParse({
+      const lists = [copy.fr?.tariffs, copy.en?.tariffs];
+      const identified = lists.some(list => list?.some(row => row.id));
+      const original = readServiceCopy(previous.copy_json, identified ? previous.tariff_ids : null);
+      const merged = CatalogCopySchema.safeParse({
         fr: { ...original?.fr, ...copy.fr }, en: { ...original?.en, ...copy.en },
       });
       if (!merged.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
-      copyJson = JSON.stringify(merged.data);
+      const stored = writeServiceCopy(original, merged.data, lists.some(list => list !== undefined));
+      copyJson = stored.copy_json;
+      tariffIds = stored.tariff_ids;
     }
     const visible = (enabled ?? previous.enabled) || (showOnHome ?? previous.show_on_home);
     const hasCopy = copyJson === undefined ? previous.copy_json : copyJson;
@@ -159,7 +173,7 @@ async function updateCard(db: D1Database, previous: ServiceRow, input: ReturnTyp
       throw new ApiException('SERVICE_INCOMPLETE', 'errors.invalidRequest', 409);
     }
     statement = catalogUpdate(db, 'site_services', id, expectedRevision, {
-      enabled, show_on_home: showOnHome, sort_order: sortOrder, copy_json: copyJson,
+      enabled, show_on_home: showOnHome, sort_order: sortOrder, copy_json: copyJson, tariff_ids: tariffIds,
       booking_url: bookingUrl, photo_alignment: photoAlignment,
       mobile_photo_alignment: mobilePhotoFocus ? null : mobilePhotoAlignment,
       mobile_photo_focus: mobilePhotoFocus ? JSON.stringify(mobilePhotoFocus)
@@ -177,7 +191,7 @@ async function resetExample(db: D1Database, row: ServiceRow, expectedRevision: n
   const now = new Date().toISOString();
   const availableAt = new Date(Date.parse(now) + 5 * 60_000).toISOString();
   const [write] = await db.batch([
-    db.prepare(`UPDATE site_services SET copy_json = NULL, image_revision = ?, pending_image_revision = NULL,
+    db.prepare(`UPDATE site_services SET copy_json = NULL, tariff_ids = NULL, image_revision = ?, pending_image_revision = NULL,
       photo_alignment = 'center', mobile_photo_alignment = NULL, mobile_photo_focus = NULL, booking_url = NULL, updated_at = ?
       WHERE id = ? AND is_builtin = 1 AND edit_revision = ? AND pending_image_revision IS ?`)
       .bind(row.pending_image_revision ?? row.image_revision, now, row.id, expectedRevision, row.pending_image_revision),
@@ -298,14 +312,14 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
 
   app.get('/api/v1/services', async (context) => {
     applyCachePolicy(context, 'event-public');
-    const cards = await listServices(context.env.DB);
+    const cards = await listServices(context.env.DB, false, includeTariffIds(context));
     return context.json(forReader(context, ServiceCardsSchema.parse(cards.filter(isPublicService)), PreviousCards));
   });
 
   app.get('/api/v1/admin/services', async (context) => {
     requireAdmin(context);
     applyCachePolicy(context, 'admin');
-    return context.json(forReader(context, AdminServiceCardsSchema.parse(await listServices(context.env.DB, true)), PreviousCards));
+    return context.json(forReader(context, AdminServiceCardsSchema.parse(await listServices(context.env.DB, true, includeTariffIds(context))), PreviousCards));
   });
 
   app.post('/api/v1/admin/services', async (context) => {
@@ -322,7 +336,7 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
     await context.env.DB.prepare(
       'INSERT INTO site_services (id, is_builtin, sort_order, enabled, show_on_home, copy_json, booking_url, created_at, updated_at) VALUES (?, 0, ?, 0, 0, ?, ?, ?, ?)',
     ).bind(id, order?.value ?? 0, JSON.stringify(copy), bookingUrl ?? null, now, now).run();
-    const card = (await listServices(context.env.DB, true)).find((item) => item.id === id);
+    const card = (await listServices(context.env.DB, true, includeTariffIds(context))).find((item) => item.id === id);
     if (!card) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 500);
     return context.json(forReader(context, AdminServiceCardSchema.parse(card), PreviousCard), 201);
   });
@@ -339,7 +353,7 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
     if (!previous) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 404);
     if (isReservedOwner(id.data)) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
     await updateCard(context.env.DB, previous, input.data);
-    const card = (await listServices(context.env.DB, true)).find((item) => item.id === id.data);
+    const card = (await listServices(context.env.DB, true, includeTariffIds(context))).find((item) => item.id === id.data);
     if (!card) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 500);
     return context.json(forReader(context, AdminServiceCardSchema.parse(card), PreviousCard));
   });
@@ -354,7 +368,7 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
     const input = ServiceResetSchema.safeParse(await context.req.json().catch(() => null));
     if (!input.success) throw new ApiException('CATALOG_REVISION_REQUIRED', 'errors.invalidRequest', 409);
     await resetExample(context.env.DB, row, input.data.expectedRevision);
-    const card = (await listServices(context.env.DB, true)).find((item) => item.id === id.data);
+    const card = (await listServices(context.env.DB, true, includeTariffIds(context))).find((item) => item.id === id.data);
     if (!card) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 500);
     return context.json(forReader(context, AdminServiceCardSchema.parse(card), PreviousCard));
   });
@@ -453,7 +467,7 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
         .bind(now, revision)] : []),
     ]);
     if (isReservedOwner(id.data)) return context.json(ServiceImageRevisionSchema.parse({ revision }));
-    const card = (await listServices(context.env.DB)).find((item) => item.id === id.data);
+    const card = (await listServices(context.env.DB, false, includeTariffIds(context))).find((item) => item.id === id.data);
     if (!card) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 500);
     return context.json(forReader(context, ServiceCardSchema.parse(card), PreviousCard));
   });

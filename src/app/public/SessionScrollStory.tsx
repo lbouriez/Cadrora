@@ -11,6 +11,7 @@ import { FirstFrameReveal } from './FirstFrameReveal';
 import { PublicLayout } from './PublicLayout';
 import { SessionStoryContent } from './SessionStoryContent';
 import { SessionDetailsModal } from './SessionDetailsModal';
+import { useSessionDetails } from './useSessionDetails';
 import { serviceText } from './serviceCatalog';
 import { localizedMarketingPath } from './localizedMarketingPath';
 import { siteProfile } from './siteProfile';
@@ -20,7 +21,6 @@ import { usePublicServiceCatalog } from './usePublicServiceCatalog';
 export function SessionScrollStory() {
   const { i18n, t } = useTranslation();
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [firstPhotoReady, setFirstPhotoReady] = useState(false);
   const [Slider, setSlider] = useState<typeof VerticalStorySlider | null>(null);
   const [sliderReady, setSliderReady] = useState(false);
@@ -32,7 +32,7 @@ export function SessionScrollStory() {
   const services = usePublicServiceCatalog(settings);
   const contactAvailable = showContact(settings.data, settings.isPending);
   const sessions = services.cards.filter((card) => card.showOnHome);
-  const selectedCard = sessions.find((card) => card.id === selectedId);
+  const details = useSessionDetails(sessions);
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
   useEffect(() => {
     let active = true;
@@ -63,12 +63,14 @@ export function SessionScrollStory() {
       </PublicPageIntro>
     </PublicLayout>;
   }
+  const selectedIndex = sessions.findIndex(card => card.id === details.card?.id);
+  const priorityIndex = Math.max(0, selectedIndex);
   const slides = sessions.map((card, index) => ({
     id: card.id,
     label: serviceText(card, language, (key) => t(key)).title,
     content: <SessionStoryContent card={card} heading={index === 0 ? 'h1' : 'h2'}
-      immediate={index === 0} introduction={index === 0 && siteProfile.home.sessionIntroduction !== false} onExplore={setSelectedId} onVisualReady={index === 0 ? markFirstPhotoReady : undefined}
-      photoZoom={siteProfile.home.slidePhotoZoom !== false} priority={index === 0} />,
+      immediate={index === priorityIndex} introduction={index === 0 && siteProfile.home.sessionIntroduction !== false} onExplore={details.open} onVisualReady={index === priorityIndex ? markFirstPhotoReady : undefined}
+      photoZoom={siteProfile.home.slidePhotoZoom !== false} priority={index === priorityIndex} />,
   }));
 
   return <div className="session-home">
@@ -76,9 +78,9 @@ export function SessionScrollStory() {
       <PublicLayout compactHeader={activeSlideIndex > 0} immersiveFooterVisible={ready && (siteProfile.home.immersiveFooter === 'always' || activeSlideIndex >= slides.length - 1)}>
         {Slider && sessions.length ? <Slider allowDocumentScrollAtEdges={false} className="session-story" label={t('gallery.services')}
           direction={siteProfile.home.slideDirection ?? 'vertical'}
-          interactionDisabled={!ready || Boolean(selectedCard)} onActiveIndexChange={setActiveSlideIndex}
+          selectedIndex={selectedIndex} interactionDisabled={!ready || Boolean(details.card)} onActiveIndexChange={setActiveSlideIndex}
           onReady={markSliderReady} showPagination slideClassName="session-story__panel" slides={slides} /> : null}
-        <SessionDetailsModal contactAvailable={contactAvailable} card={selectedCard ?? null} onClose={() => setSelectedId(null)} />
+        <SessionDetailsModal contactAvailable={contactAvailable} card={ready ? details.card : null} onClose={details.close} />
       </PublicLayout>
     </FirstFrameReveal>
   </div>;
