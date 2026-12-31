@@ -1,3 +1,6 @@
+import { lstatSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { featureFlagVars } from '../config/featureFlags.mjs';
 import { profileWorkerVars } from '../sites/loadProfile.mjs';
 
@@ -50,12 +53,44 @@ export function assertManifestTarget(manifest, target) {
   }
 }
 
+function initialSettingsPath(profile) {
+  const path = profile.deployment?.initialSettingsSql;
+  if (path !== undefined && path !== 'sites/' + profile.id + '/initial-settings.sql') {
+    throw new Error('Invalid site-specific initial settings path.');
+  }
+  return path;
+}
+
+// Read once before provisioning, so an absent or empty declared file cannot
+// leave a half-migrated database or silently fall back to a different seed.
+export function readInitialSettings(profile, workspace) {
+  const relative = initialSettingsPath(profile);
+  if (!relative) return undefined;
+  const path = join(workspace, relative);
+  const sql = lstatSync(path, { throwIfNoEntry: false })?.isFile() && readFileSync(path, 'utf8');
+  if (!sql || !sql.trim()) throw new Error('Missing or empty profile settings file: ' + relative);
+  return sql;
+}
+
+export function initialSettingsSql(profile, declared, resources) {
+  if (declared !== undefined) return declared;
+  // A profile without a seed inherits migration 002's Cadrora/fr identity.
+  // Initialize only a new or verified pending installation, never a live one.
+  if (resources.workerExists !== false) return undefined;
+  const language = profile.defaultLanguage ?? 'fr';
+  if (profile.name === 'Cadrora' && language === 'fr') return undefined;
+  const quote = (value) => "'" + value.replaceAll("'", "''") + "'";
+  return `UPDATE site_settings
+SET site_name = ${quote(profile.name)}, default_language = ${quote(language)},
+    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE id = 1 AND site_name = 'Cadrora' AND default_language = 'fr'
+  AND updated_at = '2026-09-20T00:00:00.000Z';`;
+}
+
 export function assertSiteTarget(profile, target, showcaseEnabled = false, profiles = [profile]) {
   if (target.instance === 'preview') throw new Error('Instance preview is reserved.');
   if (showcaseEnabled) throw new Error('The public showcase must never be seeded by an isolated instance deployment.');
-  if (profile.deployment?.initialSettingsSql && profile.deployment.initialSettingsSql !== 'sites/' + profile.id + '/initial-settings.sql') {
-    throw new Error('Invalid site-specific initial settings path.');
-  }
+  initialSettingsPath(profile);
   const pinnedInstance = profile.deployment?.instance;
   const pinnedHostname = profile.deployment?.hostname;
   if (Boolean(pinnedInstance) !== Boolean(pinnedHostname)) {

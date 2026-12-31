@@ -1,6 +1,7 @@
 // Preloaded only in an isolated test checkout. No subprocess or fetch can
 // escape to a live provider, including when the CLI changes unexpectedly.
 import childProcess from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import timers from 'node:timers/promises';
@@ -9,6 +10,12 @@ const account = process.env.CLOUDFLARE_ACCOUNT_ID;
 const worker = 'cadrora-fixture';
 const hostname = 'photos.example.org';
 const state = { domains: [], db: [], buckets: [] };
+const existing = process.env.SCENARIO === 'seedless-live';
+if (existing) {
+  state.domains.push({ id: 'domain', service: worker, hostname, zone_id: 'zone', environment: 'production' });
+  state.db.push({ name: worker, uuid: 'fixture-uuid' });
+  state.buckets.push({ name: worker + '-media' });
+}
 const deploymentId = '33333333-3333-3333-3333-333333333333';
 const versionId = '44444444-4444-4444-4444-444444444444';
 const ok = (result) => Response.json({ success: true, result, errors: [] });
@@ -30,7 +37,13 @@ childProcess.spawnSync = (command, args, options) => {
   const config = JSON.parse(readFileSync(args[args.indexOf('--config') + 1], 'utf8'));
   if (config.name !== worker || !config.no_bundle || config.routes || config.vectorize || config.r2_buckets.length !== 1
     || config.vars.SITE_ORIGIN !== 'https://' + hostname) throw new Error('Unexpected Worker config');
-  if (args[1] === 'd1') { log('d1-' + args[2]); return success; }
+  if (args[1] === 'd1') {
+    if (args[2] === 'execute' && (existing || !args.includes('--file') || !existsSync(args[args.indexOf('--file') + 1]))) {
+      throw new Error('Unexpected or missing D1 settings file');
+    }
+    log('d1-' + args[2]);
+    return success;
+  }
   if (args[1] === 'deploy') {
     state.path = args[args.indexOf('--secrets-file') + 1];
     if (!existsSync(state.path)) throw new Error('Missing release secrets');
@@ -69,6 +82,22 @@ globalThis.fetch = async (input, options) => {
   if (route === 'workers/domains') return ok(state.domains);
   if (route === 'workers/domains/records/domain' && state.domains.length === 1) {
     return ok({ ...state.domains[0], enabled: true });
+  }
+  if (existing && route === 'workers/scripts') return ok([{ id: worker, modified_on: 'today' }]);
+  if (existing && route === 'workers/scripts/' + worker + '/settings') {
+    const identity = { accountId: account, hostname, instance: 'fixture', databaseId: 'fixture-uuid', mediaBucketId: 'private-id' };
+    const vars = { CADRORA_SITE_ID: process.env.CADRORA_SITE, SITE_ORIGIN: 'https://' + hostname,
+      DEMO_SHOWCASE_ENABLED: 'false', ADMIN_AUTH_MODE: 'password',
+      CADRORA_RESOURCE_ID: createHash('sha256').update(JSON.stringify(identity)).digest('hex') };
+    return ok({ bindings: [{ type: 'd1', name: 'DB', database_id: 'fixture-uuid' },
+      { type: 'r2_bucket', name: 'MEDIA_BUCKET', bucket_name: worker + '-media' },
+      ...Object.entries(vars).map(([name, text]) => ({ type: 'plain_text', name, text }))] });
+  }
+  if (existing && route === 'd1/database/fixture-uuid/query') {
+    const { sql } = JSON.parse(options.body);
+    if (!sql.startsWith('SELECT ')) throw new Error('Unexpected database write');
+    const row = sql.includes('sqlite_master') ? { tables: 12, compatible: 1, ledger: 1 } : { applied: 1 };
+    return ok([{ success: true, results: [row] }]);
   }
   if (route === 'workers/scripts' || route === 'vectorize/v2/indexes') return ok([]);
   if (route === 'r2/buckets') {

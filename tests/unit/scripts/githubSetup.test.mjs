@@ -147,6 +147,21 @@ describe('profile and GitHub deployment setup', () => {
     expect(githubRepository('git@github.com:photographer/Cadrora.git')).toBe('photographer/Cadrora');
     for (const remote of ['https://github.com/lbouriez/Cadrora.git', 'https://token@github.com/user/repo', 'https://evil.test/user/repo', '-u origin']) expect(() => githubRepository(remote)).toThrow('githubForkRequired');
   });
+  it.each(['missing', 'empty'])('rejects a %s declared SQL file before configuring GitHub', (problem) => {
+    const f = fixture();
+    const path = join(f.root, 'sites/my-studio/initial-settings.sql');
+    if (problem === 'missing') rmSync(path);
+    else writeFileSync(path, '  \n');
+    expect(() => f.service().prepare(f.config)).toThrow('profileSettingsInvalid');
+    expect(f.calls.filter(({ executable }) => executable === 'fake-gh').map(({ args }) => args[0])).toEqual(['repo']);
+    expect(existsSync(join(f.root, '.cadrora/deployments/my-studio.json'))).toBe(false);
+  });
+  it('does not generate a mismatched identity from a modified Studio SQL template', () => {
+    const f = fixture();
+    writeFileSync(join(f.root, 'sites/studio/initial-settings.sql'), 'SELECT 1;');
+    expect(() => createStudioProfile(f.root, { id: 'lumen', name: 'Lumen', language: 'en' })).toThrow('profileSettingsInvalid');
+    expect(existsSync(join(f.root, 'sites/lumen'))).toBe(false);
+  });
   it('writes a reviewed target descriptor, scopes branch/repository and validates workflow variables', () => {
     const f = fixture(); f.service().prepare(f.config);
     expect(deploymentMatrix(f.root, f.config.repository, 'main')).toEqual([{ environment: f.config.environment }]);

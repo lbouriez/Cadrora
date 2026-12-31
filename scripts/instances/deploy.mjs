@@ -7,10 +7,12 @@ import { fileURLToPath } from 'node:url';
 import {
   assertManifestTarget,
   assertSiteTarget,
+  initialSettingsSql,
   instanceResourceNames,
   instanceUsage,
   instanceWranglerConfig,
   parseInstanceArguments,
+  readInitialSettings,
 } from './instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
 import { validAdminPair, validateSavedCredentials, validateTurnstileKeys } from '../setup/instancePreflight.mjs';
@@ -94,6 +96,7 @@ try {
   const target = { ...parseInstanceArguments(argumentsList), profile: siteId };
   const site = loadSiteProfile(siteId, workspace);
   assertSiteTarget(site, target, process.env.CADRORA_SEED_DEMO?.trim().toLowerCase() === 'true', listSiteProfiles(workspace));
+  const declaredSettings = readInitialSettings(site, workspace);
   const accountId = requiredEnvironment('CLOUDFLARE_ACCOUNT_ID');
   const apiToken = requiredEnvironment('CLOUDFLARE_API_TOKEN');
   requiredEnvironment('VITE_TURNSTILE_SITE_KEY');
@@ -167,11 +170,14 @@ try {
     await writeConfig();
   }
   setupProgress('database');
+  const settings = initialSettingsSql(site, declaredSettings, resources);
+  const settingsPath = join(instanceDirectory, 'initial-settings.sql');
+  if (settings) await writeFile(settingsPath, settings, 'utf8');
   await revalidate();
   await checkInstanceUpgrade(auth, resources);
   wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '--config', configPath, '--env=']);
-  if (site.deployment?.initialSettingsSql) {
-    wrangler(['d1', 'execute', 'DB', '--remote', '--file', site.deployment.initialSettingsSql, '--config', configPath, '--env=']);
+  if (settings) {
+    wrangler(['d1', 'execute', 'DB', '--remote', '--file', settingsPath, '--config', configPath, '--env=']);
   }
   setupProgress('publish');
   await revalidate();

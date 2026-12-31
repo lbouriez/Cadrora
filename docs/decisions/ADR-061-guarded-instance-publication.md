@@ -58,6 +58,15 @@ partial deployment requires manual investigation. Never automatically adopt
 or delete residues. The inspection command rebuilds a local backup config
 from verified attached instances and never generates credentials.
 
+## Studio settings
+
+A profile may declare its own initial settings file. Verify the path and
+read a nonempty regular file before provisioning. Run that copy after D1
+migrations on every publication. Its predicates must preserve owner edits.
+When the profile has no file, use its name and language only on the untouched
+migration-002 row of a new or verified pending installation without a Worker.
+Never infer that a live site is new from the contents of that row.
+
 ## GitHub authorization and recovery
 
 Review the branch tip, exact added, modified and deleted paths and the
