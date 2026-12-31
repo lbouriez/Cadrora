@@ -1,8 +1,8 @@
 # Mettre à jour Cadrora · Upgrade an existing site
 
-**Versions différentes.** Sauvegarder la base et faire l’essai sur une copie. Après un changement de cadrage mobile, vérifier les deux langues de l’accueil et les réponses de `/api/v1/site` et `/api/v1/admin/site`. La migration 061 conserve le texte au format historique et range les options dans des colonnes distinctes. Conserver ces colonnes au retour sur une version antérieure. Suspendre les écritures tant que cette version reste en service. Recharger les anciens onglets de gestion avant de modifier une séance ou une collection.
+**Avant de commencer**, terminez les envois et conservez une copie des modifications non enregistrées. Suivez la ligne du tableau qui correspond à votre installation.
 
-**Mixed versions.** Back up the database and test the previous Worker on a copy after the first new edits. Migration 061 keeps the legacy introduction JSON readable and stores its phone crop and demo destinations separately. Verify both `/api/v1/site` and the owner-only `/api/v1/admin/site` with and without `X-Cadrora-Format: 2`, then inspect the public Home in both languages. Keep all new columns on rollback. Pause editing while running the older code. Reinstall a compatible Worker before resuming changes. An old editor can no longer save an unversioned collection or session to the current Worker. See [mixed-version behavior](decisions/ADR-077-compatible-read-models.md).
+**Before you start**, finish any uploads and keep a copy of unsaved edits. Use the row that matches your installation.
 
 | Votre installation / Installation | Guide |
 | --- | --- |
@@ -24,6 +24,8 @@ Les coordonnées, les textes enregistrés dans l’administration et les livrais
 
 **Envois et retouches.** Suspendez les imports jusqu’à la vérification du nouveau Worker. Les migrations 057 et 059 programment le nettoyage des fichiers inachevés des lots annulés. La migration 059 protège aussi les annulations tardives et remet les retouches publiées par erreur en attente de votre choix. Si la publication s’interrompt, reprenez-la normalement sans rejouer les migrations enregistrées. Vérifiez la maintenance, les couvertures et les retouches en attente avant de rouvrir les imports. Si l’export est bloqué, suivez la [procédure de sauvegarde](backup.md) avant de poursuivre.
 
+**Accueil et séances.** Une fois la mise à jour terminée, rechargez les écrans de gestion avant de modifier une séance ou une collection. Si une autre personne a changé le même champ, relisez les deux versions avant de choisir. Vérifiez le cadrage sur téléphone, les textes de Contact et les boutons dans chaque langue.
+
 **Profil personnalisé issu de Studio.** L’assistant conserve les cinq fichiers du profil à la reprise. Deux générations ont utilisé `studio-v1`. Les nouvelles copies portent `studio-v2`. Dans une copie de travail de confiance avec les dépendances installées, lancez `npm run profile:review -- mon-studio` en remplaçant `mon-studio` par votre identifiant. Le rapport local charge votre module de profil et compare la composition réelle, les boutons, les textes français et anglais et les images au [modèle Studio](../sites/studio/). Il ne consulte ni votre compte ni les réglages enregistrés dans l’administration.
 
 Choisissez une commande proposée à la fin du rapport. Avec `--keep`, vous conservez le dessin actuel. Avec `--layout`, vous adoptez la présentation Studio en gardant vos rubriques et leur ordre. Avec `--with-work`, vous ajoutez aussi les collections publiées avec photos avant ces rubriques. Les deux dernières options demandent le code affiché lors de la comparaison. Si un fichier a changé, relancez le rapport. Une composition trop personnalisée nécessite une intégration manuelle.
@@ -40,6 +42,8 @@ Si `profile.json` déclare `deployment.initialSettingsSql`, chaque publication d
 **Previously delivered galleries.** Check the session dates and access periods of galleries still in use before releasing this version. Each day means 24 hours from the start of the session. The upgrade closes expired galleries to new requests, even for guests with an existing session. It keeps the photos. Extending the period can reopen a still-published gallery. [Take it offline](admin-guide.md) to keep it closed.
 
 **Imports and edits.** Pause imports until the new Worker is verified. Migrations 057 and 059 schedule cleanup of unfinished photos in cancelled batches. Migration 059 also handles late cancellations and returns accidentally published edits to owner review. Resume an interrupted release normally without replaying recorded migrations. Check maintenance, covers and pending edits before restarting imports. If export is blocked, follow the [recovery procedure](backup.md#english) first.
+
+**Home and sessions.** After upgrading, reload the admin pages before editing a session or a collection. When another person has changed the same field, review both versions before choosing which one to save. Check phone crops, Contact wording and buttons in each language.
 
 **Custom Studio profiles.** Resuming setup preserves all five profile files. Two generations shared `studio-v1`. New copies use `studio-v2`. In a trusted checkout with dependencies installed, run `npm run profile:review -- my-studio` with your own profile ID. The local report loads your profile module and compares the actual layout, buttons, French and English copy and images with the [Studio template](../sites/studio/). It does not access your account or saved admin settings.
 
@@ -104,6 +108,25 @@ npm run build
 ```
 
 Migrations in `migrations/` are ordered forward changes. Never reuse a filename. Review `054` for optional session links, `057` for interrupted import counters and cleanup, `058` for dated hand-offs and [`059`](decisions/ADR-075-legacy-gallery-delivery.md) for earlier deliveries. Confirm that old galleries with a time limit have the intended end date. The new access rule takes effect from the original session start. An already elapsed gallery stops serving new reads once upgraded. Review those dates before the release.
+
+### Mixed-version rehearsal
+
+**Versions différentes.** Sauvegarder la base et faire l’essai sur une copie. Après un changement de cadrage mobile, vérifier les deux langues de l’accueil et les réponses de `/api/v1/site` et `/api/v1/admin/site`. La migration 061 conserve le texte au format historique et range les options dans des colonnes distinctes. Conserver ces colonnes au retour sur une version antérieure. Suspendre les écritures tant que cette version reste en service. Recharger les anciens onglets de gestion avant de modifier une séance ou une collection.
+
+**Mixed versions.** Back up the database and test the previous Worker on a copy after the first new edits. Migration 061 keeps the legacy introduction JSON readable and stores its phone crop and demo destinations separately. Verify both `/api/v1/site` and the owner-only `/api/v1/admin/site` with and without `X-Cadrora-Format: 2`, then inspect the public Home in both languages. Keep all new columns on rollback. Pause editing while running the older code. Reinstall a compatible Worker before resuming changes. An old editor can no longer save an unversioned collection or session to the current Worker. See [mixed-version behavior](decisions/ADR-077-compatible-read-models.md).
+
+Use an isolated copy with separate storage. Compare counts and read the result in a fresh visitor session. The numbers below refer to the filenames present in the release. Gaps between them require no manual SQL.
+
+| Change | Before reopening writes |
+| --- | --- |
+| [059 · Earlier deliveries](decisions/ADR-075-legacy-gallery-delivery.md) | Compare published photo counts with the guest gallery. Check pending edits, removed covers and scheduled cleanup. Rehearse a backup and a restore after the cleanup finishes. |
+| [060 · Draft versions](decisions/ADR-074-catalog-edit-revisions.md) | Withdraw a collection in a second tab while editing its description in the first. Save the draft. The public collection and its media must stay unavailable. Check both translations. |
+| [061 · Home options](decisions/ADR-077-compatible-read-models.md) | Edit only the phone crop. Verify the previous reader and check that translating a button preserves its destination. |
+| [062 · Face index generations](decisions/ADR-078-portrait-generation.md) | Pause indexing during the upgrade. Check purge progress and owner status with the current Worker before starting a new scan. |
+| [063 · Media reservations](decisions/ADR-079-import-capacity.md) | Pause uploads until this Worker is active. On the isolated copy, check available space and the cleanup of an interrupted upload before retrying. |
+| [065 and 066 · Editable presentation](decisions/ADR-088-editable-mobile-framing-and-contact.md) | Compare Home, Contact and session pricing in both languages. Only the matching existing Atelier installation receives the targeted edits. Check that changed owner values and newer photos retain their settings. |
+
+If a release stops after the migrations, keep their history intact. Correct the failed step and resume with the same target and profile. Follow the [backup recovery procedure](backup.md) if live data is inconsistent. A Worker rollback alone leaves D1, media and scheduled work at their current state.
 
 ### Historical compatibility notes for isolated rehearsals
 

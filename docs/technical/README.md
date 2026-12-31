@@ -41,6 +41,8 @@ The September preproduction review is [`production-readiness-review-2026-09-27.m
 
 The fresh-account [Atelier Giulia deployment rehearsal](deployment-rehearsal-2026-09-25.md) records exactly which README/Cloudflare steps have been exercised, which remain unverified, and the screenshots still required.
 
+For an existing installation, use the [mixed-version rehearsal](../upgrading.md#mixed-version-rehearsal) and the [backup procedure](../backup.md). For the project showcase, follow the [release runbook](showcase-release.md), including the [anonymous guide checks](public-website.md#publishing-the-guides).
+
 ## Cross-cutting invariants
 
 - The public frontend is static; event photos are never build assets.
