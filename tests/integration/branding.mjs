@@ -5,23 +5,30 @@ const fr = 'Les lumières de la côte';
 const en = 'Light on the coast';
 const description = 'Description de collection en cours de rédaction.';
 
-export async function editHome(owner) {
+export async function publishHomePhoto(owner, editor, cover) {
+  const input = editor.locator('input[type=file]');
+  const [upload] = await Promise.all([
+    owner.waitForResponse(/\/admin\/services\/home-hero\/image\/\d+\/publish$/u),
+    cover ? input.setInputFiles(cover) : attachPhotos(input, 1, 400, 2560, 1700),
+  ]);
+  assert.ok(upload.ok(), 'Home image upload');
+  const site = await request(owner, '/api/v1/site');
+  assert.equal(site.status, 200);
+  assert.ok(site.body.homeHeroImageRevision > 0);
+  return site.body;
+}
+
+export async function editHome(owner, cover) {
   await owner.goto('/admin/settings');
   const editor = owner.locator('details.admin-service-editor').filter({ has: owner.locator('.admin-home-hero-buttons') });
   const title = editor.locator('.admin-localized-field').nth(1);
   await editor.locator('summary').click();
   await title.locator('input').first().fill(fr);
-  const [upload] = await Promise.all([
-    owner.waitForResponse(/\/admin\/services\/home-hero\/image\/\d+\/publish$/u),
-    attachPhotos(editor.locator('input[type=file]'), 1, 400, 2560, 1700),
-  ]);
-  assert.ok(upload.ok(), 'Home image upload');
+  const published = await publishHomePhoto(owner, editor, cover);
   await editor.getByText('Photo de l’introduction publiée.', { exact: true }).waitFor();
   await editor.getByText(/restent à enregistrer/u).waitFor();
   assert.equal(await editor.getByText('Introduction enregistrée.', { exact: true }).count(), 0);
   assert.equal(await title.locator('input').first().inputValue(), fr);
-  const published = (await request(owner, '/api/v1/site')).body;
-  assert.ok(published.homeHeroImageRevision > 0);
   assert.notEqual(published.homeHeroCopy?.fr?.title, fr);
 
   await title.locator('button').first().click();

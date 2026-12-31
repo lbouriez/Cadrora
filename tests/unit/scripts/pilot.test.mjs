@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
+import { SERVICE_VARIANT_WIDTHS } from '../../../src/shared/constants/index.ts';
+import { pilotPhoto } from '../../../scripts/pilot/photos.mjs';
 import { pilotModel } from '../../../scripts/pilot/metrics.mjs';
 import { pilotDocument } from '../../../scripts/pilot/build.mjs';
 
@@ -14,6 +17,13 @@ function observations() {
     return row;
   });
 }
+
+it('provides an actual kit photo wide enough for the owner homepage uploader', async () => {
+  const cover = await sharp(await pilotPhoto(0)).metadata();
+  expect(cover.format).toBe('jpeg');
+  expect(cover.width).toBeGreaterThanOrEqual(SERVICE_VARIANT_WIDTHS.large);
+  expect(cover.width / cover.height).toBe(1.5);
+});
 
 describe('independent studio pilot scoring', () => {
   it('starts blank and cannot classify a partial study', () => {

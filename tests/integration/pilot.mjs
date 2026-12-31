@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { pilotPhoto } from '../../scripts/pilot/photos.mjs';
 import { editHome } from './branding.mjs';
 import { openPilotGuests } from './pilotGuests.mjs';
 import { buildStudio, createGallery, importBatch, openStudio, publish, request } from './studio.mjs';
@@ -17,7 +18,7 @@ const scenarios = [
 
 async function prepareWebsite(owner, lang) {
   // The shared branding exercise edits both titles from the French editor.
-  await editHome(owner);
+  await editHome(owner, { name: lang === 'fr' ? 'Accueil.jpg' : 'Home.jpg', mimeType: 'image/jpeg', buffer: await pilotPhoto(0) });
   await owner.evaluate((language) => localStorage.setItem('cadrora-language', language), lang);
   await owner.goto('/admin/settings');
   await owner.locator('[name=contactEmail]').fill(contactEmail);

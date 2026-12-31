@@ -4,24 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
-import sharp from 'sharp';
+import { pilotPhoto } from './photos.mjs';
+import { publishHomePhoto } from '../../tests/integration/branding.mjs';
 import { openPilotGuests } from '../../tests/integration/pilotGuests.mjs';
 import { buildStudio, openStudio } from '../../tests/integration/studio.mjs';
-
-// Distinct colours, sun positions and numbers let participants recognise each
-// picture in a thumbnail or in the studio's list, without using client photos.
-function example(index) {
-  const sky = ['#d98a69', '#7ba7b4', '#af82a3', '#9aac7a', '#d2a556'][index];
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1600">
-    <rect width="2400" height="1600" fill="${sky}"/>
-    <circle cx="${index ? 175 + 400 * index : 1200}" cy="410" r="200" fill="#fff1ca"/>
-    <path d="M0 1250 L800 520 L1300 970 L1950 650 L2400 1150 V1600 H0" fill="#274956"/>
-    <path d="M0 1030 Q900 1470 2400 950 V1600 H0" fill="#102b38"/>
-    <text x="1200" y="1390" font-family="sans-serif" text-anchor="middle"
-      font-size="230" fill="white">${index || ''}</text>
-  </svg>`;
-  return sharp(Buffer.from(svg)).jpeg().toBuffer();
-}
 
 const { values } = parseArgs({ options: {
   slot: { type: 'string' }, lang: { type: 'string', default: 'fr' },
@@ -43,12 +29,12 @@ if (!/^[A-E]$/u.test(values.slot ?? '') || !['fr', 'en'].includes(values.lang) |
     for (let i = 0; i <= 4; i++) {
       const folder = folders[i === 0 ? 0 : i === 4 ? 2 : 1];
       const path = join(folder, i ? 'Photo-' + i + '.jpg' : fr ? 'Accueil.jpg' : 'Home.jpg');
-      await writeFile(path, await example(i), { flag: 'wx' });
+      await writeFile(path, await pilotPhoto(i), { flag: 'wx' });
       files.push(path);
     }
     studio = await openStudio({ headless: Boolean(values.check) });
     const owner = await studio.login(values.lang);
-    await openPilotGuests(studio, owner, values.lang);
+    const [guest] = await openPilotGuests(studio, owner, values.lang);
     const start = await studio.db.prepare('SELECT COUNT(*) AS total FROM events').first();
     if (start.total !== 0 || (await studio.bucket.list()).objects.length !== 0) throw new Error('isolation');
     await owner.bringToFront();
@@ -63,14 +49,25 @@ if (!/^[A-E]$/u.test(values.slot ?? '') || !['fr', 'en'].includes(values.lang) |
       await picker.setInputFiles(files);
       const valid = await picker.evaluate(async (el) => {
         const images = await Promise.all(Array.from(el.files, (file) => createImageBitmap(file)));
-        const result = images.length === 5 && images.every((image) => image.width === 2400 && image.height === 1600);
+        const result = images.length === 5 && images.every((image, i) => i === 0
+          ? image.width === 2700 && image.height === 1800 : image.width === 2400 && image.height === 1600);
         for (const image of images) image.close();
         return result;
       });
       if (!valid || studio.errors.length) throw new Error('fixtures');
+      // Only this disposable check uploads the kit's actual cover. Human sessions start empty.
+      await owner.goto('/admin/settings');
+      const editor = owner.locator('details.admin-service-editor').filter({ has: owner.locator('.admin-home-hero-buttons') });
+      await editor.locator('summary').click();
+      const { homeHeroImageRevision } = await publishHomePhoto(owner, editor, files[0]);
+      await guest.reload();
+      await guest.waitForFunction((path) => [...document.querySelectorAll('.site-hero__art img')]
+        .some((img) => img.naturalWidth > 0 && img.currentSrc.startsWith(location.origin + path)),
+        '/service-media/home-hero/' + homeHeroImageRevision + '/');
+      if (studio.errors.length) throw new Error('cover');
       console.log(fr
-        ? 'Le stockage est vide, les cinq images sont lisibles et les trois sessions sont isolées.'
-        : 'Checked empty storage, five decodable images and three isolated sessions.');
+        ? 'Les trois sessions sont isolées. Les cinq images sont lisibles et un invité voit la photo d’accueil publiée.'
+        : 'Verified three isolated sessions, five readable images and the published homepage photo in a guest session.');
     } else {
       console.log(fr
         ? 'Espace local ' + values.slot + '. Une administration connectée et deux fenêtres clientes indépendantes.'
