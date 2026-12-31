@@ -60,6 +60,12 @@ export function PublishPanel({ eventId, gallery, slug, onChanged, readOnly = fal
     onSuccess: (updated) => {
       setConfirmingOffline(false);
       setChoice(null);
+      void queryClient.invalidateQueries({ queryKey: ['admin-face-index', eventId] });
+      void queryClient.invalidateQueries({ queryKey: ['public-event'] });
+      void queryClient.invalidateQueries({ queryKey: ['public-events'] });
+      void queryClient.invalidateQueries({ queryKey: ['protected-gallery-preview'] });
+      void queryClient.invalidateQueries({ queryKey: ['public-photos'] });
+      void queryClient.invalidateQueries({ queryKey: ['public-gallery-index'] });
       onChanged?.(updated);
     },
   });

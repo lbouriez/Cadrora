@@ -78,6 +78,9 @@ function FaceSearch({ event, slug }: { event: PublicEvent; slug: string }) {
     if (preview) URL.revokeObjectURL(preview);
   }, [image, preview]);
 
+  useEffect(() => () => { embedding?.fill(0); }, [embedding]);
+  useEffect(() => () => { void engine?.release(); }, [engine]);
+
   useEffect(() => () => {
     consentGiven.current = false;
     workVersion.current++;
@@ -146,6 +149,8 @@ function FaceSearch({ event, slug }: { event: PublicEvent; slug: string }) {
     sampleRequest.current?.abort();
     sampleRequest.current = null;
     stopCamera();
+    if (fileInput.current) fileInput.current.value = '';
+    setEngine(null);
     setImage(null); setPreview(null); setFaces([]); setEmbedding(null);
     setMatches([]); setRelated([]); setSearchCompleted(false); setCursor(null);
     setBusy(false); setRelatedBusy(false); setError(null); setCameraError(null);
@@ -179,7 +184,10 @@ function FaceSearch({ event, slug }: { event: PublicEvent; slug: string }) {
     setError(null);
     try {
       const inference = engine ?? await (await import('../../browser/faces')).FaceInference.load();
-      if (!consentGiven.current || version !== workVersion.current) return;
+      if (!consentGiven.current || version !== workVersion.current) {
+        if (!engine) await inference.release();
+        return;
+      }
       setEngine(inference);
       const detected = await inference.detect(image);
       if (!consentGiven.current || version !== workVersion.current) return;
@@ -220,7 +228,10 @@ function FaceSearch({ event, slug }: { event: PublicEvent; slug: string }) {
     setError(null);
     try {
       const vector = embedding ?? await engine.embed(image, face);
-      if (!consentGiven.current || version !== workVersion.current) return;
+      if (!consentGiven.current || version !== workVersion.current) {
+        vector.fill(0);
+        return;
+      }
       setEmbedding(vector);
       const response = await searchEventFaces(slug, vector, nextCursor);
       if (!consentGiven.current || version !== workVersion.current) return;

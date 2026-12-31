@@ -81,7 +81,7 @@ export function GalleryEditor({ event, faceSearchAvailable }: { event?: Event; f
       const saved = galleryEditorFields(event ? updated : undefined);
       setValue(saved);
       markSaved(saved);
-      const keys = [['admin-events'], ['admin-event', updated.id], ['publication-summary', updated.id],
+      const keys = [['admin-events'], ['admin-event', updated.id], ['publication-summary', updated.id], ['admin-face-index', updated.id],
         ['public-event'], ['public-photos'], ['protected-gallery-preview'], ['public-events'], ['public-gallery-index']];
       await Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey })));
     },
