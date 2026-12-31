@@ -25,6 +25,8 @@ import {
   supportsSeparatePhotoDownloads,
 } from './downloadPhotos';
 import { PhotoViewer } from './PhotoViewer';
+import { selectionFence, useSelection } from '../selection/api';
+import { GuestSelection } from '../selection/GuestSelection';
 import { browserFavoritesKey, readBrowserFavorites, writeBrowserFavorites } from './browserFavorites';
 import { PublicLayout } from './PublicLayout';
 import { siteProfile } from './siteProfile';
@@ -149,6 +151,11 @@ export function GalleryPage() {
       void queryClient.invalidateQueries({ queryKey: ['public-photos', slug] });
     }
   }, [event.data, photos.data, photos.isFetching, queryClient, slug]);
+  const boardEnabled = !!event.data?.selectionQuota && event.data.access === 'protected' && event.data.retouchSelectionEnabled;
+  const controls = useSelection('guest', slug, boardEnabled && !event.isError && !photos.isError);
+  const board = controls.board;
+  const boardBusy = boardEnabled && (!board || controls.busy || controls.conflict);
+  const retouchEnabled = event.data?.access === 'protected' && event.data.retouchSelectionEnabled && !board?.submittedAt;
   const favorite = useMutation({
     mutationFn: ({ photo, liked }: { photo: PublicPhoto; liked: boolean }) => setPhotoFavorite(slug, photo.id, liked),
     onSuccess: async () => {
@@ -173,6 +180,15 @@ export function GalleryPage() {
   };
   const onToggleRetouch = (photo: PublicPhoto) => {
     if (retouch.isPending || event.data?.access !== 'protected' || !event.data.retouchSelectionEnabled) return;
+    if (boardEnabled) {
+      if (!board || boardBusy || board.submittedAt) return;
+      if (!photo.selectedForRetouch && board.photos.length === board.quota) {
+        document.getElementById('client-selection')?.scrollIntoView({ block: 'center' });
+        return;
+      }
+      controls.change({ ...selectionFence(board), action: 'choose', photoId: photo.id, selected: !photo.selectedForRetouch });
+      return;
+    }
     retouch.mutate({ photo, selected: !photo.selectedForRetouch });
   };
   const { fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = photos;
@@ -198,10 +214,14 @@ export function GalleryPage() {
     : new Set<string>(), [galleryId, browserFavorites]);
   const allPhotos = useMemo(() => {
     const loaded = photos.data?.pages.flatMap((page) => page.photos) ?? [];
+    if (board) {
+      const chosen = new Set(board.photos.map((photo) => photo.id));
+      return loaded.map((photo) => ({ ...photo, selectedForRetouch: chosen.has(photo.id) }));
+    }
     return event.data?.access === 'public'
       ? loaded.map((photo) => ({ ...photo, liked: localFavoriteIds.has(photo.id) }))
       : loaded;
-  }, [photos.data, event.data?.access, localFavoriteIds]);
+  }, [photos.data, event.data?.access, localFavoriteIds, board]);
   useEffect(() => {
     if (!galleryId || event.data?.access !== 'public') return;
     const key = browserFavoritesKey(galleryId);
@@ -248,8 +268,8 @@ export function GalleryPage() {
   const selectedPhotos = useMemo(() => allPhotos.filter((photo) => selectedIds.has(photo.id) && photo.downloadUrl), [allPhotos, selectedIds]);
   const downloadablePhotos = useMemo(() => visiblePhotos.filter((photo) => photo.downloadUrl), [visiblePhotos]);
   const supportsFolder = supportsSeparatePhotoDownloads();
-  const gridFavorites = { favoritesEnabled: Boolean(event.data), imagesEnabled: !selected, retouchEnabled: event.data?.access === 'protected' && event.data.retouchSelectionEnabled, favoritePendingId: favorite.isPending ? favorite.variables.photo.id : null, onToggleFavorite,
-    retouchPendingId: retouch.isPending ? retouch.variables.photo.id : null, onToggleRetouch };
+  const gridFavorites = { favoritesEnabled: Boolean(event.data), imagesEnabled: !selected, retouchEnabled, favoritePendingId: favorite.isPending ? favorite.variables.photo.id : null, onToggleFavorite,
+    retouchPendingId: boardBusy ? 'busy' : retouch.isPending ? retouch.variables.photo.id : null, onToggleRetouch };
 
   useEffect(() => { lastSelectedId.current = null; }, [matchesView]);
 
@@ -434,9 +454,9 @@ export function GalleryPage() {
                 </Button>
               ) : null}
             </div>
-            <p className="gallery-heading__hint">{t(event.data.access === 'protected'
+            {!boardEnabled ? <p className="gallery-heading__hint">{t(event.data.access === 'protected'
               ? event.data.retouchSelectionEnabled ? 'gallery.retouch.help' : 'gallery.favorite.shared'
-              : 'gallery.favorite.local')}</p>
+              : 'gallery.favorite.local')}</p> : null}
           </div>
         </div>
         {event.data.visibility === 'unlisted' ? <p className="gallery-notice">{t('gallery.unlisted')}</p> : null}
@@ -451,6 +471,9 @@ export function GalleryPage() {
         ) : null}
       </header>
 
+      {boardEnabled && !accessRequired && !photos.isError ? (
+        <GuestSelection key={event.data.id} galleryId={event.data.id} controls={controls} />
+      ) : null}
       {favorite.isError ? <p role="alert">{t('gallery.favorite.error')}</p> : null}
       {retouch.isError ? <p role="alert">{t('gallery.retouch.error')}</p> : null}
 
@@ -535,9 +558,9 @@ export function GalleryPage() {
           photo={selected}
           photos={matchesView ? visiblePhotos : allPhotos}
           favoriteEnabled
-          retouchEnabled={event.data.access === 'protected' && event.data.retouchSelectionEnabled}
+          retouchEnabled={retouchEnabled}
           favoritePending={favorite.isPending}
-          retouchPending={retouch.isPending}
+          retouchPending={retouch.isPending || boardBusy}
           onToggleFavorite={onToggleFavorite}
           onToggleRetouch={onToggleRetouch}
           showMetadata={event.data.showPhotoMetadata}

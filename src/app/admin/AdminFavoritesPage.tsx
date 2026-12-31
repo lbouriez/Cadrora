@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import type { AdminFavoritePhoto, Event } from '../../shared/schemas';
 import { BackLink, Button, Spinner } from '../components';
 import { choosePhotoDirectory, createPhotoZip, MAX_ZIP_PHOTOS, photoZipFilename, savePhotosSeparately, supportsSeparatePhotoDownloads } from '../public/downloadPhotos';
+import { OwnerSelection } from '../selection/OwnerSelection';
 import { useAdminAccess } from './AdminAccessContext';
 import { getFavoritePhotos, replaceFavoritePhoto } from './adminEventsApi';
 
@@ -78,6 +79,7 @@ export function AdminFavoritesPage({ event }: { event: Event }) {
       <h1>{t('admin.favorites.title', { title: event.title })}</h1>
       <p>{t('admin.favorites.description')}</p>
     </header>
+    {!readOnly && view === 'retouch' ? <OwnerSelection key={event.id} event={event} /> : null}
     <section aria-label={t('admin.favorites.listLabel')} className="admin-card">
       <div aria-label={t('admin.favorites.viewLabel')} className="admin-favorites__views" role="group">
         <Button aria-pressed={view === 'retouch'} disabled={progress !== null} onClick={() => { setZipResult(null); setView('retouch'); }} variant={view === 'retouch' ? 'primary' : 'secondary'}>{t('admin.favorites.retouchView')}</Button>

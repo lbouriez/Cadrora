@@ -14,6 +14,7 @@ import { createPhotoZip } from '../../../src/app/public/downloadPhotos';
 import type { ImportPipelineSnapshot } from '../../../src/browser/jobs';
 import { EventSchema } from '../../../src/shared/schemas';
 
+vi.mock('../../../src/app/selection/OwnerSelection', () => ({ OwnerSelection: () => null }));
 vi.mock('../../../src/app/admin/adminEventsApi', () => ({
   getFavoritePhotos: (_: string, offset: number) => Promise.resolve({
     total: 101,
