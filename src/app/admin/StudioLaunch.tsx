@@ -7,7 +7,7 @@ import { publicContact } from '../public/studioLinks';
 export function StudioLaunch({ settings }: { settings: AdminSiteSettings }) {
   const { t } = useTranslation();
   const contact = publicContact(settings);
-  const reachable = Boolean(contact.email || contact.phone);
+  const reachable = contact.reachable;
   const step = (name: string) => t(`admin.homeHero.launch.${name}`);
   return <section className="studio-launch" aria-labelledby="studio-launch-title">
     <h2 id="studio-launch-title">{step('title')}</h2>
