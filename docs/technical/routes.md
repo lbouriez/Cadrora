@@ -2,7 +2,7 @@
 
 [API guide](../api.md) · [Contracts](contracts.md#api-routes) · [Registration](../../src/server/app.ts) · [JSON error format](../../src/shared/schemas/apiError.ts)
 
-Every explicit method and path on the Hono application is listed once, including aliases, documents, redirects and binary endpoints. Static asset fallback, implicit HEAD support, middleware and the scheduled handler have separate contracts. A dash means there is no separate input object. The handler link covers path checks, headers, status codes, binding requirements and conditional responses. Schema links give the exact Zod exports for the primary query, request and response data. Successful file responses carry bytes.
+Every explicit method and path on the Hono application is listed once, including aliases, documents, redirects and binary endpoints. Static asset fallback, implicit HEAD support, middleware and the scheduled handler have separate contracts. A dash means there is no separate input object. The handler link covers path checks, headers, status codes, binding requirements and conditional responses. Schema links give the exact Zod exports for the primary query, request and response data. A comma in the Success column separates alternative results. Successful file responses carry bytes. The JSON links describe the current representations with `X-Cadrora-Format: 2`. Unmarked requests for negotiated resources use the [older projections](../decisions/ADR-077-compatible-read-models.md).
 
 | Access | Requirement |
 | --- | --- |
@@ -15,7 +15,7 @@ Every explicit method and path on the Hono application is listed once, including
 
 All administrative changes and guest selection changes require the same origin. Administrative and private responses are not shared-cacheable. Refer to the [privacy guide](../privacy.md) before enabling personal data processing.
 
-Run `npm run check:routes` to compare this table with the running router definition and verify local links and schema exports. Add a row, access scope and contracts in the same change as each new operation. The check also runs in the full unit suite.
+Run `npm run check:routes` to compare this table with the running router definition and check the linked schemas against the [typed operation contracts](../../tests/unit/server/routeContracts.ts). The check also exercises representative requests on migrated SQLite with simulated storage. Update the row and its contract together when changing an operation. The check also runs in the full unit suite.
 
 ## Public documents and metadata
 
@@ -58,7 +58,7 @@ The Home image endpoint accepts `source=hero` (default) or `source=first-session
 | --- | --- | --- | --- | --- |
 | `GET /api/v1/site` | public | — | [SiteSettingsSchema](../../src/shared/schemas/site.ts) | [public/site](../../src/server/routes/public/site.ts) |
 | `GET /api/v1/services` | public | — | [ServiceCardsSchema](../../src/shared/schemas/services.ts) | [services](../../src/server/routes/services.ts) |
-| `GET /home-hero-image/:variant` | public | [ServiceVariantSchema](../../src/shared/schemas/services.ts), [HomeHeroImageSourceSchema](../../src/shared/schemas/services.ts) | image | [services](../../src/server/routes/services.ts) |
+| `GET /home-hero-image/:variant` | public | [ServiceVariantSchema](../../src/shared/schemas/services.ts), [HomeHeroImageSourceSchema](../../src/shared/schemas/services.ts) | image, redirect | [services](../../src/server/routes/services.ts) |
 | `GET /about-hero-image/:variant` | public | [ServiceVariantSchema](../../src/shared/schemas/services.ts) | image | [services](../../src/server/routes/services.ts) |
 | `GET /service-media/:id/:revision/:variant` | public | [ServiceIdSchema](../../src/shared/schemas/services.ts), [ServiceVariantSchema](../../src/shared/schemas/services.ts) | image | [services](../../src/server/routes/services.ts) |
 | `GET /api/v1/portfolio` | public | — | [PortfolioCollectionsSchema](../../src/shared/schemas/portfolio.ts) | [portfolio](../../src/server/routes/portfolio.ts) |
@@ -131,6 +131,8 @@ The Home image endpoint accepts `source=hero` (default) or `source=first-session
 
 ## Imports
 
+The variant upload accepts JPEG or WebP for prepared copies. Only `original` also accepts PNG, and only when the import keeps originals. The original must match the declared source type and dimensions, allowing for an orientation swap.
+
 | Registered operation | Access | Input or constraints | Success | Handler |
 | --- | --- | --- | --- | --- |
 | `POST /api/v1/admin/galleries/:eventId/photo-duplicates` | owner | [PhotoDuplicateCheckRequestSchema](../../src/shared/schemas/import.ts) | [PhotoDuplicateCheckResponseSchema](../../src/shared/schemas/import.ts) | [admin/imports](../../src/server/routes/admin/imports.ts) |
@@ -139,10 +141,12 @@ The Home image endpoint accepts `source=hero` (default) or `source=first-session
 | `POST /api/v1/admin/imports/:importId/cancel` | owner | [IdSchema](../../src/shared/schemas/primitives.ts), [ImportCancelRequestSchema](../../src/shared/schemas/import.ts), [ImportCancellationSnapshotSchema](../../src/shared/schemas/import.ts) | [ImportCreateResponseSchema](../../src/shared/schemas/import.ts) | [admin/imports](../../src/server/routes/admin/imports.ts) |
 | `POST /api/v1/admin/imports/:importId/finish` | owner | [IdSchema](../../src/shared/schemas/primitives.ts), [ImportRecoverySnapshotSchema](../../src/shared/schemas/import.ts) | [ImportCreateResponseSchema](../../src/shared/schemas/import.ts) | [admin/imports](../../src/server/routes/admin/imports.ts) |
 | `POST /api/v1/admin/imports/:importId/photos` | owner | [ImportDeclarePhotosRequestSchema](../../src/shared/schemas/import.ts) | [ImportDeclarePhotosResponseSchema](../../src/shared/schemas/import.ts) | [admin/imports](../../src/server/routes/admin/imports.ts) |
-| `PUT /api/v1/admin/photos/:photoId/variants/:variant` | owner | [PhotoVariantNameSchema](../../src/shared/schemas/photo.ts), [VariantUploadHeadersSchema](../../src/shared/schemas/import.ts), bytes | [VariantUploadResponseSchema](../../src/shared/schemas/import.ts) | [admin/imports](../../src/server/routes/admin/imports.ts) |
+| `PUT /api/v1/admin/photos/:photoId/variants/:variant` | owner | [PhotoUploadVariantSchema](../../src/shared/schemas/photo.ts), [VariantUploadHeadersSchema](../../src/shared/schemas/import.ts), bytes | [VariantUploadResponseSchema](../../src/shared/schemas/import.ts) | [admin/imports](../../src/server/routes/admin/imports.ts) |
 | `POST /api/v1/admin/photos/:photoId/finalize` | owner | [FinalizePhotoRequestSchema](../../src/shared/schemas/import.ts) | [FinalizePhotoResponseSchema](../../src/shared/schemas/import.ts) | [admin/imports](../../src/server/routes/admin/imports.ts) |
 
 ## Sessions and portfolio
+
+For image publication the revision is a path parameter. A regular session returns a service card. The reserved Home and About owners (`home-hero` and `about-hero`) return only `{ revision }`. The image-revision operation returns `{ revision }` for all three owners.
 
 | Registered operation | Access | Input or constraints | Success | Handler |
 | --- | --- | --- | --- | --- |
@@ -152,7 +156,7 @@ The Home image endpoint accepts `source=hero` (default) or `source=first-session
 | `POST /api/v1/admin/services/:id/reset` | owner | [ServiceIdSchema](../../src/shared/schemas/services.ts), [ServiceResetSchema](../../src/shared/schemas/services.ts) | [AdminServiceCardSchema](../../src/shared/schemas/services.ts) | [services](../../src/server/routes/services.ts) |
 | `POST /api/v1/admin/services/:id/image-revision` | owner | [ServiceIdSchema](../../src/shared/schemas/services.ts) | [ServiceImageRevisionSchema](../../src/shared/schemas/services.ts) | [services](../../src/server/routes/services.ts) |
 | `PUT /api/v1/admin/services/:id/image/:revision/:variant` | owner | [ServiceVariantSchema](../../src/shared/schemas/services.ts), [ServiceImageUploadHeadersSchema](../../src/shared/schemas/services.ts), bytes | [ServiceImageUploadResponseSchema](../../src/shared/schemas/services.ts) | [services](../../src/server/routes/services.ts) |
-| `POST /api/v1/admin/services/:id/image/:revision/publish` | owner | [ServiceImageRevisionSchema](../../src/shared/schemas/services.ts) | [ServiceCardSchema](../../src/shared/schemas/services.ts) | [services](../../src/server/routes/services.ts) |
+| `POST /api/v1/admin/services/:id/image/:revision/publish` | owner | [ServiceIdSchema](../../src/shared/schemas/services.ts), [ServiceImageRevisionSchema](../../src/shared/schemas/services.ts) | [ServiceCardSchema](../../src/shared/schemas/services.ts), [ServiceImageRevisionSchema](../../src/shared/schemas/services.ts) | [services](../../src/server/routes/services.ts) |
 | `GET /api/v1/admin/portfolio/collections` | admin | — | [AdminPortfolioCollectionsSchema](../../src/shared/schemas/portfolio.ts) | [portfolio](../../src/server/routes/portfolio.ts) |
 | `GET /api/v1/admin/portfolio/categories` | admin | — | [PortfolioCategoriesSchema](../../src/shared/schemas/portfolio.ts) | [portfolio](../../src/server/routes/portfolio.ts) |
 | `POST /api/v1/admin/portfolio/categories` | owner | [CreatePortfolioCategorySchema](../../src/shared/schemas/portfolio.ts) | [PortfolioCategorySchema](../../src/shared/schemas/portfolio.ts) | [portfolio](../../src/server/routes/portfolio.ts) |
