@@ -46,14 +46,18 @@ export async function finishDeclaredBatch(database: D1Database, id: string, data
   ).bind(id, now, ...snapshotValues(data)).run();
 }
 
+function cancellationConditions(snapshot?: ImportRecoverySnapshot | ImportCancellationSnapshot) {
+  if (!snapshot) return { guard: '', expected: [] };
+  const expected: (string | number | null)[] = snapshotValues(snapshot);
+  if (!('variantCount' in snapshot)) return { guard: ordinaryGuard, expected };
+  expected.push(snapshot.id, snapshot.replacementPhotoId, snapshot.variantCount);
+  return { guard: cancellationGuard, expected };
+}
+
 /** Fence declarations and schedule media cleanup in one D1 transaction, from either owner action. */
 export async function cancelImports(database: D1Database, target: Cancellation, now: string): Promise<string[]> {
   const key = 'importId' in target ? target.importId : target.originalEventId;
-  const recovery = 'importId' in target ? target.recovery : undefined;
-  const snapshot = recovery && 'variantCount' in recovery ? recovery : undefined;
-  const guard = snapshot ? cancellationGuard : recovery ? ordinaryGuard : '';
-  const expected: (string | number | null)[] = recovery ? snapshotValues(recovery) : [];
-  if (snapshot) expected.push(snapshot.id, snapshot.replacementPhotoId, snapshot.variantCount);
+  const { guard, expected } = cancellationConditions('importId' in target ? target.recovery : undefined);
   const scope = 'importId' in target ? 'id = ?1' : 'event_id = ?1 AND keep_originals = 1';
   const affected = `SELECT id FROM imports WHERE ${scope} AND state = 'cancelled'`;
   const [cancelled] = await database.batch<{ id: string }>([
