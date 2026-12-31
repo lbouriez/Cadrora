@@ -42,6 +42,8 @@ for (const width of [320, 390, 768, 1440]) {
       const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: dpr });
       const page = await context.newPage();
       const images: string[] = [];
+      let releaseBundle: () => void = () => {};
+      const pendingBundle = new Promise<void>((resolve) => { releaseBundle = resolve; });
       let bundleReleased = false;
       let photoBeforeBundle = false;
       try {
@@ -59,7 +61,7 @@ for (const width of [320, 390, 768, 1440]) {
           await route.fulfill({ response, body: template.replace('</head>', () => `${hint}<script id="cadrora-initial-site" type="application/json">${json}</script></head>`) });
         });
         await page.route('**/assets/index-*.js', async route => {
-          await new Promise(resolve => setTimeout(resolve, 900));
+          await pendingBundle;
           bundleReleased = true;
           await route.continue();
         });
@@ -71,8 +73,13 @@ for (const width of [320, 390, 768, 1440]) {
         });
         const defaults: string[] = [];
         page.on('request', request => { if (request.url().includes('/home-hero-image/')) defaults.push(request.url()); });
-        await page.goto(`${baseURL}/fr/`);
+        // Block the application until the browser requests the responsive
+        // hint on its own. There is no fixed delay for the route handlers to race.
+        await page.goto(`${baseURL}/fr/`, { waitUntil: 'commit' });
+        if (preloads) await expect.poll(() => photoBeforeBundle).toBe(true);
+        releaseBundle();
         await expect(page.locator('.public-brand__name')).toHaveText('Published owner');
+        expect(bundleReleased).toBe(true);
         const photo = page.locator('.site-hero__art .progressive-photo__optimized');
         await expect(photo).toBeVisible();
         const selected = await photo.evaluate((image: HTMLImageElement) => image.currentSrc);
@@ -82,7 +89,10 @@ for (const width of [320, 390, 768, 1440]) {
         expect(images.filter(url => url === selected)).toHaveLength(1);
         expect(defaults).toEqual([]);
         await expect(photo).toHaveAttribute('sizes', '(max-width: 54rem) 95vw, (min-width: 82rem) 840px, 62vw');
-      } finally { await context.close(); }
+      } finally {
+        releaseBundle();
+        await context.close();
+      }
     });
   }
 }
