@@ -7,8 +7,8 @@ async function assertSharedImages(page: Page) {
   await assertNoHorizontalOverflow(page);
 }
 
-test('public routes and gallery viewer share the image renderer', async ({ page }, testInfo) => {
-  const language = testInfo.project.name === 'mobile-chromium' ? 'en' : 'fr';
+async function preparePublicPage(page: Page, project: string) {
+  const language = project === 'mobile-chromium' ? 'en' : 'fr';
   await page.addInitScript((value) => localStorage.setItem('cadrora-language', value), language);
   await page.route('**/api/v1/site', (route) => route.fulfill({ status: 503, body: '{}' }));
   await page.route('**/api/v1/services', (route) => route.fulfill({ status: 503, body: '{}' }));
@@ -16,8 +16,14 @@ test('public routes and gallery viewer share the image renderer', async ({ page 
     contentType: 'application/json', body: JSON.stringify({ events: [], protectedGalleries: [], nextCursor: null }),
   }));
   await mockGallery(page);
-  // Unknown URLs use static 404 documents (ADR-048), not the React photo renderer.
-  for (const path of ['/', '/services', '/about', '/contact', '/privacy', '/portfolio', '/galleries']) {
+  return language;
+}
+
+// Each route gets a fresh first visit. A previous consent choice or slow
+// document must not determine the result on a different route.
+for (const path of ['/', '/services', '/about', '/contact', '/privacy', '/portfolio', '/galleries']) {
+  test(`the public page at ${path} uses the shared image renderer`, async ({ page }, testInfo) => {
+    const language = await preparePublicPage(page, testInfo.project.name);
     await page.goto(path === '/galleries' ? path : `/${language}${path === '/' ? '/' : path}`);
     await expect(page.locator('main')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', language);
@@ -37,7 +43,11 @@ test('public routes and gallery viewer share the image renderer', async ({ page 
       await page.screenshot({ path: testInfo.outputPath('public-home.png') });
     }
     await assertSharedImages(page);
-  }
+  });
+}
+
+test('gallery grid and viewer share the image renderer', async ({ page }, testInfo) => {
+  await preparePublicPage(page, testInfo.project.name);
   await page.goto('/e/mariage-lumiere');
   await expect(page.locator('.photo-grid .progressive-photo')).toHaveCount(2);
   await assertSharedImages(page);
