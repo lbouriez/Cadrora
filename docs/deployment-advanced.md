@@ -7,6 +7,13 @@ Use only one automatic publication mechanism for each site.
 For a studio, use `npm run deploy:instance` with the intended profile and hostname.
 Generic releases through Workers Builds are reserved for the Cadrora showcase.
 
+**Updating an existing site?** Follow the [upgrade guide](upgrading.md) first.
+The instance and showcase scripts read the D1 schema and migration history.
+They stop if an older Worker may still depend on the column removed in
+[migration 021](decisions/ADR-017-remove-gallery-count-limit.md). A missing
+or inconsistent history also needs review. A newly provisioned instance
+without a previous Worker can apply every migration in order.
+
 ## Before you start
 
 Have these ready:
@@ -29,7 +36,10 @@ For a normal photographer's installation, leave `CADRORA_SEED_DEMO` unset. Cadro
 
 ## Existing-repository Cloudflare Builds
 
-Follow steps 1–12 in order for a first installation. Use **your own hostname** wherever a domain is requested; `cadrora` in the resource names below is the application name, not a requirement to own `cadrora.com`.
+These steps describe the **official Cadrora showcase**. Its production and
+preview builds use `https://cadrora.com` as their canonical origin. For your
+own domain, use the [Windows assistant](deployment.md) or the
+[isolated instance procedure](#additional-isolated-domain-or-subdomain).
 
 Use this path when `lbouriez/Cadrora` (or a fork you maintain) must remain the only source repository. Do **not** use the Deploy Button: Cloudflare's button creates a clone in a Git provider account. The Workers Builds labels below were cross-checked against Cloudflare's [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) and [Build configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) guides on 2026-09-25; Atelier Giulia's zone, R2, and Turnstile labels were [observed directly](technical/deployment-rehearsal-2026-09-25.md). The new-account Workers Builds form and screenshots remain unverified, so do not mistake this for a completed visual walkthrough of that **separate** installation path.
 
@@ -146,7 +156,7 @@ For an installation created before `AUTH_PEPPER` existed, run `npm run setup:adm
 
 `wrangler.jsonc` publishes Vite's `./dist/client` directory through the static-assets binding. It sends `/api/*`, `/media/*`, `/e/*`, `/admin`, `/admin/*`, and `/models/*` through the Worker first. Other paths, including the five marketing pages, use the static-assets binding and SPA fallback.
 
-The checked-in configuration deliberately omits the account-specific D1 ID and R2 bucket names. They are required by Wrangler for a remote binding, so the release scripts materialize an ignored `.cadrora.remote.wrangler.json` from three process/build variables, use it for migration and deploy, and remove it afterward. `wrangler.jsonc` has a production Worker (`cadrora`) and a named preview Worker (`cadrora-preview`). The preview environment explicitly redeclares its non-inherited variables, required secrets, D1 binding, and R2 bindings, so it does not point at production state.
+The checked-in configuration deliberately omits the account-specific D1 ID and R2 bucket names. They are required by Wrangler for a remote binding, so the showcase release scripts materialize an ignored `.cadrora.remote.wrangler.json` from three process/build variables, use it for migration and deploy, and remove it afterward. `wrangler.jsonc` has a production Worker (`cadrora`) and a named preview Worker (`cadrora-preview`). The preview environment explicitly redeclares its non-inherited variables, required secrets, D1 binding, and R2 bindings. Always verify preview and production identifiers are distinct.
 
 `npm run deploy` builds the production target, runs `wrangler d1 migrations apply DB --remote`, and invokes Wrangler with a temporary three-secret file. Release-script Wrangler processes set `CI=true` after the explicit `--confirm` fence, and showcase R2 uploads pass Wrangler's `--force` flag, so a Workers Build cannot stall on unavailable D1 or R2 terminal prompts. The manual release commands require an explicit target and `--confirm`; neither the local setup script nor diagnostic mode calls Cloudflare. Do not treat a command exit alone as evidence that custom hostnames, secrets, model objects, or Cron delivery work.
 
@@ -260,7 +270,7 @@ A matching name never permits takeover. Preflight checks the deployed Worker bin
 
 For a site deployed from GitHub, set `CADRORA_SITE` to its profile and supply the read permissions described below. For [studio export and local recovery](backup.md), use the dedicated backup commands. To reconstruct the local deployment configuration separately, run `node scripts/instances/inspect.mjs --instance alice --hostname alice-photography.com --confirm`. It reads the attached Worker and resources and writes only `.artifacts/instances/alice/wrangler.json` locally. It cannot recover credentials.
 
-The hostname must already belong to an active zone in the selected Cloudflare account. The root-domain Turnstile widget may cover its subdomains; otherwise add the exact hostname before deployment. Grant the [permissions for the intended operation](#cloudflare-permissions). Keep all tokens outside the repository and out of `VITE_*`.
+The hostname must already belong to an active zone in the selected Cloudflare account. Add the exact hostname to the Turnstile widget before deployment. The Windows assistant checks for that explicit entry. Grant the [permissions for the intended operation](#cloudflare-permissions). Keep all tokens outside the repository and out of `VITE_*`.
 
 Cloudflare hosting checks also cover existing Custom Domains, matching Worker Routes and exact or wildcard DNS records. Unknown, conflicting or incomplete results stop the script. Existing mail and verification records are left alone. An existing binding must already be active on the intended Worker. The installer never switches a domain from another service. If you need to move an active site, plan that migration separately with its owner. Do not remove records just to pass preflight.
 
