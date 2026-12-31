@@ -75,6 +75,19 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 describe('publishing additional photos', () => {
+  it('blocks first publication and additions at expiry but permits manual withdrawal', async () => {
+    db.exec('UPDATE events SET retention_days = 1');
+    const end = '2030-02-02T00:00:00.000Z';
+    expect(await repository.updatePublication('gallery', 'published', end)).toEqual({ status: 'expired' });
+    expect(await repository.updatePublication('gallery', 'published', now)).toMatchObject({
+      status: 'updated', summary: { accessEndsAt: end },
+    });
+    addPhoto('second');
+    expect(await repository.updatePublication('gallery', 'published', end, additions)).toEqual({ status: 'expired' });
+    expect(await repository.publicationSummary('gallery')).toMatchObject({ publishedPhotos: 1 });
+    expect(await repository.updatePublication('gallery', 'offline', end)).toMatchObject({ status: 'updated' });
+  });
+
   it.each(['published', 'unlisted'] as const)('keeps %s, grant version and directory inclusion after concurrent retries', async visibility => {
     const publish = () => repository.updatePublication('gallery', visibility, now);
     expect(await publish()).toMatchObject({ status: 'updated', summary: { publishedPhotos: 1, visibility } });

@@ -1,11 +1,15 @@
 import type { PublicationState, PublicationSummary, UpdatePublicationInput, UsageSnapshot } from '../../shared/schemas';
 import { galleryCachePurgeStatement } from '../services/galleryCachePurge';
+import { galleryDeadline } from '../../shared/galleryLifecycle';
+import { galleryWindowSql } from './galleryLifecycle';
 
 interface CountRow {
   total: number;
 }
 
 interface PublicationRow {
+  starts_at: string;
+  retention_days: number | null;
   indexing_photos: number;
   published_at: string | null;
   published_photos: number;
@@ -38,7 +42,7 @@ export interface PublicationRepository {
 
 export type PublicationUpdateResult =
   | { status: 'updated'; summary: PublicationSummary; cachePurgeJobId?: string | undefined }
-  | { status: 'not-found' | 'not-ready' | 'not-published' | 'public-disabled' | 'stale' };
+  | { status: 'not-found' | 'not-ready' | 'not-published' | 'public-disabled' | 'stale' | 'expired' };
 
 export class D1PublicationRepository implements PublicationRepository {
   constructor(private readonly database: D1Database) {}
@@ -88,6 +92,9 @@ export class D1PublicationRepository implements PublicationRepository {
     const before = await this.publicationSummary(eventId);
     if (!before) return { status: 'not-found' };
     const currentState = before.offlineAt ? 'offline' : before.visibility;
+    if (state !== 'offline' && before.accessEndsAt && Date.parse(now) >= Date.parse(before.accessEndsAt)) {
+      return { status: 'expired' };
+    }
     if (additions && (state === 'offline' || state !== currentState || before.totalPhotos !== additions.totalPhotos)) {
       return { status: 'stale' };
     }
@@ -138,6 +145,7 @@ export class D1PublicationRepository implements PublicationRepository {
         this.database.prepare(
           `UPDATE events SET visibility = ?2, offline_at = NULL, revision = revision + 1, updated_at = ?3
             WHERE id = ?1 AND deleting_at IS NULL AND visibility = ?4 AND offline_at IS ?5 AND revision = ?8
+              AND ${galleryWindowSql('events', '?9')}
               ${directoryGuard}
               AND EXISTS (
                 SELECT 1 FROM photos p ${ORDINARY_IMPORT}
@@ -147,7 +155,8 @@ export class D1PublicationRepository implements PublicationRepository {
                    AND SUM(CASE WHEN ${READY_PHOTO} THEN 1 ELSE 0 END) = ?6
                    AND SUM(CASE WHEN p.state = 'published' THEN 1 ELSE 0 END) = ?7
               )`,
-        ).bind(eventId, state, now, before.visibility, before.offlineAt, before.totalPhotos, before.publishedPhotos, before.revision ?? 0),
+        ).bind(eventId, state, now, before.visibility, before.offlineAt, before.totalPhotos, before.publishedPhotos,
+          before.revision ?? 0, Date.parse(now)),
         // Keep adjacent to the guarded event update. SQLite changes() reports
         // that single statement within this atomic D1 batch.
         this.database.prepare(
@@ -208,6 +217,8 @@ export class D1PublicationRepository implements PublicationRepository {
                 COALESCE(SUM(CASE WHEN face_state IN ('pending', 'indexing') THEN 1 ELSE 0 END), 0) AS indexing_photos,
                 (SELECT CASE WHEN visibility != 'draft' AND offline_at IS NULL THEN updated_at ELSE NULL END FROM events WHERE id = ?1) AS published_at,
                 (SELECT visibility FROM events WHERE id = ?1) AS visibility,
+                (SELECT starts_at FROM events WHERE id = ?1) AS starts_at,
+                (SELECT retention_days FROM events WHERE id = ?1) AS retention_days,
                 (SELECT revision FROM events WHERE id = ?1) AS revision,
                 (SELECT offline_at FROM events WHERE id = ?1) AS offline_at
            FROM photos p ${ORDINARY_IMPORT}
@@ -218,8 +229,10 @@ export class D1PublicationRepository implements PublicationRepository {
       .first<PublicationRow>();
     if (!row) return null;
 
+    const deadline = galleryDeadline({ startsAt: row.starts_at, retentionDays: row.retention_days });
     return {
       eventId,
+      ...(deadline !== null && Number.isFinite(deadline) ? { accessEndsAt: new Date(deadline).toISOString() } : {}),
       totalPhotos: row.total_photos,
       readyPhotos: row.ready_photos,
       revision: row.revision,

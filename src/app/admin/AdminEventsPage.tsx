@@ -570,6 +570,7 @@ export function AdminEventSettingsPage({ eventId }: { eventId: string }) {
       </header>
       <PublishPanel
         eventId={eventId}
+        gallery={event}
         slug={event.slug}
         onChanged={(updated) => {
           queryClient.setQueryData(['publication-summary', eventId], updated);

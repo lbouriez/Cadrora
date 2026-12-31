@@ -5,10 +5,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 
 import { PublishPanel } from '../../../src/app/admin/PublishPanel';
+import { adminResourceFragment } from '../../../src/app/admin/resources';
 import { i18n } from '../../../src/app/i18n';
 import type { PublicationSummary } from '../../../src/shared/schemas';
 
-beforeAll(async () => { await i18n.changeLanguage('fr'); });
+beforeAll(async () => {
+  i18n.addResourceBundle('fr', 'translation', adminResourceFragment.fr, true, true);
+  await i18n.changeLanguage('fr');
+});
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('direct gallery link in the admin publication panel', () => {
@@ -34,6 +38,17 @@ describe('ordinary gallery additions', () => {
     eventId: 'gallery-1', totalPhotos: 2, readyPhotos: 2, publishedPhotos: 1, indexingPhotos: 0,
     publishedAt: '2026-09-27T00:00:00.000Z', visibility: 'unlisted', offlineAt: null, revision: 3,
   };
+  it('shows expired availability and keeps withdrawal possible', () => {
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>
+      <PublishPanel eventId={summary.eventId} slug="test" summary={{ ...summary, accessEndsAt: '2000-01-01T00:00:00Z' }} />
+    </MemoryRouter></QueryClientProvider>);
+    expect(screen.getByText('Accès expiré')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Publier la nouvelle photo' })).toBeNull();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'published' } });
+    expect(screen.getByRole('button', { name: 'Modifier la disponibilité' })).toBeDisabled();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'offline' } });
+    expect(screen.getByRole('button', { name: 'Mettre la galerie hors ligne' })).toBeEnabled();
+  });
   it.each(['published', 'unlisted'] as const)('publishes only the displayed additions while %s', async visibility => {
     const onChanged = vi.fn();
     const result = { ...summary, visibility, revision: 4, publishedPhotos: 2 };
