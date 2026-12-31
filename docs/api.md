@@ -2,7 +2,7 @@
 
 Base path: `/api/v1`. All API failures are JSON objects with `code`, `message`, and `requestId`; `message` is an i18n key, not a guaranteed human-facing sentence. `/api/*` never falls back to SPA HTML. All admin responses are `Cache-Control: no-store`.
 
-This reference reflects routes registered by `src/server/app.ts` on 2026-09-27. Gallery HTTP routes use `/galleries` consistently. Some TypeScript and D1 identifiers still use `eventId`; those identifiers are implementation details and do not create an `/events` alias.
+The [full Worker inventory](technical/routes.md) links each registered method and path to its access rules, request and response schemas, and handler. Run `npm run check:routes` after changing the router. This guide highlights delivery workflows. Gallery HTTP routes use `/galleries` consistently. Some TypeScript and D1 identifiers still use `eventId`; those identifiers are implementation details and do not create an `/events` alias.
 
 ## Authentication
 
@@ -43,10 +43,10 @@ All these routes require a manage-capable owner session and return `no-store`; t
 
 | Method and path | Access | Input/result |
 | --- | --- | --- |
-| `GET /galleries?access=&cursor=&limit=` | Public | Lists published, online galleries enabled for public listing, newest by event date (`startsAt DESC`, then ID). `access` is `all` (default) or `public`; `limit` defaults to 24 and must be 1–48. Returns `{ events, protectedGalleries, nextCursor }`; pass `nextCursor` to load more. Protected previews contain only ID, slug, title, description, service, event date, and creation date, with no cover or photo URL. The home page uses `access=public&limit=12`. |
+| `GET /galleries?access=&cursor=&limit=` | Public | Lists published, online galleries enabled for public listing, newest by event date (`startsAt DESC`, then ID). `access` is `all` (default) or `public`; `limit` defaults to 24 and must be 1–48. Returns `{ events, protectedGalleries, nextCursor }`; pass `nextCursor` to load more. Protected cards can include ID, slug, title, description, translated copy, service, event date, creation date and an optional access deadline. No cover or photo URL is included. The home page uses `access=public&limit=12`. |
 | `GET /site` | Public | Validated public `SiteSettings` singleton, including `homeGalleries: { enabled, limit }`; the static portfolio does not depend on it. |
 | `GET /galleries/:eventId` | Public or grant | Public event metadata, or `401` for a protected event without access. `eventId` may be the stored ID or slug. |
-| `GET /galleries/:eventId/preview` | Public | Title, description, optional service, event date, and creation date of a published, online protected gallery, including one hidden from lists. No cover or photo URL. The full gallery still requires its password. |
+| `GET /galleries/:eventId/preview` | Public | The same text and identifiers as a protected card, with optional `accessEndsAt`, including unlisted online galleries. No cover or photo URL. The full gallery still requires its password. |
 | `POST /galleries/:eventId/unlock` | Public + Turnstile | `{ password, turnstileToken }`; on success `{ unlocked: true }` and an event-grant cookie. |
 | `GET /galleries/:eventId/photos?cursor=&limit=` | Public or grant | Published photos, their revisioned derived-source URLs, and a revision-bound cursor. `limit` is 1–100 and defaults to 40. |
 | `GET /admin/galleries?cursor=&limit=` | Admin | Paginated galleries, including draft, unlisted, offline, and deletion-pending. Returns `{ events, nextCursor }`, ordered by event date and ID. `limit` defaults to 24 and must be 1–48. Each item includes `storageBytes` and `photoCount`; the count excludes photo rows in `deleting` or `deleted` state. |
@@ -66,21 +66,37 @@ Gallery creation accepts:
   "startsAt": "2026-09-20T18:30:00.000Z",
   "timezone": "America/Toronto",
   "visibility": "draft",
-  "access": "public",
-  "password": "required when protected",
+  "access": "protected",
+  "password": "replace-with-a-unique-private-password",
   "allowDownloads": false,
   "faceSearchEnabled": false,
   "nearbySearchEnabled": false,
   "showPhotoMetadata": false,
-  "showOnGalleryPage": true,
+  "showOnGalleryPage": false,
   "keepOriginals": false,
   "retentionDays": null
 }
 ```
 
-Valid visibility values are `draft`, `published`, and `unlisted`; access values are `public` and `protected`. `showOnGalleryPage` defaults to `true` and controls inclusion in the site's public gallery lists, not direct-link access or photo authorization. `showPhotoMetadata` controls the authorized gallery viewer's filename, capture date/time, and dimensions panel and defaults to `false`. The capture instant comes from JPEG `DateTimeOriginal` plus its offset, or the gallery timezone when the camera omitted one; upload time is never substituted. Changing a protected password invalidates earlier grants by increasing the access version. A stale photo cursor returns `409` rather than silently changing page membership.
+Valid visibility values are `draft`, `published`, and `unlisted`; access values are `public` and `protected`. New galleries default to protected access. Omitting `showOnGalleryPage` sets it to `false` for protected galleries and `true` for public ones. Listing also requires published visibility, an enabled directory and a live access window. Access to photos and access to the link are independent of listing. `showPhotoMetadata` controls the authorized gallery viewer's filename, capture date/time, and dimensions panel and defaults to `false`. The capture instant comes from JPEG `DateTimeOriginal` plus its offset, or the gallery timezone when the camera omitted one; upload time is never substituted. Changing a protected password invalidates earlier grants by increasing the access version. A stale photo cursor returns `409` rather than silently changing page membership.
 
 `service` is optional and can be `null`, `wedding`, `family`, `portrait`, `maternity`, `brand`, `work`, `kids`, `events`, or `other`. The chosen category appears on the public gallery card.
+
+When `retentionDays` is a positive integer, `accessEndsAt` equals `startsAt` plus that many 24-hour periods. Server reads, previews, unlocks, photos, exports and media stop at that instant even for a current grant. Unlimited galleries have no deadline. Availability never depends on a scheduled cleanup. Expiry does not delete objects.
+
+### Shared retouch hand-off
+
+See [request and response types](../src/shared/schemas/selection.ts) and [ADR 063](decisions/ADR-063-shared-retouch-handoff.md). All board writes use the current `revision` and `eventRevision` and a same-origin request. Success returns `SharedSelectionSchema` with the count target, items, version and timestamps. A stale edit or mismatched count returns `409`. Reload the board and reconcile the change before retrying.
+
+| Method and path | Access | Inputs and effect |
+| --- | --- | --- |
+| `PUT /galleries/:eventId/photos/:photoId/favorite` | Current protected grant | `{ liked: boolean }`. Shared hearts do not affect the retouch quota. |
+| `PUT /galleries/:eventId/photos/:photoId/retouch-selection` | Current protected grant | `{ selected: boolean }`. Only when retouching is enabled without a quota. |
+| `GET /galleries/:eventId/selection` | Current protected grant | Returns the current active list. No access to prior versions. |
+| `PUT /galleries/:eventId/selection` | Current protected grant | `choose` with `photoId` and `selected`, `note` with `photoId` and up to 300 characters, or `submit` at the exact quota. Guests share a single list. Submission locks editing. |
+| `GET /admin/galleries/:eventId/selection?version=` | Owner | Omit the query for the current list or specify a positive historical version. Submitted names and notes survive a replacement or removal until gallery deletion. |
+| `PUT /admin/galleries/:eventId/selection` | Owner | `configure` with `quota` from 1 to 200 or `null` for unconstrained choices. `reopen` preserves the dated version and records when editing resumed. |
+| `GET /admin/galleries/:eventId/selections` | Admin | Existing paginated workspace for hearts and retouch requests. The singular endpoint above is the versioned hand-off. |
 
 ## Imports and media ingress
 
@@ -109,12 +125,14 @@ The usage endpoint is not Cloudflare billing data and is not proof that queued d
 
 | Method and path | Access | Input/result |
 | --- | --- | --- |
-| `POST /admin/photos/:photoId/faces` | Admin | Model ID, generation, expiry, and 1–100 128-number embeddings. |
+| `GET /admin/galleries/:eventId/face-index` | Owner | Progress, generation, pending purge and up to 12 remaining photo identifiers and revisions. |
+| `GET /admin/galleries/:eventId/face-index/photos/:photoId` | Owner | Prepared medium image for local indexing of an eligible gallery photo. |
+| `POST /admin/photos/:photoId/faces` | Owner | Model ID, generation, revision, expiry, and 0–100 face numbers with 128-value embeddings. An empty list records a completed scan without a detected face. |
 | `POST /galleries/:eventId/face-search` | Event access | `{ embedding, cursor? }`; possible matches and optional signed cursor. |
 | `GET /galleries/:eventId/photos/:photoId/related` | Event access | Up to four same-gallery photos before and four after the source capture instant, limited to five minutes in each direction; returns none when the source has no capture instant. |
 | `POST /admin/galleries/:eventId/purge-faces` | Admin | `202 { "queued": true }` when a purge job is queued. |
 
-These routes are registered, but they fail closed when `FACE_INDEX`, model objects, expiry state, or cursor-signing material is unavailable. See [`face-search.md`](face-search.md).
+A gallery setting permits manual processing. Public `faceSearchEnabled` requires a usable, unexpired index and the required runtime bindings. Search is withdrawn at `faceSearchExpiresAt` or earlier withdrawal. A stopped search does not remove stored photos. See [`face-search.md`](face-search.md).
 
 ## Models and media
 
@@ -124,7 +142,7 @@ These routes are registered, but they fail closed when `FACE_INDEX`, model objec
 | `GET /models/v1/face_recognition_sface_2021dec.onnx` | Public immutable | Only if the allowlisted object exists in `MODELS_BUCKET`. |
 | `GET /media/:eventId/:photoId/:revision/:variant` | Public or event grant | Streams an authorized published variant. |
 
-Media variant is one of `thumb`, `small`, `medium`, `large`, `download`, or `original`; no caller-provided storage key is accepted. Public revisioned media is immutable; protected media is private for one hour. A download variant additionally checks the event’s `allowDownloads` setting.
+Media variant is one of `thumb`, `small`, `medium`, `large`, `download`, or `original`; no caller-provided storage key is accepted. Untimed display responses use `public, max-age=60, must-revalidate` for public galleries or `private, max-age=3600` for protected galleries. Timed galleries and download/original responses use `private, no-store`. Download access is checked separately and originals must be enabled. Previously received files cannot be recalled.
 
 ## Site settings
 

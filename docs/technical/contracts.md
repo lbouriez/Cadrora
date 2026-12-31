@@ -44,90 +44,11 @@ The owner-only Maintenance workspace, typed application events, scheduler eviden
 
 ## API routes
 
-Public routes:
-
-```text
-GET    /api/v1/site
-GET    /api/v1/services
-GET    /api/v1/portfolio
-GET    /api/v1/portfolio/categories
-GET    /api/v1/portfolio/:slug
-GET    /api/v1/galleries
-GET    /api/v1/galleries/:eventId
-GET    /api/v1/galleries/:eventId/preview
-POST   /api/v1/galleries/:eventId/unlock
-GET    /api/v1/galleries/:eventId/photos?cursor=...
-PUT    /api/v1/galleries/:eventId/photos/:photoId/favorite
-POST   /api/v1/galleries/:eventId/face-search
-GET    /api/v1/galleries/:eventId/photos/:photoId/related
-GET    /media/:eventId/:photoId/:revision/:variant
-```
-
-Admin routes:
-
-```text
-POST   /api/v1/admin/login
-POST   /api/v1/admin/logout
-GET    /api/v1/admin/session
-GET    /api/v1/admin/worker-errors
-GET    /api/v1/admin/diagnostics/media?scope=galleries|services|portfolio&cursor=...
-GET    /api/v1/admin/site
-PATCH  /api/v1/admin/site
-PATCH  /api/v1/admin/site/home-hero
-POST   /api/v1/admin/site/home-hero/reset
-GET    /api/v1/admin/services
-GET    /api/v1/admin/portfolio
-GET    /api/v1/admin/portfolio/categories
-POST   /api/v1/admin/portfolio/categories
-GET    /api/v1/admin/portfolio/collections
-POST   /api/v1/admin/portfolio/collections
-GET    /api/v1/admin/portfolio/collections/:id
-PATCH  /api/v1/admin/portfolio/collections/:id
-DELETE /api/v1/admin/portfolio/collections/:id
-POST   /api/v1/admin/portfolio
-PATCH  /api/v1/admin/portfolio/:id
-PUT    /api/v1/admin/portfolio/:id/image/:variant
-POST   /api/v1/admin/portfolio/:id/publish
-DELETE /api/v1/admin/portfolio/:id
-GET    /api/v1/admin/portfolio/:id/image/:variant
-POST   /api/v1/admin/services
-PATCH  /api/v1/admin/services/:id
-POST   /api/v1/admin/services/:id/reset
-POST   /api/v1/admin/services/:id/image-revision
-PUT    /api/v1/admin/services/:id/image/:revision/:variant
-POST   /api/v1/admin/services/:id/image/:revision/publish
-GET    /api/v1/admin/galleries?limit=24&cursor=...
-GET    /api/v1/admin/galleries/:eventId
-GET    /api/v1/admin/worker-errors?before=...
-GET    /api/v1/admin/galleries/:eventId/cover-photos?offset=...
-GET    /api/v1/admin/galleries/:eventId/cover-photos/:photoId
-GET    /api/v1/admin/galleries/:eventId/originals
-POST   /api/v1/admin/galleries/:eventId/originals/cleanup
-POST   /api/v1/admin/galleries/:eventId/originals/abandon-imports
-POST   /api/v1/admin/galleries
-PATCH  /api/v1/admin/galleries/:eventId
-DELETE /api/v1/admin/galleries/:eventId
-POST   /api/v1/admin/galleries/:eventId/imports
-GET    /api/v1/admin/galleries/:eventId/import-recovery
-POST   /api/v1/admin/galleries/:eventId/photo-duplicates
-POST   /api/v1/admin/imports/:importId/cancel
-POST   /api/v1/admin/imports/:importId/photos
-PUT    /api/v1/admin/photos/:photoId/variants/:variant
-POST   /api/v1/admin/photos/:photoId/faces
-POST   /api/v1/admin/photos/:photoId/finalize
-POST   /api/v1/admin/galleries/:eventId/publish
-PUT    /api/v1/admin/galleries/:eventId/publication
-DELETE /api/v1/admin/photos/:photoId
-POST   /api/v1/admin/galleries/:eventId/purge-faces
-GET    /api/v1/admin/usage
-GET    /service-media/:id/:revision/:variant
-GET    /portfolio-media/:id/:variant
-GET    /home-hero-image/:variant
-```
+The [versioned route inventory](routes.md) is part of this contract. It names each method and path, access scope, request and response schemas or binary format, and registration module. The [operator guide](../api.md) explains workflows. `npm run check:routes` fails on missing, duplicate or stale entries and missing schema links. The full test suite applies the same comparison to the live Hono registration table.
 
 The authenticated admin gallery list returns at most 24 rows by default (`limit` accepts 1–48), ordered by descending gallery date and ascending ID. Its `nextCursor` continues the keyset page; the dedicated detail route returns one gallery. Each event includes `storageBytes`, the nonnegative sum of all recorded `photo_variants.byte_size` values for that gallery's photos. It includes prepared formats and retained originals, including rows from unfinished imports. Public gallery responses do not include this field.
 Each event also includes `photoCount`, the nonnegative count of its D1 photo rows except those in `deleting` or `deleted` state and replacement staging rows. [ADR-065](../decisions/ADR-065-publish-gallery-additions.md) keeps those rows out of publication and adds optimistic guards for same-visibility deliveries. This matches the admin publication summary's total and can include unfinished imports. Public gallery responses do not include this field.
-The owner-only Worker error list returns at most 50 newest entries per page. It records timestamp, request ID, HTTP method, route family, safe error code, and category; it excludes raw paths, exception text, headers, and payloads. The scheduled Worker deletes entries older than 30 days.
+The owner-only Worker error list returns at most 50 newest entries per page. It records timestamp, request ID, HTTP method, route family, safe error code, and category; it excludes raw paths, exception text, headers, and payloads. Application logs and scheduler history have a 90-day retention period. Reads exclude expired entries immediately. Each scheduled run physically removes up to 1,000 expired rows per table.
 The admin import-recovery response contains only pending ordinary-import photo IDs, filenames, source SHA-256 hashes, whether originals were retained, and D1-missing variant names. It grants no new media access; the existing upload and finalize routes enforce gallery and import state.
 
 All API errors are JSON `{ code, message, requestId }`. `message` is an i18n key. `/api/*` never falls back to HTML.

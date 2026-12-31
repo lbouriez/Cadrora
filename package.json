@@ -10,6 +10,7 @@
   "scripts": {
     "build": "node scripts/build/checkBrandAssets.mjs && node scripts/build/generateBrandPhotoVariants.mjs && tsc -b && vite build && node scripts/build/stripLocalSecrets.mjs && node scripts/build/generateLocalizedPages.mjs",
     "check": "npm run typecheck && npm run lint",
+    "check:routes": "vitest run tests/unit/server/routeInventory.test.ts",
     "cf-typegen": "wrangler types",
     "deploy": "node scripts/release/deploy.mjs --production --confirm",
     "deploy:instance": "node scripts/instances/deploy.mjs",

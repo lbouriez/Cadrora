@@ -24,7 +24,7 @@ The **Media checks** section offers owner-triggered R2 inventory scans for galle
 | API routing | An unknown `/api/*` path returns JSON with request ID, not index HTML | `app.notFound` implements this. |
 | Admin | `/admin` remains protected on every hostname; state-changing admin calls reject a mismatched/missing Origin | The SPA mounts login, dashboard, and import routes; verify live behavior on every hostname. |
 | Gallery | Draft is 404; protected metadata/media reject missing or stale grants | Test the exact deployed event/version. |
-| Cache | Admin `no-store`; unknown/protected content private; public revisioned media immutable | Inspect actual response headers. |
+| Cache | Admin `no-store`; unknown/protected content private; untimed public display media revalidated after 60 s, timed media and downloads private with no storage | Inspect actual response headers. |
 | Models | Only the two allowlisted `/models/v1/...` paths return immutable objects | Model objects and Vectorize binding need independent deployment confirmation. |
 | Abuse limits | Login/unlock and face-search POSTs have distinct Worker binding counters; the zone WAF rule catches larger floods | Confirm both bindings and the WAF rule on each deployed site. The current zone rules block after 30 matching requests per IP in 10 seconds for 10 seconds. Check 429 volume and legitimate shared-network use. |
 
@@ -66,4 +66,4 @@ Leave galleries available. Check feature binding/configuration, model-object int
 
 ## Backup, restore, and rollback status
 
-The repository provides neither a remote backup schedule nor a restore/rollback procedure. It also provides no versioned release workflow. Before production use, establish provider-account backup, retention, tested restore, deploy rollback, and change-approval procedures. Do not represent local `npm run setup` as a remote backup or migration rollback.
+Use the [studio backup and isolated recovery procedure](backup.md) before a release. The publication workflow verifies the tested artifact, commit and live Worker. Operators remain responsible for scheduling, protected key escrow and provider-side rollback. Before production use, establish provider-account backup, retention, tested restore, deploy rollback, and change-approval procedures. Do not represent local `npm run setup` as a remote backup or migration rollback.
