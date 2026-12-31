@@ -234,6 +234,10 @@ The shared **Public pages** block in Admin Settings > Website groups Galleries, 
 
 Public Galleries, Sessions and About links stay hidden until the settings response confirms enablement, including on settings failure. Home gallery promotions follow the same gate. Sitemap and llms omit optional Sessions/About entries when D1 settings are unknown and return no-store to avoid caching obsolete enabled entries; customer galleries remain absent from both documents in every state.
 
+The active Home renderer controls the Home settings. An introduction offers its own copy, buttons and photo. Only a renderer with a gallery section exposes the recent stories controls. A slideshow uses the ordered public Home cards, the shared session phone preview and a separately labelled fallback image for link previews. A missing catalog and an empty selection have distinct states. For the Studio introduction, both phone previews use the public aspect ratios, focal point and published sources, with an outer frame independent of the intrinsic image ratio.
+
+General public settings reuse the session-scoped tab draft, with field-by-field reconciliation on fresh reads. These drafts contain only editable settings. Credentials and files stay outside the draft. Public settings still use their existing complete PATCH, so two simultaneous writers between reads can overwrite each other. See [ADR-081](../decisions/ADR-081-admin-settings-navigation.md).
+
 The Admin Sessions menu is always available and links directly to `/admin/settings#admin-settings-services`, including when the public Sessions page is disabled. Session enablement applies to the card across Home and the optional Sessions page; Home selection remains separate. Disabling the public page never removes catalog editing.
 
 Session descriptions accept up to 1,000 characters per language. Each session accepts up to eight inclusions of 200 characters each; the existing bilingual admin editor exposes all eight inputs. Empty inclusions are omitted when saving. These limits apply through the shared schema to both admin writes and public reads; no database structure change is needed.

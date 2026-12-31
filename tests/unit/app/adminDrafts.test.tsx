@@ -8,6 +8,7 @@ import { aboutResources } from '../../../src/app/admin/aboutResources';
 import { adminResourceFragment } from '../../../src/app/admin/resources';
 import { serviceEditorResources } from '../../../src/app/admin/serviceEditorResources';
 import { ServiceCatalogEditor } from '../../../src/app/admin/ServiceCatalogEditor';
+import { uploadMarketingPhoto } from '../../../src/app/admin/uploadMarketingPhoto';
 import { clearAdminDrafts } from '../../../src/app/admin/useAdminDraft';
 import { servicePatch } from './servicePatch';
 import { i18n } from '../../../src/app/i18n';
@@ -61,6 +62,10 @@ describe('admin copy drafts and photo success messages', () => {
     const label = (key: string) => i18n.t(`admin.about.${key}`);
     const field = await screen.findByRole('textbox', { name: new RegExp(`^${label('body')}`) });
     fireEvent.change(field, { target: { value: 'My unsaved introduction' } });
+    vi.mocked(uploadMarketingPhoto).mockRejectedValueOnce(new Error('HOME_HERO_IMAGE_TOO_SMALL'));
+    fireEvent.change(screen.getByLabelText(label('photo')), { target: { files: [new File(['portrait'], 'small.jpg')] } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('2560 px');
+    expect(field).toHaveValue('My unsaved introduction');
     fireEvent.change(screen.getByLabelText(label('photo')), { target: { files: [new File(['portrait'], 'portrait.jpg', { type: 'image/jpeg' })] } });
     await screen.findByText(label('photoSaved'));
     expect(screen.queryByText(label('saved'))).toBeNull();

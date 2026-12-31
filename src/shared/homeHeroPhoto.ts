@@ -1,4 +1,4 @@
-import type { SiteSettings } from './schemas/site';
+import type { HomeHeroCopy, SiteSettings } from './schemas/site';
 
 /** Full-width on phones. A 3:2 desktop photo cropped into a 560px tall frame needs 840 source pixels.
  * The preload and renderer must use identical candidates AND sizes for cache reuse. */
@@ -14,4 +14,8 @@ export function homeHeroSources(settings?: Pick<SiteSettings,
     { url: `${path}/medium`, width: settings?.homeHeroImageMediumWidth ?? 960 },
     { url: `${path}/large`, width: settings?.homeHeroImageLargeWidth ?? 1280 },
   ];
+}
+
+export function homePhoneFocus(alignment: HomeHeroCopy['mobilePhotoAlignment'], revision?: number | null) {
+  return alignment ?? (revision ? 'center' : 'sample');
 }

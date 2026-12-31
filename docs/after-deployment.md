@@ -13,6 +13,8 @@ For installations using the GitHub wizard, `sites/<profile>/README.md` explains 
 
 ### Check three separate saves
 
+Prepare a photo at least **2,560 px wide** for Home and another of the same minimum width for the About portrait. The two small test files for the private gallery can be smaller. For a slideshow, use **Site settings → Home → Edit sessions** to choose the slides, text and phone framing. The fallback photo is for shared links only.
+
 1. In **Site settings → Home → Home introduction**, change the title without saving it. Upload your photo. **Home introduction photo published** only covers that photo. In a second browser, check for the new photo with the previous title.
 2. Open **Translations** beside the introduction fields. Review the French and English text, accessible description and buttons. Check the phone crop and choose **Save introduction**.
 3. Check the studio name and languages under **Website** and your details under **Contact**. Choose **Save public settings**. Allow a minute for cached settings, then reload Home in the second browser in every enabled language. Verify the new photo, title and contact link.

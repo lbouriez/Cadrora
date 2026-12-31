@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { uploadMarketingPhoto } from '../../../src/app/admin/uploadMarketingPhoto';
 import { clearAdminDrafts } from '../../../src/app/admin/useAdminDraft';
 import { HomeHeroEditor } from '../../../src/app/admin/HomeHeroEditor';
 import { homeHeroResources } from '../../../src/app/admin/homeHeroResources';
@@ -31,9 +32,29 @@ beforeAll(() => {
     i18n.addResourceBundle(language, 'translation', homeHeroResources[language], true, true);
   }
 });
-afterEach(() => { cleanup(); clearAdminDrafts(); vi.unstubAllGlobals(); });
+afterEach(async () => { cleanup(); clearAdminDrafts(); vi.unstubAllGlobals(); await i18n.changeLanguage('fr'); });
 
 describe('Home introduction editor', () => {
+  it.each(['fr', 'en'] as const)('explains the minimum width before and after a small upload and keeps the %s draft', async language => {
+    await i18n.changeLanguage(language);
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.mocked(uploadMarketingPhoto).mockRejectedValueOnce(new Error('HOME_HERO_IMAGE_TOO_SMALL'));
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><HomeHeroEditor enabledLanguages={['fr', 'en']}
+      primaryLanguage={language} readOnly={false} settings={settings} /></QueryClientProvider>);
+    fireEvent.click(screen.getByText(i18n.t('admin.homeHero.sectionTitle')));
+    const title = screen.getByRole('textbox', { name: language === 'fr' ? 'Titre · Français' : 'Title · English' });
+    fireEvent.change(title, { target: { value: 'New title' } });
+    expect(screen.getByText(/2560 px/)).toBeVisible();
+    fireEvent.change(container.querySelector('input[type=file]')!, { target: { files: [new File(['test'], 'pic.jpg')] } });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(language === 'fr' ? 'trop étroite' : 'too narrow');
+    expect(alert).toHaveTextContent('2560 px');
+    expect(alert).not.toHaveTextContent(/traduct|translat/i);
+    expect(title).toHaveValue('New title');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('publishes the image separately and preserves the unsaved introduction', async () => {
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetchMock);

@@ -13,7 +13,7 @@ import type { AdminServiceCard, Language, ServiceCard, ServiceCopy, ServicePhoto
 import { Button, Input, Select, Spinner } from '../components';
 import { siteProfile } from '../public/siteProfile';
 import { ServicePhoto } from '../public/ServicePhoto';
-import { SessionStoryContent } from '../public/SessionStoryContent';
+import { SessionPhonePreview } from './SessionPhonePreview';
 import { LocalizedTextField } from './LocalizedTextField';
 import { uploadMarketingPhoto } from './uploadMarketingPhoto';
 import { PhotoCompressionField } from './PhotoCompressionField';
@@ -292,11 +292,7 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
             <figure><figcaption>{t('admin.serviceEditor.desktopPreview')}</figcaption>
               <div className="admin-service-framing__default"><ServicePhoto card={previewCard} className="admin-service-editor__preview" sizes="320px" framing="desktop" immediate /></div>
             </figure>
-            <figure><figcaption>{t('admin.serviceEditor.mobilePreview')}</figcaption>
-              <div className="session-story session-story--preview"><div className="session-story__panel">
-                <SessionStoryContent card={previewCard} immediate preview />
-              </div></div>
-            </figure>
+            <SessionPhonePreview card={previewCard} />
           </div> : null}
         </fieldset>
         {!card.isBuiltin && !card.imageRevision ? <p className="field__hint">{t('admin.serviceEditor.photoRequired')}</p> : null}
