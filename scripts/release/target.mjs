@@ -40,12 +40,18 @@ export function runWrangler(argumentsList, environment = process.env) {
   // Wrangler invocations as CI so D1 never waits for an unavailable terminal
   // confirmation inside Cloudflare Workers Builds.
   const nonInteractiveEnvironment = { ...environment, CI: 'true' };
+  const json = argumentsList.includes('--json');
   const result = spawnSync(process.execPath, [wranglerPath, ...argumentsList], {
     env: nonInteractiveEnvironment,
-    stdio: 'inherit',
+    stdio: json ? 'pipe' : 'inherit',
+    encoding: 'utf8',
   });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`Wrangler exited with status ${String(result.status ?? 1)}.`);
+  if (json) {
+    try { return JSON.parse(result.stdout); }
+    catch { throw new Error('Wrangler returned an unreadable D1 response. Check the selected account and binding.'); }
+  }
 }
 
 export function runNpmBuild(cloudflareEnv) {

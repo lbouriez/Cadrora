@@ -16,6 +16,7 @@ import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
 import { validAdminPair, validateSavedCredentials, validateTurnstileKeys } from '../setup/instancePreflight.mjs';
 import { prepareRemoteSecrets } from '../release/remoteConfig.mjs';
 import { buildEnvironment } from '../release/buildEnvironment.mjs';
+import { checkInstanceUpgrade } from '../release/migrationSafety.mjs';
 import { prepareArtifact, applyBuiltWorker, verifyArtifact } from './artifact.mjs';
 import { activeVersion, releaseMessage, verifyServing } from './releaseProof.mjs';
 import { prepareModels, syncModels } from './modelObjects.mjs';
@@ -111,6 +112,7 @@ try {
     || existsSync(join(instanceDirectory, 'admin-credentials.env'));
   if (manifest && !hasCredentials) throw new Error('Restore the original administrator credentials before publishing.');
   const plan = await inspectResources(auth, host, target, { manifest, hasCredentials, faceSearch: process.env.CADRORA_FACE_SEARCH || undefined });
+  await checkInstanceUpgrade(auth, plan);
   const credentials = await ensureCredentials(instanceDirectory);
 
   const buildEnv = buildEnvironment(process.env, { CADRORA_SITE: siteId, CADRORA_HOSTNAME: target.hostname,
@@ -162,6 +164,7 @@ try {
   }
   setupProgress('database');
   await revalidate();
+  await checkInstanceUpgrade(auth, resources);
   wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '--config', configPath, '--env=']);
   if (site.deployment?.initialSettingsSql) {
     wrangler(['d1', 'execute', 'DB', '--remote', '--file', site.deployment.initialSettingsSql, '--config', configPath, '--env=']);

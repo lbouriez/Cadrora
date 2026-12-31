@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { inspectResources } from '../instances/resources.mjs';
 import { inspectHostname } from '../instances/domain.mjs';
+import { checkInstanceUpgrade } from '../release/migrationSafety.mjs';
 import { assertManifestTarget, instanceResourceNames, parseInstanceArguments } from '../instances/instanceConfig.mjs';
 
 // Keep the wire format in sync with src/server/auth/password.ts. Existing
@@ -60,6 +61,7 @@ export async function checkInstallation({ target, environment = process.env, wor
   const plan = await inspectResources({ accountId, token, fetcher }, host, { ...target, profile: environment.CADRORA_SITE }, {
     manifest, hasCredentials, faceSearch: environment.CADRORA_FACE_SEARCH || undefined,
   });
+  await checkInstanceUpgrade({ accountId, token, fetcher }, plan);
   return { host, plan };
 }
 

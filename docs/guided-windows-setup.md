@@ -45,8 +45,10 @@ You do not need to prepare Cloudflare keys first: the assistant guides those ste
    Turnstile requires a temporary user token when using an account-owned
    publication token. The assistant never saves that temporary value.
    Before configuring GitHub, the installer checks DNS, Worker Routes and Custom
-   Domains. Unknown or occupied names stop publication. Existing websites are
-   never replaced by this flow.
+   Domains. Unknown or occupied names stop publication. On an existing Worker,
+   setup also checks the D1 schema and migration history using read-only SQL.
+   If migration 021 is missing or inconsistent, follow the
+   [staged upgrade guidance](upgrading.md) before resuming.
 5. Shows the fork, branch, profile, hostname, GitHub environment and exact files
    to commit. Check A for additions, M for modifications and D for deletions.
    A rename shows both paths. Local changes outside this scope or a different
