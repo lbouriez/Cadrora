@@ -8,14 +8,15 @@ const atelier = process.env.CADRORA_SITE === 'atelier-giulia';
 for (const language of ['fr', 'en'] as const) {
   test(`Home copy and actions stay clear in ${language}`, async ({ page }) => {
     await simulateMissingHomeSnapshot(page);
-    await page.route('**/api/v1/site', (route) => route.fulfill({ json: {
+    const settings = {
       siteName: atelier ? 'Atelier Giulia' : 'Cadrora', defaultLanguage: 'fr', enabledLanguages: ['fr', 'en'],
       contactEmail: null, contactPhone: null, contactAddress: null, serviceArea: null,
       map: { centerLatitude: null, centerLongitude: null, radiusKm: null },
       enabledServices: ['wedding', 'family', 'corporate', 'children'], analyticsMeasurementId: null, themeMode: 'light',
       galleryDirectoryEnabled: !atelier, sessionsPageEnabled: true, homeGalleries: { enabled: false, limit: 6 },
       updatedAt: '2026-10-19T00:00:00.000Z',
-    } }));
+    };
+    await page.route('**/api/v1/site', (route) => route.fulfill({ json: settings }));
     await page.route('**/api/v1/services', (route) => route.fulfill({ status: 503 }));
     await page.goto(`/${language}/`);
     await expect(page.locator('.site-startup')).toHaveCount(0);
@@ -49,7 +50,10 @@ for (const language of ['fr', 'en'] as const) {
       await expect(page.locator('#installation').getByRole('link', { name: /macOS/ }))
         .toHaveAttribute('href', root + 'docs/deployment-advanced.md');
       await expect(page.locator('#installation a[href$="/LICENSE.md"]')).toBeVisible();
-      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await page.evaluate(() => {
+        history.replaceState(history.state, '', location.pathname);
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
       const gallery = { ...publicEvent, slug: 'lumiere-et-promesses', title: 'Lumière et promesses',
         faceSearchEnabled: false, nearbySearchEnabled: false, retentionDays: null };
       const api = '**/api/v1/galleries/lumiere-et-promesses';
@@ -68,6 +72,20 @@ for (const language of ['fr', 'en'] as const) {
       await expect(heroLink).toHaveAccessibleName(french ? 'Ouvrir la galerie démo' : 'Open demo gallery');
       await expect(heroLink).toHaveAttribute('href', '/e/lumiere-et-promesses');
       await expect(page.locator('.site-hero figcaption a')).toHaveAttribute('href', '/e/lumiere-et-promesses');
+      // A saved introduction can retain the primary action and caption alongside owner edits.
+      const fr = { label: 'Photo', title: 'Notre vitrine', description: 'Une introduction.', imageAlt: 'Couple',
+        caption: 'Galerie de démonstration' };
+      const en = { label: 'Photography', title: 'Our showcase', description: 'An introduction.', imageAlt: 'Couple',
+        caption: 'Demo gallery' };
+      await page.route('**/api/v1/site', route => route.fulfill({ json: { ...settings, homeHeroCopy: { fr, en, buttons: [
+        { href: '#demo', labels: { fr: 'Ouvrir la galerie démo', en: 'Open demo gallery' }, variant: 'primary' },
+        { href: '#installation', labels: { fr: 'Mon guide', en: 'My guide' }, variant: 'secondary' },
+      ] } } }));
+      await page.reload();
+      await expect(page.locator('.site-hero h1')).toHaveText(french ? fr.title : en.title);
+      await expect(heroLink).toHaveAttribute('href', '/e/lumiere-et-promesses');
+      await expect(page.locator('.site-hero figcaption a')).toHaveAttribute('href', '/e/lumiere-et-promesses');
+      await expect(page.locator('.site-hero .button--secondary')).toHaveAccessibleName(french ? 'Mon guide' : 'My guide');
       await heroLink.click();
       await expect(page.locator('input[type="password"]')).toHaveCount(0);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(gallery.title);
