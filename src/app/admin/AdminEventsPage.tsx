@@ -138,11 +138,7 @@ export function AdminEventSettingsPage({ eventId }: { eventId: string }) {
         eventId={eventId}
         gallery={event}
         slug={event.slug}
-        onChanged={(updated) => {
-          queryClient.setQueryData(['publication-summary', eventId], updated);
-          void queryClient.invalidateQueries({ queryKey: ['admin-events'] });
-          void queryClient.invalidateQueries({ queryKey: ['admin-event', eventId] });
-        }}
+        onChanged={(updated) => queryClient.setQueryData(['publication-summary', eventId], updated)}
         readOnly={readOnly}
         summary={publication.data}
       />

@@ -71,6 +71,10 @@ async function deliver(studio, owner, { mode, password }) {
     const media = await request(client, path);
     assert.ok(media.status === 200 && media.bytes > 0);
   }
+  await owner.locator('.admin-shell__nav a[href="/admin/galleries"]').click();
+  const row = owner.locator('.admin-event-row').filter({ has: owner.locator('a[href$="/' + gallery.id + '/import"]') });
+  await row.locator('.admin-event-row__badge').filter({ hasText: /^2 photos$/iu }).waitFor();
+  await row.locator('a[href$="/e/' + gallery.slug + '"], button').first().waitFor();
   await checkClosed(studio, client, gallery, photo);
   await client.close();
   console.log(mode, 'two batches and idempotent retry, visibility and access unchanged, expired access denied, objects retained');

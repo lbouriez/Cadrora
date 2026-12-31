@@ -69,7 +69,11 @@ describe('ordinary gallery additions', () => {
     const result = { ...summary, visibility, revision: 4, publishedPhotos: 2 };
     const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json(result));
     vi.stubGlobal('fetch', request);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
+    client.setQueryData(['admin-events'], []);
+    client.setQueryData(['admin-event', summary.eventId], { revision: 3 });
+    client.setQueryData(['admin-event', 'other'], { revision: 1 });
+    render(<QueryClientProvider client={client}><MemoryRouter>
       <PublishPanel eventId={summary.eventId} slug="test" summary={{ ...summary, visibility }} onChanged={onChanged} />
     </MemoryRouter></QueryClientProvider>);
     expect(screen.getByText('Photos publiées').nextElementSibling).toHaveTextContent('1');
@@ -82,6 +86,9 @@ describe('ordinary gallery additions', () => {
       body: JSON.stringify({ state: visibility, additions: { totalPhotos: 2, publishedPhotos: 1, revision: 3 } }),
     }));
     expect(onChanged).toHaveBeenCalledWith(result);
+    expect(client.getQueryState(['admin-events'])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(['admin-event', summary.eventId])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(['admin-event', 'other'])?.isInvalidated).toBe(false);
   });
 
   it('refuses incomplete or read-only additions and hides the action for offline galleries', () => {

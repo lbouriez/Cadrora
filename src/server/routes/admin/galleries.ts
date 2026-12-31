@@ -107,16 +107,19 @@ function adminCursor(row: AdminEventRow): string {
     .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/u, '');
 }
 
-async function originalStatus(database: D1Database, eventId: string) {
+async function originalStatus(database: D1Database, eventId: string, reconcile = false) {
+  // A settings cancellation can commit even if its response never reaches
+  // the browser. Only a managing owner may reconcile the cancelled IDs.
+  const cancelled = reconcile ? ", json_group_array(id) FILTER (WHERE state = 'cancelled') AS cancelled" : '';
   const [files, imports, job] = await Promise.all([
     database.prepare(
       `SELECT COUNT(*) AS count, COALESCE(SUM(v.byte_size), 0) AS bytes FROM photo_variants v
        JOIN photos p ON p.id = v.photo_id WHERE p.event_id = ?1 AND v.variant = 'original'`,
     ).bind(eventId).first<OriginalStatusRow>(),
     database.prepare(
-      `SELECT COUNT(*) AS count FROM imports WHERE event_id = ?1 AND keep_originals = 1
-       AND state NOT IN ('completed', 'cancelled')`,
-    ).bind(eventId).first<{ count: number }>(),
+      `SELECT COUNT(*) FILTER (WHERE state <> 'cancelled') AS count${cancelled}
+       FROM imports WHERE event_id = ?1 AND keep_originals = 1 AND state <> 'completed'`,
+    ).bind(eventId).first<{ count: number; cancelled?: string }>(),
     database.prepare(
       `SELECT id, state FROM maintenance_jobs WHERE kind = 'delete_gallery_originals'
        AND json_extract(payload_json, '$.eventId') = ?1 AND state IN ('pending', 'running', 'failed')
@@ -124,6 +127,8 @@ async function originalStatus(database: D1Database, eventId: string) {
     ).bind(eventId).first<OriginalJobRow>(),
   ]);
   return { count: files?.count ?? 0, bytes: files?.bytes ?? 0, activeImports: imports?.count ?? 0,
+    ...(reconcile && imports?.cancelled && imports.cancelled !== '[]'
+      ? { cancelledImportIds: JSON.parse(imports.cancelled) as unknown } : {}),
     cleanupState: job?.state ?? 'idle', jobId: job?.id };
 }
 
@@ -199,7 +204,8 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     if (!eventId.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
     const event = await findEvent(context.env.DB, eventId.data);
     if (!event || event.deletingAt) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
-    return context.json(AdminOriginalsStatusSchema.parse(await originalStatus(context.env.DB, event.id)));
+    const owner = context.get('auth').admin?.access === 'manage';
+    return context.json(AdminOriginalsStatusSchema.parse(await originalStatus(context.env.DB, event.id, owner)));
   });
 
   routes.post('/galleries/:eventId/originals/cleanup', async (context) => {

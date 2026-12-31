@@ -17,9 +17,27 @@ export function OriginalsCleanupPanel({ event }: { event: Event }) {
   const [open, setOpen] = useState(false);
   const [abandonOpen, setAbandonOpen] = useState(false);
   const [localError, setLocalError] = useState(false);
+  const reconcile = async (ids?: string[]) => {
+    if (readOnly || !ids?.length) return;
+    try {
+      const journal = await IndexedDbImportJournal.open();
+      try {
+        await journal.clearCancelled(event.id, ids, true);
+      } finally {
+        journal.close();
+      }
+      setLocalError(false);
+    } catch {
+      setLocalError(true);
+    }
+  };
   const status = useQuery({
     queryKey: ['admin-originals', event.id],
-    queryFn: () => getOriginalsStatus(event.id),
+    queryFn: async () => {
+      const result = await getOriginalsStatus(event.id);
+      await reconcile(result.cancelledImportIds);
+      return result;
+    },
     refetchInterval: (query) => query.state.data?.cleanupState === 'pending' || query.state.data?.cleanupState === 'running' ? 5_000 : false,
   });
   const cleanup = useMutation({
@@ -31,18 +49,19 @@ export function OriginalsCleanupPanel({ event }: { event: Event }) {
   });
   const abandon = useMutation({
     mutationFn: () => abandonOriginalImports(event.id),
-    onSuccess: async ({ cancelledImportIds }) => {
+    onSuccess: async (result) => {
+      await reconcile(result.cancelledImportIds);
+      queryClient.setQueryData(['admin-originals', event.id], result);
       setAbandonOpen(false);
-      if (cancelledImportIds?.length) {
-        try {
-          const journal = await IndexedDbImportJournal.open();
-          await journal.clearCancelled(event.id, cancelledImportIds, true);
-          setLocalError(false);
-        } catch {
-          setLocalError(true);
-        }
-      }
-      const keys = [['admin-originals', event.id], ['publication-summary', event.id],
+    },
+    onError: async () => {
+      // Never repeat a destructive request automatically. A fresh read can
+      // confirm the result after a lost acknowledgement, even after reload.
+      const fresh = await status.refetch();
+      if (fresh.isSuccess && fresh.data.activeImports === 0) setAbandonOpen(false);
+    },
+    onSettled: async () => {
+      const keys = [['publication-summary', event.id],
         ['admin-event', event.id], ['admin-cover-photos', event.id], ['admin-events']];
       await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     },

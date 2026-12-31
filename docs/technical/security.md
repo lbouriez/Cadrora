@@ -20,6 +20,10 @@ This guide summarizes engineering constraints; executable auth and authorization
 - Unknown content classification is private and not cached.
 - Vectorize absence disables facial features without blocking core galleries.
 
+## Renewing an owner session
+
+The admin app uses one same-origin Web Lock for session refresh and logout. Each tab waits for the other tab’s response before sending a request with the shared HttpOnly cookie. Browsers without access to Web Locks confirm a 401 on the session read once after a short delay. The Worker must still verify every request. A confirmed refusal clears drafts and returns to login. A transport failure or temporary outage presents a retry action. Explicit logout clears drafts and cached owner queries. A later response from a previous session cannot restore its drafts.
+
 ## Sensitive data
 
 Never commit, log, or expose passwords, secret hashes, session tokens, event credentials, raw vectors, selfies, face coordinates, private EXIF, or production binding identifiers. Request logs use request IDs and stable error codes, not sensitive payloads.

@@ -167,6 +167,26 @@ describe('D1 import lifecycle', () => {
     expect(data.sqlite.prepare("SELECT state FROM photos WHERE id='photo-1'").get()?.state).toBe('published');
   });
 
+  it('recovers lost original-cancellation receipts on owner reads without exposing them to demos', async () => {
+    const { db, sqlite } = data;
+    sqlite.exec(`INSERT INTO imports (id, event_id, state, total_photos, keep_originals, created_at, updated_at)
+      SELECT 'ordinary', event_id, 'cancelled', 1, 0, created_at, updated_at FROM imports WHERE id = 'batch';`);
+    await cancelImports(db, { originalEventId: 'event-1' }, startsAt);
+    // A replay affects no new imports, so the original response cannot be reconstructed from changes().
+    expect(await cancelImports(db, { originalEventId: 'event-1' }, startsAt)).toEqual([]);
+    async function status(access: 'manage' | 'read-only') {
+      const app = new Hono<AppEnv>();
+      app.use('*', mockAdmin({ access }));
+      registerAdminEventRoutes(app);
+      const result = await app.request('/api/v1/admin/galleries/event-1/originals', {}, { DB: db });
+      expect(result.status).toBe(200);
+      return result.json<unknown>();
+    }
+    expect(await status('manage')).toMatchObject({ activeImports: 0, cancelledImportIds: ['batch'] });
+    expect(await status('read-only')).not.toHaveProperty('cancelledImportIds');
+    expect(readStats()).toMatchObject({ state: 'cancelled', deleting: 2, jobs: 2 });
+  });
+
   it('offers the 50 ready photos of a 51-photo batch after loss of its journal and waits for confirmation', async () => {
     const send = recoveryApp();
     data.sqlite.exec(`UPDATE imports SET total_photos = 51, completed_photos = 50, keep_originals = 0 WHERE id = 'batch';
@@ -211,6 +231,12 @@ describe('D1 import lifecycle', () => {
       expect((await send('imports/batch/cancel', { recovery })).status).toBe(200);
       expect(readStats()).toMatchObject({ state: 'cancelled', deleting: 2, jobs: 2 });
     }
+  });
+
+  it('counts both initially pending photos when their first finalizations arrive together', async () => {
+    expect(readStats()).toMatchObject({ state: 'processing', completed_photos: 0, ready: 0, total: 2 });
+    await Promise.all(['photo-2', 'photo-3'].map((id) => finalizeImportPhoto(data.db, id, 'batch', startsAt)));
+    expect(readStats()).toMatchObject({ state: 'completed', completed_photos: 2, ready: 2, total: 2 });
   });
 
   it('counts each first transition only once and ignores late cancellations after completion', async () => {

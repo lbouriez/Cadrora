@@ -55,11 +55,14 @@ export function PublishPanel({ eventId, gallery, slug, onChanged, readOnly = fal
       if (error.message === 'PUBLICATION_CHANGED') {
         setChoice(null);
         void queryClient.invalidateQueries({ queryKey: ['publication-summary', eventId] });
+        void queryClient.invalidateQueries({ queryKey: ['admin-event', eventId] });
       }
     },
     onSuccess: (updated) => {
       setConfirmingOffline(false);
       setChoice(null);
+      void queryClient.invalidateQueries({ queryKey: ['admin-events'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-event', eventId] });
       void queryClient.invalidateQueries({ queryKey: ['admin-face-index', eventId] });
       void queryClient.invalidateQueries({ queryKey: ['public-event'] });
       void queryClient.invalidateQueries({ queryKey: ['public-events'] });

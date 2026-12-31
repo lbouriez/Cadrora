@@ -21,7 +21,11 @@ The root Worker registers `registerAdminImportRoutes` from `src/server/routes/ad
 
 `adminImportResources` from `src/app/admin/ImportResources.ts` must be merged into the root i18next resources before the screen is mounted. The package does not own public `/` or `/contact` routes.
 
+The import page refreshes the publication summary after each declared chunk and when activity stops. It also marks the gallery list, cover choices, original-file status and selections stale so the next visit reads current data. Publishing from settings or import refreshes the gallery revision and list.
+
 ## Limits and recovery
+
+If a settings cancellation loses its response, the app reads the original-file status again. The owner response can include `cancelledImportIds` for original-file batches already cancelled in D1. The same check runs when the settings are reloaded. Only matching original-file journals in that gallery are removed. The app never infers cancellation from an empty queue and never automatically resends the cancellation. Read-only demo accounts receive no batch identifiers.
 
 The import page requests `?batches=all` on its recovery read. When a local journal is missing, first try to resume the batch on the original device. Otherwise, finish any pending ordinary photos with their exact source files. If a later chunk was never declared, choose **Keep the ready photos** and confirm the count. Send the remaining files in a new batch. Check the gallery counts and publish separately. **Cancel this batch** schedules deletion of its unpublished photos, even those already prepared. Both confirmations are checked against D1 progress. See [ADR-069](../decisions/ADR-069-import-recovery-and-retries.md).
 

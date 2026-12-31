@@ -3,8 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { AdminSessionResponseSchema } from '../../shared/schemas';
-import type { Session } from '../../shared/schemas';
 import { Button, Spinner } from '../components';
 import { i18n } from '../i18n';
 import { TurnstileChallenge } from '../security';
@@ -18,6 +16,7 @@ import { AdminFavoritesPage } from './AdminFavoritesPage';
 import { AdminAccessProvider, useAdminAccess } from './AdminAccessContext';
 import { getAdminEvent } from './adminEventsApi';
 import { AdminLayout } from './AdminLayout';
+import { getSession, logoutSession } from './adminSession';
 import { AdminLoginPage } from './AdminLoginPage';
 import { AdminSiteSettingsPage } from './AdminSiteSettingsPage';
 import { AdminPortfolioPage } from './AdminPortfolioPage';
@@ -57,18 +56,6 @@ function forgetOwnerData(client: ReturnType<typeof useQueryClient>) {
   } });
 }
 
-async function getSession(): Promise<Session | null> {
-  const response = await fetch('/api/v1/admin/session', { credentials: 'same-origin' });
-  if (response.status === 401) {
-    syncAdminDraftSession(null);
-    return null;
-  }
-  if (!response.ok) throw new Error(`Session returned ${response.status}`);
-  const session = AdminSessionResponseSchema.parse(await response.json());
-  syncAdminDraftSession(`${session.id}:${session.subject}:${session.access}`);
-  return session;
-}
-
 function AdminFrame({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -93,7 +80,7 @@ function AdminFrame({ children }: { children: ReactNode }) {
 
   const logout = session.data.authMode === 'password' || session.data.authMode === 'demo' ? async () => {
     try {
-      const response = await fetch('/api/v1/admin/logout', { credentials: 'same-origin', method: 'POST' });
+      const response = await logoutSession();
       if (!response.ok && response.status !== 401) { setLogoutFailed(true); return; }
       forgetOwnerData(client);
       await navigate('/admin/login', { replace: true });
@@ -146,10 +133,15 @@ function AdminImportContent({ eventId, replacementPhotoId }: { eventId: string; 
   const onActivityChange = useCallback((inProgress: boolean) => {
     if (wasActive.current && !inProgress) {
       refreshSummary();
-      void queryClient.invalidateQueries({ queryKey: ['admin-event', eventId] });
+      // Mark inactive views stale before the owner follows the return link.
+      // Only active observers refetch. There is no idle or per-photo polling.
+      const keys = [['admin-event', eventId], ['admin-events'], ['admin-originals', eventId],
+        ['admin-cover-photos', eventId], ['admin-favorites', eventId], ['admin-face-index', eventId]];
+      if (replacementPhotoId) keys.push(['public-event'], ['public-photos'], ['public-gallery-index'], ['public-events']);
+      for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey });
     }
     wasActive.current = inProgress;
-  }, [eventId, queryClient, refreshSummary]);
+  }, [eventId, queryClient, refreshSummary, replacementPhotoId]);
   const summary = useQuery({
     queryFn: ({ signal }) => getPublicationSummary(eventId, signal),
     queryKey: ['publication-summary', eventId],

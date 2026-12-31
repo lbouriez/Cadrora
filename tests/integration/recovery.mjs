@@ -19,11 +19,35 @@ async function checkSession(studio, owner) {
     return event.defaultPrevented;
   });
   assert.equal(await dirty(), true);
-  await owner.clock.setFixedTime(new Date(Date.now() + 45_000));
-  const [renewed] = await Promise.all([owner.waitForResponse('**/admin/session'),
-    owner.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))]);
-  assert.equal(renewed.status(), 200);
-  assert.equal((await renewed.json()).id, (await first.json()).id);
+  // Pause the first refresh before the Worker sees it. The second tab must
+  // wait for the shared cookie to change instead of rotating the same token.
+  let other;
+  let release;
+  const blocked = new Promise((resolve) => { release = resolve; });
+  try {
+    await owner.route('**/admin/session', async (route) => {
+      await blocked;
+      await route.continue();
+    }, { times: 1 });
+    await owner.clock.setFixedTime(new Date(Date.now() + 45_000));
+    await Promise.all([owner.waitForRequest('**/admin/session'),
+      owner.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))]);
+    other = await owner.context().newPage();
+    await other.goto('/admin/about');
+    await other.waitForFunction(async () =>
+      (await navigator.locks.query()).pending.some((lock) => lock.name === 'cadrora-admin-session'));
+    const responses = [owner, other].map((page) => page.waitForResponse('**/admin/session'));
+    release();
+    const id = (await first.json()).id;
+    for (const renewed of await Promise.all(responses)) {
+      assert.equal(renewed.status(), 200);
+      assert.equal((await renewed.json()).id, id);
+    }
+    await other.locator('.admin-about textarea').first().waitFor();
+  } finally {
+    release();
+    await other?.close();
+  }
   assert.equal(await about.inputValue(), draft);
   assert.equal(await dirty(), true);
   await owner.locator('.admin-shell__controls button').click();
@@ -52,7 +76,29 @@ async function checkDurability(studio, owner) {
   assert.deepEqual(await journalCounts(owner), [1, 1, 1], 'Only the unfinished photo is retained');
 
   const gallery = await createGallery(owner, { title: 'Terminée' });
-  await importBatch(owner, 2);
+  // Both browser workers must reach their first finalization before either
+  // response. Check the actual D1 count against the prepared photo rows.
+  let releaseBoth;
+  const bothPending = new Promise((resolve) => { releaseBoth = resolve; });
+  const pending = new Set();
+  let timedOut = false;
+  let guard;
+  await owner.route('**/finalize', async (route) => {
+    pending.add(route.request().url());
+    if (pending.size === 1) guard = setTimeout(() => { timedOut = true; releaseBoth(); }, 30_000);
+    else { clearTimeout(guard); releaseBoth(); }
+    await bothPending;
+    await route.continue();
+  }, { times: 2 });
+  try {
+    await importBatch(owner, 2);
+    assert.equal(timedOut, false);
+    assert.equal(pending.size, 2, 'Two different photos finalized together');
+    const result = await studio.db.prepare(`SELECT i.completed_photos, COUNT(p.id) AS ready
+      FROM imports i JOIN photos p ON p.import_id=i.id
+      WHERE i.event_id=? AND p.state='variants_ready' GROUP BY i.id`).bind(gallery.id).first();
+    assert.deepEqual(result, { completed_photos: 2, ready: 2 });
+  } finally { clearTimeout(guard); releaseBoth(); }
   assert.deepEqual(await journalCounts(owner), [1, 1, 1], 'Finishing a different batch cannot clear the paused import');
   let declared = 0;
   let uploads = 0;
@@ -142,8 +188,8 @@ async function checkMissingChunk(owner) {
   console.log('Lost journal between chunks, owner kept 50 of 51, sent the remaining file and published all 51');
 }
 
-async function checkSettingsCancellation(owner) {
-  const gallery = await createGallery(owner, { title: 'Originaux interrompus', originals: true });
+async function checkSettingsCancellation(owner, loseReply) {
+  const gallery = await createGallery(owner, { title: loseReply ? 'Annulation interrompue' : 'Originaux interrompus', originals: true });
   const resume = owner.getByRole('button', { name: /Resume import|Reprendre l.importation/iu });
   // The second attempt replays each existing object through the R2 precondition.
   await owner.route('**/finalize', (route) => route.abort(), { times: 2 });
@@ -158,7 +204,14 @@ async function checkSettingsCancellation(owner) {
   await form.locator('button[type=submit]').click();
   const abandon = owner.getByRole('button', { name: /Annuler les imports inachevés|Cancel unfinished imports/iu });
   await abandon.click();
-  const [response] = await Promise.all([owner.waitForResponse('**/originals/abandon-imports'),
+  if (loseReply) {
+    await owner.route('**/originals/abandon-imports', async (route) => {
+      const result = await route.fetch();
+      assert.equal(result.status(), 200);
+      await route.abort();
+    }, { times: 1 });
+  }
+  const [response] = await Promise.all([owner.waitForResponse(loseReply ? '**/originals' : '**/originals/abandon-imports'),
     owner.locator('[role=dialog] .confirm-dialog__actions button').last().click()]);
   assert.equal(response.status(), 200);
   assert.equal((await response.json()).cancelledImportIds.length, 1);
@@ -175,7 +228,8 @@ try {
   const owner = await studio.login();
   await checkDurability(studio, owner);
   await checkMissingChunk(owner);
-  await checkSettingsCancellation(owner);
+  await checkSettingsCancellation(owner, false);
+  await checkSettingsCancellation(owner, true);
   assert.deepEqual(studio.errors, []);
 } finally {
   await studio.close();
