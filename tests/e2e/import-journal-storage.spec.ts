@@ -14,6 +14,7 @@ type JournalModule = {
     usage(id: string): Promise<{ count: number; bytes: number }>;
     saveChunk(chunk: object, releasedIndex: number): Promise<void>;
     saveJob(job: object): Promise<void>;
+    forget(job: object): Promise<boolean>;
     close(): void;
   }> };
 };
@@ -94,4 +95,61 @@ test('recovers sources after a reload when IndexedDB refuses File objects', asyn
     ],
     remaining: [1], pending: { count: 1, bytes: 2 }, after: { count: 0, bytes: 0 }, readable: 0,
   });
+});
+
+test('releases only finalized sources in a legacy mixed chunk and preserves resume after reopening', async ({ page }) => {
+  const path = '/src/browser/jobs/ImportJournal.ts';
+  await page.goto('/fr/');
+  await page.evaluate(async (path) => {
+    const { IndexedDbImportJournal } = await import(path) as JournalModule;
+    const journal = await IndexedDbImportJournal.open();
+    try {
+      const updatedAt = new Date().toISOString();
+      for (const state of ['paused', 'processing', 'cancelled', 'completed']) {
+        const files = [2, 7].map(sourceIndex => ({
+          file: new File([new Uint8Array([sourceIndex])], 'source.jpg', { type: 'image/jpeg' }),
+          importId: state, sourceIndex,
+        }));
+        const photos = files.map(({ file, sourceIndex }) => ({
+          contentType: file.type, filename: file.name, id: 'photo-' + sourceIndex, height: 1, width: 1, sourceIndex,
+          sortKey: String(sourceIndex), state: sourceIndex === 2 || state === 'completed' ? 'finalized' : 'failed',
+        }));
+        await journal.create({
+          job: { id: state, eventId: 'gallery', createdAt: updatedAt, updatedAt, state, totalPhotos: 2 },
+          chunks: [{ importId: state, number: 0, photos, state: 'failed', updatedAt }], files,
+        });
+      }
+    } finally { journal.close(); }
+  }, path);
+  await page.reload();
+  const first = await page.evaluate(async (path) => {
+    const { IndexedDbImportJournal } = await import(path) as JournalModule;
+    const journal = await IndexedDbImportJournal.open();
+    try {
+      return Promise.all(['paused', 'processing', 'cancelled', 'completed'].map(async (id) =>
+        [...(await journal.getFiles(id, [2, 7])).keys()],
+      ));
+    } finally { journal.close(); }
+  }, path);
+  expect(first).toEqual([[7], [7], [], []]);
+
+  await page.reload();
+  const reopened = await page.evaluate(async (path) => {
+    const { IndexedDbImportJournal } = await import(path) as JournalModule;
+    const journal = await IndexedDbImportJournal.open();
+    try {
+      const paused = await journal.getJob('paused');
+      const running = await journal.getJob('processing');
+      const [chunk] = await journal.getChunks('processing');
+      const source = (await journal.getFiles('processing', [7])).get(7);
+      if (!paused || !running || !chunk || !source) throw new Error('Lost legacy checkpoint');
+      const content = [...new Uint8Array(await source.arrayBuffer())];
+      const forgotten = await journal.forget(paused);
+      chunk.photos[1].state = 'finalized';
+      await journal.saveChunk(chunk, 7);
+      await journal.saveJob({ ...running, state: 'completed' });
+      return { content, forgotten, remaining: [await journal.usage('processing'), await journal.usage('paused')] };
+    } finally { journal.close(); }
+  }, path);
+  expect(reopened).toEqual({ content: [7], forgotten: true, remaining: [{ count: 0, bytes: 0 }, { count: 0, bytes: 0 }] });
 });

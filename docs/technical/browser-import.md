@@ -19,6 +19,8 @@ Package PC keeps all image decode and re-encoding in the photographer browser. T
 
 The IndexedDB transaction saves the job, the chunks and all source records together. If the browser refuses to persist a structured-cloned File, as in some private WebKit sessions, a dedicated local worker retries with the source bytes and the original name, type and modification time. It reads one file at a time inside a single transaction. A storage error or cancellation rolls back that transaction. A quota error does not trigger this fallback.
 
+When opening an earlier journal, the browser removes completed and cancelled jobs. In active jobs it deletes only sources whose individual photos are finalized, including inside a failed chunk. This reads file keys and chunk metadata in one transaction, preserves the original source indexes, and keeps database version 1 for other tabs.
+
 Older File records remain readable. Chunks using the byte representation reconstruct a File only when an encoder is available. Both representations use the same keys, usage display and cleanup operations. If the journal cannot be saved, no photo transfer starts and the message asks the owner to keep the source files and retry. Closing a private browsing session can remove its entire journal. Keep the originals outside the browser.
 
 ## Integration

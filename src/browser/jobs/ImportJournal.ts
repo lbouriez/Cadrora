@@ -75,6 +75,26 @@ function removeImport(stores: JournalStores, id: string): void {
   stores.jobs.delete(id);
 }
 
+// Version-one journals can retain a finished source inside an unfinished
+// chunk. Read only keys and chunk metadata, never the file or fallback bytes.
+function releaseFinalizedSources({ chunks, files }: JournalStores, id: string): void {
+  const range = importRange(id);
+  const keys = files.getAllKeys(range);
+  keys.onsuccess = () => {
+    const remaining = new Set(keys.result.map((key) => (key as [string, number])[1]));
+    if (!remaining.size) return;
+    const request = chunks.openCursor(range);
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      for (const photo of (cursor.value as ImportJournalChunk).photos) {
+        if (photo.state === 'finalized' && remaining.has(photo.sourceIndex)) files.delete([id, photo.sourceIndex]);
+      }
+      cursor.continue();
+    };
+  };
+}
+
 const DATABASE_NAME = 'cadrora-import-journal';
 const DATABASE_VERSION = 1;
 const JOB_STORE = 'jobs';
@@ -107,6 +127,7 @@ export class IndexedDbImportJournal implements ImportJournal {
         if (!cursor) return;
         const job = cursor.value as ImportJournalJob;
         if (job.state === 'completed' || job.state === 'cancelled') removeImport(stores, job.id);
+        else releaseFinalizedSources(stores, job.id);
         cursor.continue();
       };
     });
