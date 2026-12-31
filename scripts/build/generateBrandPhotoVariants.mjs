@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { sharedCopy, validateProfileCopy } from './profileCopy.mjs';
 import { selectedSite } from './siteDefinition.mjs';
 import { responsiveWidths } from '../sites/profileAssets.mjs';
 
@@ -9,7 +10,8 @@ const dimensions = JSON.parse(await readFile(new URL('src/shared/brand-photo-dim
 const output = new URL('public/brand/responsive/', root);
 await mkdir(output, { recursive: true });
 
-const { photos } = await selectedSite();
+const { site, photos } = await selectedSite();
+validateProfileCopy(site, await sharedCopy(site));
 for (const url of photos) {
   const expected = dimensions[url];
   if (!expected) continue;
