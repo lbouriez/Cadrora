@@ -15,7 +15,7 @@ const page = (eventRevision: number) => Response.json({ eventRevision, photos: [
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('gallery photo revision', () => {
   it('revalidates a stale page only once per newer revision', async () => {
-    const fetcher = vi.fn(() => Promise.resolve(page(1)));
+    const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(page(1)));
     vi.stubGlobal('fetch', fetcher);
     const { result, rerender } = renderPhotos();
     await waitFor(() => {
@@ -23,7 +23,10 @@ describe('gallery photo revision', () => {
       expect(result.current.isFetching).toBe(false);
       expect(fetcher).toHaveBeenCalledTimes(2);
     });
-    expect(fetcher).toHaveBeenLastCalledWith('/api/v1/galleries/a-gallery/photos', { cache: 'no-cache' });
+    expect(fetcher).toHaveBeenLastCalledWith('/api/v1/galleries/a-gallery/photos', {
+      cache: 'no-cache', headers: expect.any(Headers),
+    });
+    expect(new Headers(fetcher.mock.lastCall?.[1]?.headers).get('X-Cadrora-Format')).toBe('2');
     rerender(2);
     expect(fetcher).toHaveBeenCalledTimes(2);
     fetcher.mockImplementation(() => Promise.resolve(page(3)));
