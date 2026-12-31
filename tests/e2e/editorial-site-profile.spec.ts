@@ -1,5 +1,9 @@
 import { expect, test, assertNoHorizontalOverflow } from './fixtures';
 
+import { simulateMissingHomeSnapshot } from './homeDocument';
+
+test.beforeEach(async ({ page }) => { await simulateMissingHomeSnapshot(page); });
+
 test.skip(process.env.CADRORA_SITE === 'atelier-giulia', 'Editorial presentation is selected by the Cadrora profile.');
 
 const ownerSettings = {
@@ -18,6 +22,7 @@ const ownerSettings = {
 };
 
 test('owner settings gate photos and retain localized actions, all Home sessions and page switches', async ({ page }) => {
+  test.skip(process.env.CADRORA_SITE === 'studio', 'Studio suspends contact links without public channels.');
   const mediaRequests: string[] = [];
   page.on('request', request => {
     if (/\/(?:home-hero-image|service-media)\//u.test(request.url())) mediaRequests.push(new URL(request.url()).pathname);
@@ -64,21 +69,39 @@ test('owner settings gate photos and retain localized actions, all Home sessions
   await assertNoHorizontalOverflow(page);
 });
 
-test('first-visit actions remain above the privacy notice on short phones in both languages', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 667 });
-  await page.route('**/api/v1/site', route => route.fulfill({ json: {
-    ...ownerSettings, siteName: 'Cadrora', homeHeroCopy: null, homeHeroImageRevision: null,
-    galleryDirectoryEnabled: true, themeMode: 'light',
-  } }));
-  await page.route('**/api/v1/services', route => route.fulfill({ status: 503 }));
-  for (const language of ['fr', 'en']) {
+for (const language of ['fr', 'en']) {
+  test(`first visit keeps every action reachable in ${language} at phone and desktop sizes`, async ({ page }) => {
+    const studio = process.env.CADRORA_SITE === 'studio';
+    const optional: string[] = [];
+    page.on('request', request => {
+      if (/googletagmanager|google-analytics/u.test(request.url())) optional.push(request.url());
+    });
+    await page.route('**/api/v1/site', route => route.fulfill({ json: {
+      ...ownerSettings, siteName: studio ? 'Studio Lumen' : 'Cadrora', homeHeroCopy: null, homeHeroImageRevision: null,
+      galleryDirectoryEnabled: !studio, themeMode: 'light', contactEmail: studio ? 'studio@example.org' : null,
+      analyticsMeasurementId: language === 'fr' ? 'G-ANALYTICS1' : null,
+    } }));
+    await page.route('**/api/v1/portfolio', route => route.fulfill({ json: [] }));
+    await page.route('**/api/v1/services', route => route.fulfill({ status: 503 }));
     await page.goto(`/${language}/`);
     await expect(page.locator('.site-startup')).toHaveCount(0);
-    const actions = await page.locator('.site-hero .site-actions').boundingBox();
-    const notice = await page.locator('.privacy-consent').boundingBox();
-    expect(actions).not.toBeNull();
-    expect(notice).not.toBeNull();
-    expect(actions!.y + actions!.height).toBeLessThanOrEqual(notice!.y);
-    await assertNoHorizontalOverflow(page);
-  }
-});
+    await expect(page.locator('.privacy-consent button')).toHaveCount(language === 'fr' ? 2 : 1);
+    const buttons = page.locator('.site-hero .site-actions a');
+    await expect(buttons).toHaveCount(2);
+    for (const [width, height] of [[320, 568], [320, 667], [390, 844], [1280, 720], [1366, 768]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await expect.poll(() => buttons.evaluateAll(links => links.every(link => {
+        const rect = link.getBoundingClientRect();
+        return rect.height >= 44 && rect.bottom <= innerHeight && rect.top >= 0
+          && link.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      }))).toBe(true);
+      for (const button of await buttons.all()) {
+        await button.focus();
+        await expect(button).toBeFocused();
+      }
+      await assertNoHorizontalOverflow(page);
+    }
+    expect(optional).toEqual([]);
+  });
+}

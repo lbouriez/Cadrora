@@ -90,10 +90,10 @@ test.describe('site vitrine statique', () => {
   test('reste utile lorsque les galeries sont indisponibles', async ({ page }) => {
     await page.goto('/');
 
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/votre regard\.|your perspective\./i);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/votre site et vos galeries clients|your website and client galleries/i);
     await expect(page.getByRole('heading', { name: /présentez les séances|present the sessions/i })).toBeVisible();
     await expect(page.locator('.gallery-notice[role="status"]')).toContainText(/ne sont pas disponibles pour le moment|unavailable right now/i);
-    await expect(page.getByRole('link', { name: /essayer la démo|try the demo/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /ouvrir la galerie démo|open demo gallery/i })).toBeVisible();
     await expect(page.locator('.public-footer__credit')).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
   });
@@ -201,15 +201,15 @@ test.describe('site vitrine statique', () => {
     await page.goto('/');
 
     const card = page.locator('.featured-site-card');
-    await expect(page.getByRole('heading', { name: 'Un site. Une autre personnalité.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Deux façons de présenter votre travail.' })).toBeVisible();
     await expect(card).toHaveCount(1);
     await expect(card).toHaveAttribute('href', 'https://ateliergiulia.com/');
     await expect(card).toHaveAttribute('rel', 'noopener');
-    await expect(card.locator('.progressive-photo__preview')).toHaveAttribute('src', '/brand/responsive/atelier-giulia-logo-32.webp');
+    await expect(card.locator('.featured-site-card__logo .progressive-photo__preview')).toHaveAttribute('src', '/brand/responsive/atelier-giulia-logo-32.webp');
     await expect(card).toContainText('Visiter le site');
 
     await page.getByRole('button', { name: 'Afficher en EN' }).click();
-    await expect(page.getByRole('heading', { name: 'One website. Another personality.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'One platform, two ways to present your work.' })).toBeVisible();
     await expect(card).toContainText('Visit the website');
     await assertNoHorizontalOverflow(page);
   });
@@ -447,7 +447,8 @@ test.describe('site vitrine statique', () => {
 
     await page.getByRole('button', { name: /ouvrir le menu|open menu/i }).click();
     await expect(page.getByRole('navigation', { name: /navigation principale|primary navigation/i })).toBeVisible();
-    await page.getByRole('navigation', { name: /navigation principale|primary navigation/i }).getByRole('link', { name: /séances|sessions/i }).click();
+    await page.getByRole('navigation', { name: /navigation principale|primary navigation/i }).getByRole('link', { name: /exemple de site|example website/i }).click();
+    await expect(page.locator('#featured-sites-title')).toBeInViewport();
     await expect(page.getByRole('button', { name: /ouvrir le menu|open menu/i })).toBeVisible();
     await assertNoHorizontalOverflow(page);
   });

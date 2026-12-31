@@ -69,3 +69,16 @@ export function CheckIcon(props: IconProps) {
 export function KeyIcon(props: IconProps) {
   return <svg {...iconProps(props)}><circle cx="16" cy="8" r="5" /><path d="m12.5 11.5-9 9H7v-3h3v-3" /></svg>;
 }
+
+export function ExternalLinkIcon(props: IconProps) {
+  return <svg {...iconProps(props)}><path d="M6 18 18 6M6 6h12v12" /></svg>;
+}
+
+export function SunIcon(props: IconProps) {
+  return <svg {...iconProps(props)}><circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19" /></svg>;
+}
+
+export function MoonIcon(props: IconProps) {
+  return <svg {...iconProps(props)}><path d="M20.5 14.3A9 9 0 0 1 9.7 3.5a9 9 0 1 0 10.8 10.8Z" /></svg>;
+}

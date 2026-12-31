@@ -11,6 +11,7 @@ export interface FeaturedSite {
   href: string;
   descriptionKey: string;
   logoUrl?: string;
+  previewUrl?: string;
 }
 
 export interface SiteAction {
@@ -39,6 +40,8 @@ export interface SiteDefinition {
   about?: { presentation: 'standard' | 'immersive' | 'split' };
   home: {
     presentation?: 'standard' | 'editorial' | 'session-slides';
+    /** Optional editorial composition. Owner-provided text and photos still win. */
+    layout?: 'product' | 'studio';
     /** Immersive presentation only; editable session copy still comes from the catalog. */
     immersiveFooter?: 'always' | 'last-slide';
     slideDirection?: 'vertical' | 'horizontal';

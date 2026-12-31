@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { SetupGuide } from './ProductLinks';
 import { MotionReveal } from '../components';
-import { CheckIcon, ChevronRightIcon, CloudIcon, KeyIcon, LanguageIcon } from '../components/Icons';
+import { CheckIcon, ChevronRightIcon, CloudIcon, ExternalLinkIcon, KeyIcon, LanguageIcon } from '../components/Icons';
 
 /** Profile-selected product guidance; photographer content stays in the owner catalog. */
 export function ProductWorkflow() {
@@ -30,6 +32,7 @@ export function ProductHosting() {
           <p className="product-hosting__plan">{t('gallery.hosting.plan')}</p>
           <p className="product-hosting__price"><span>{t('gallery.hosting.amount')}</span><span>{t('gallery.hosting.period')}</span></p>
           <p className="product-hosting__caption">{t('gallery.hosting.caption')}</p>
+          <p className="product-hosting__safeguards">{t('gallery.hosting.mediaBody')}</p>
           <ul>{(['site', 'photos', 'software'] as const).map(key => <li key={key}><CheckIcon />{t(`gallery.hosting.${key}`)}</li>)}</ul>
           <p className="product-hosting__domain"><LanguageIcon />{t('gallery.hosting.domain')}</p>
         </div>
@@ -38,9 +41,8 @@ export function ProductHosting() {
         <details>
           <summary>{t('gallery.hosting.limitsLink')}<ChevronRightIcon /></summary>
           <div className="product-hosting__limits">
-            <div><h3>{t('gallery.hosting.mediaTitle')}</h3><p>{t('gallery.hosting.mediaBody')}</p></div>
             <div><h3>{t('gallery.hosting.providerTitle')}</h3><p>{t('gallery.hosting.providerBody')}</p></div>
-            <a href="https://github.com/lbouriez/Cadrora/blob/main/docs/free-tier.md" rel="noreferrer" target="_blank">{t('gallery.hosting.docs')} <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/lbouriez/Cadrora/blob/main/docs/free-tier.md" rel="noreferrer" target="_blank">{t('gallery.hosting.docs')} <ExternalLinkIcon /></a>
           </div>
         </details>
         <p className="product-hosting__note">{t('gallery.hosting.note')}</p>
@@ -54,7 +56,15 @@ export function ProductInstallation() {
   return <MotionReveal as="section" id="installation" labelledBy="stack-title" className="site-section product-installation">
     <div><p className="site-eyebrow">{t('gallery.stack.eyebrow')}</p><h2 id="stack-title">{t('gallery.stack.title')}</h2>
       <p>{t('gallery.stack.body')}</p>
-      <a className="button button--primary" data-marketing-action="setup_guide" href="https://github.com/lbouriez/Cadrora/blob/main/docs/deployment.md" rel="noreferrer" target="_blank">{t('gallery.stack.github')} <span aria-hidden="true">↗</span></a>
+      <SetupGuide primary />
+      <div className="product-examples">
+        <a data-marketing-action="setup_guide" href="https://github.com/lbouriez/Cadrora/blob/main/docs/deployment.md" rel="noreferrer" target="_blank">
+          {t('gallery.stack.advanced')} <ExternalLinkIcon />
+        </a>
+        <a href="https://github.com/lbouriez/Cadrora/blob/main/LICENSE.md" rel="noreferrer" target="_blank">
+          {t('gallery.stack.license')} <ExternalLinkIcon />
+        </a>
+      </div>
       <p className="product-installation__cost">{t('gallery.stack.cost')}</p>
     </div>
     <ol>{(['prepare', 'install', 'customize'] as const).map((step, index) => <li key={step}>
@@ -63,13 +73,18 @@ export function ProductInstallation() {
   </MotionReveal>;
 }
 
-export function ProductFaq() {
+export function ProductFaq({ gallery }: { gallery: string | null }) {
   const { t } = useTranslation();
   return <MotionReveal as="section" className="site-section product-faq" labelledBy="product-faq-title">
     <h2 id="product-faq-title">{t('gallery.faq.title')}</h2>
     <div>{(['hosting', 'search', 'editing', 'updates'] as const).map(key => <details key={key}>
       <summary>{t(`gallery.faq.${key}.question`)}<span aria-hidden="true">+</span></summary>
       <p>{t(`gallery.faq.${key}.answer`)}</p>
-    </details>)}</div>
+    </details>)}
+      <div className="site-actions">
+        {gallery ? <Link className="button button--primary" data-marketing-action="demo_public" to={gallery}>{t('gallery.stack.openGallery')}</Link> : null}
+        <SetupGuide />
+      </div>
+    </div>
   </MotionReveal>;
 }

@@ -1,15 +1,19 @@
-import { expect, test, assertNoHorizontalOverflow } from './fixtures';
+import { expect, test, assertNoHorizontalOverflow, publicEvent, publicPhoto } from './fixtures';
+import { simulateMissingHomeSnapshot } from './homeDocument';
+
+test.skip(process.env.CADRORA_SITE === 'studio', 'Studio has its own owner-site checks.');
 
 const atelier = process.env.CADRORA_SITE === 'atelier-giulia';
 
 for (const language of ['fr', 'en'] as const) {
-  test(`Home copy and actions stay clear in ${language}`, async ({ page }, testInfo) => {
+  test(`Home copy and actions stay clear in ${language}`, async ({ page }) => {
+    await simulateMissingHomeSnapshot(page);
     await page.route('**/api/v1/site', (route) => route.fulfill({ json: {
       siteName: atelier ? 'Atelier Giulia' : 'Cadrora', defaultLanguage: 'fr', enabledLanguages: ['fr', 'en'],
       contactEmail: null, contactPhone: null, contactAddress: null, serviceArea: null,
       map: { centerLatitude: null, centerLongitude: null, radiusKm: null },
-      enabledServices: ['wedding', 'family'], analyticsMeasurementId: null, themeMode: 'light',
-      galleryDirectoryEnabled: !atelier, homeGalleries: { enabled: false, limit: 6 },
+      enabledServices: ['wedding', 'family', 'corporate', 'children'], analyticsMeasurementId: null, themeMode: 'light',
+      galleryDirectoryEnabled: !atelier, sessionsPageEnabled: true, homeGalleries: { enabled: false, limit: 6 },
       updatedAt: '2026-10-19T00:00:00.000Z',
     } }));
     await page.route('**/api/v1/services', (route) => route.fulfill({ status: 503 }));
@@ -25,16 +29,53 @@ for (const language of ['fr', 'en'] as const) {
         ? 'racontez-nous votre projet' : 'tell us about your plans');
       await expect(page.locator('#demo')).toHaveCount(0);
     } else {
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(language === 'fr'
-        ? 'Votre regard. Un espace à vous.' : 'Your perspective. A space of your own.');
-      await page.getByRole('link', { name: language === 'fr' ? 'Essayer la démo' : 'Try the demo', exact: true }).click();
-      await expect(page.locator('#demo-title')).toBeInViewport();
+      const french = language === 'fr';
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(french
+        ? 'Votre site et vos galeries clients, sur votre domaine.' : 'Your website and client galleries, on your domain.');
+      await expect(page.locator('.site-hero__proof')).toContainText('Cloudflare');
+      await expect(page.locator('#public-navigation a')).toHaveText(french
+        ? ['Démo', 'Exemple de site', 'Coûts', 'Installation'] : ['Demo', 'Example website', 'Costs', 'Setup']);
+      expect(await page.locator('#demo, #examples, #hosting, #installation, #services').evaluateAll(
+        items => items.map(item => item.id))).toEqual(['demo', 'examples', 'hosting', 'installation', 'services']);
       await expect(page.locator('#demo a')).toHaveCount(4);
-      await page.getByRole('link', { name: language === 'fr' ? 'Voir l’installation' : 'Explore setup', exact: true }).click();
+      await expect(page.locator('#services article')).toHaveCount(3);
+      await expect(page.locator('#services a[href$="/services"]')).toBeVisible();
+      await page.locator('.site-hero .site-actions a[href="#installation"]').click();
       await expect(page.locator('#stack-title')).toBeInViewport();
-      await expect(page.locator('#installation a')).toHaveAttribute('href', 'https://github.com/lbouriez/Cadrora/blob/main/docs/deployment.md');
+      const root = 'https://github.com/lbouriez/Cadrora/blob/main/';
+      await expect(page.locator('#installation a.button')).toHaveAttribute('href', root +
+        (french ? 'docs/demarrer-fr.md' : 'docs/guided-windows-setup.md'));
+      await expect(page.locator('#installation a[href$="/deployment.md"]')).toHaveAttribute('href', root + 'docs/deployment.md');
+      await expect(page.locator('#installation a[href$="/LICENSE.md"]')).toBeVisible();
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      const gallery = { ...publicEvent, slug: 'lumiere-et-promesses', title: 'Lumière et promesses',
+        faceSearchEnabled: false, nearbySearchEnabled: false, retentionDays: null };
+      const api = '**/api/v1/galleries/lumiere-et-promesses';
+      await page.route(api, route => route.fulfill({ json: gallery }));
+      await page.route(api + '/photos**', route => route.fulfill({ json: {
+        eventRevision: gallery.revision, nextCursor: null,
+        photos: [publicPhoto, { ...publicPhoto, filename: 'soirée.jpg', id: 'photo-2', sortKey: '00000002' }],
+      } }));
+      await page.route('**/e2e/photo-1.svg', route => route.fulfill({ contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480"><rect width="720" height="480"/></svg>' }));
+      const requests: string[] = [];
+      page.on('request', request => {
+        if (request.url().includes('/api/v1/') && (request.method() !== 'GET' || request.url().includes('/admin/'))) requests.push(request.url());
+      });
+      const heroLink = page.locator('.site-hero .site-actions .button--primary');
+      await expect(heroLink).toHaveAccessibleName(french ? 'Ouvrir la galerie démo' : 'Open demo gallery');
+      await expect(heroLink).toHaveAttribute('href', '/e/lumiere-et-promesses');
+      await expect(page.locator('.site-hero figcaption a')).toHaveAttribute('href', '/e/lumiere-et-promesses');
+      await heroLink.click();
+      await expect(page.locator('input[type="password"]')).toHaveCount(0);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(gallery.title);
+      await page.getByRole('button', { name: french ? 'Voir côté photographe' : 'See the photographer’s view' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText(french ? 'Lecture seule' : 'Read only');
+      await expect(dialog).toContainText(french ? 'restent dans votre navigateur' : 'stay in your browser');
+      await expect(dialog.locator('li')).toHaveText([publicPhoto.filename, 'soirée.jpg', 'soirée.jpg']);
+      expect(requests).toEqual([]);
+      await assertNoHorizontalOverflow(page);
     }
-    await page.screenshot({ path: `.artifacts/review-2026-10-19/fixed-${atelier ? 'atelier' : 'cadrora'}-${language}-${testInfo.project.name}.png` });
   });
 }

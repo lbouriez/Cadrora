@@ -9,25 +9,11 @@ export function DemoExperienceCards() {
   const { t } = useTranslation();
   return (
     <div className="demo-experience-grid">
-      <MotionReveal as="article" className="demo-experience-card demo-experience-card--ai demo-experience-card--feature" effect="scale">
-        <div className="demo-experience-card__visual">
-          <BrandPhoto alt="" className="demo-experience-card__photo" sizes="(max-width: 48rem) 100vw, 240px" src="/demo/face-search/test-portrait-amelia.webp" />
-          <span className="demo-experience-card__label">{t('gallery.demo.aiVisualLabel')}</span>
-        </div>
-        <div className="demo-experience-card__copy">
-          <p className="site-eyebrow">{t('gallery.demo.aiEyebrow')}</p>
-          <h3>{t('gallery.demo.aiTitle')}</h3>
-          <p>{t('gallery.demo.aiBody')}</p>
-          <Link className="button button--primary" data-marketing-action="demo_search" to="/e/find-your-photos/find">
-            {t('gallery.demo.aiAction')}
-          </Link>
-        </div>
-      </MotionReveal>
       <MotionReveal as="article" className="demo-experience-card demo-experience-card--public" delay={1}>
         <p className="site-eyebrow">{t('gallery.demo.publicEyebrow')}</p>
         <h3>{t('gallery.demo.publicTitle')}</h3>
         <p>{t('gallery.demo.publicBody')}</p>
-        <Link className="button button--secondary" data-marketing-action="demo_public" to={`/e/${siteProfile.demo.publicGallerySlug}`}>
+        <Link className="button button--primary" data-marketing-action="demo_public" to={`/e/${siteProfile.demo.publicGallerySlug}`}>
           {t('gallery.demo.publicAction')}
         </Link>
       </MotionReveal>
@@ -46,6 +32,20 @@ export function DemoExperienceCards() {
         <Link className="button button--secondary" data-marketing-action="demo_admin" to="/admin/login?demo=1">
           {t('gallery.demo.adminAction')}
         </Link>
+      </MotionReveal>
+      <MotionReveal as="article" className="demo-experience-card demo-experience-card--ai demo-experience-card--feature" effect="scale">
+        <div className="demo-experience-card__visual">
+          <BrandPhoto alt="" className="demo-experience-card__photo" sizes="(max-width: 48rem) 100vw, 240px" src="/demo/face-search/test-portrait-amelia.webp" />
+          <span className="demo-experience-card__label">{t('gallery.demo.aiVisualLabel')}</span>
+        </div>
+        <div className="demo-experience-card__copy">
+          <p className="site-eyebrow">{t('gallery.demo.aiEyebrow')}</p>
+          <h3>{t('gallery.demo.aiTitle')}</h3>
+          <p>{t('gallery.demo.aiBody')}</p>
+          <Link className="button button--secondary" data-marketing-action="demo_search" to="/e/find-your-photos/find">
+            {t('gallery.demo.aiAction')}
+          </Link>
+        </div>
       </MotionReveal>
     </div>
   );
