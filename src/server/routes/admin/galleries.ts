@@ -263,8 +263,18 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
       filename: photo.filename,
       thumbnailUrl: `/api/v1/admin/galleries/${encodeURIComponent(event.id)}/cover-photos/${encodeURIComponent(photo.id)}`,
     }));
+    const cleanup = query.data.offset === 0 ? await context.env.DB.prepare(
+      `SELECT COUNT(*) FILTER (WHERE p.state = 'deleting' AND j.state IN ('pending', 'running')) AS pending,
+              COUNT(*) FILTER (WHERE p.state = 'deleting' AND (j.state IS NULL OR j.state NOT IN ('pending', 'running'))) AS failed,
+              COUNT(*) FILTER (WHERE p.state = 'deleted') AS completed
+         FROM photos p JOIN imports i ON i.id = p.import_id AND i.event_id = p.event_id
+         LEFT JOIN maintenance_jobs j ON j.idempotency_key = 'delete-photo:' || p.id
+        WHERE p.event_id = ?1 AND p.state IN ('deleting', 'deleted')
+          AND i.replacement_photo_id IS NULL AND i.state = 'completed'`,
+    ).bind(event.id).first<{ pending: number; failed: number; completed: number }>() : null;
     return context.json(AdminCoverPhotosSchema.parse({
       photos,
+      ...(cleanup ? { cleanup } : {}),
       nextOffset: rows.results.length > 48 ? query.data.offset + 48 : null,
     }));
   });
@@ -553,7 +563,15 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
       ).bind(input.data.coverPhotoId, event.id).first();
       if (!cover) throw new ApiException('INVALID_COVER_PHOTO', 'errors.invalidCoverPhoto', 400);
     }
-    if (input.data.coverPhotoId !== undefined) add('cover_photo_id', input.data.coverPhotoId);
+    if (input.data.coverPhotoId !== undefined) {
+      if (input.data.coverPhotoId === null) add('cover_photo_id', null);
+      else {
+        // Recheck in the write itself in case deletion won after validation.
+        values.push(input.data.coverPhotoId);
+        columns.push(`cover_photo_id = (SELECT p.id FROM photos p WHERE p.id = ?${values.length}
+          AND p.event_id = events.id AND p.state IN ('variants_ready', 'published') AND ${ORDINARY_GALLERY_PHOTO})`);
+      }
+    }
     columns.push('revision = revision + 1', `updated_at = ?${values.length + 1}`);
     values.push(now);
     values.push(event.id);

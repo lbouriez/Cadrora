@@ -37,6 +37,7 @@ afterEach(() => { cleanup(); clearAdminDrafts(); vi.unstubAllGlobals(); });
 
 function setup() {
   let gallery = { ...original };
+  let deleting = false;
   const changes: Partial<AdminEvent>[] = [];
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url.endsWith('/publication')) return Promise.resolve(Response.json({
@@ -44,12 +45,19 @@ function setup() {
       indexingPhotos: 0, publishedAt: null, visibility: gallery.visibility, offlineAt: null,
     }));
     if (url.endsWith('/originals')) return Promise.resolve(Response.json({ count: 0, bytes: 0, activeImports: 0, cleanupState: 'idle' }));
-    if (url.includes('/cover-photos')) return Promise.resolve(Response.json({
+    if (init?.method === 'DELETE') {
+      deleting = true;
+      gallery = { ...gallery, coverPhotoId: null, photoCount: 0, revision: gallery.revision + 1 };
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    if (url.includes('/cover-photos')) return Promise.resolve(Response.json(deleting ? {
+      photos: [], nextOffset: null, cleanup: { pending: 1, failed: 0, completed: 0 },
+    } : {
       photos: [{ id: 'photo-1', filename: 'a.jpg', thumbnailUrl: '/api/v1/admin/galleries/gallery-1/cover-photos/photo-1' }],
       nextOffset: null,
     }));
-    if (init?.method === 'PATCH') {
-      const patch = JSON.parse(String(init.body)) as Partial<AdminEvent>;
+    if (init?.method === 'PATCH' && typeof init.body === 'string') {
+      const patch = JSON.parse(init.body) as Partial<AdminEvent>;
       changes.push(patch);
       gallery = { ...gallery, ...patch, updatedAt: '2029-01-02T12:00:00Z', revision: gallery.revision + 1 };
     }
@@ -61,7 +69,7 @@ function setup() {
   const mount = (create = false) => render(<QueryClientProvider client={client}><MemoryRouter>
     {create ? <GalleryEditor /> : <AdminEventSettingsPage eventId={gallery.id} />}
   </MemoryRouter></QueryClientProvider>);
-  return { changes, mount };
+  return { changes, mount, fetchMock };
 }
 
 describe('shared gallery settings', () => {
@@ -119,5 +127,23 @@ describe('shared gallery settings', () => {
     clearAdminDrafts();
     mount();
     expect(await screen.findByLabelText('Gallery title')).toHaveValue('Family');
+  });
+
+  it('confirms the photo, handles cancellation and shows deferred cleanup', async () => {
+    const { mount, fetchMock } = setup();
+    mount();
+    fireEvent.click(await screen.findByLabelText('Use a.jpg as the gallery cover'));
+    await screen.findByText('Current cover');
+    fireEvent.click(screen.getByText('Delete one photo'));
+    fireEvent.click(screen.getByLabelText('Delete a.jpg'));
+    expect(screen.getByText(/This is your cover/)).toBeVisible();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+    fireEvent.click(screen.getByLabelText('Delete a.jpg'));
+    fireEvent.click(screen.getByText('Permanently delete this photo'));
+    expect(await screen.findByText(/Photos hidden, cleanup pending/)).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/admin/photos/photo-1', expect.objectContaining({ method: 'DELETE' }));
+    expect(screen.queryByText('Current cover')).toBeNull();
+    expect(screen.queryByLabelText('Use a.jpg as the gallery cover')).toBeNull();
   });
 });

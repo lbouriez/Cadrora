@@ -60,14 +60,20 @@ export class D1PublicationRepository implements PublicationRepository {
           `UPDATE photos
               SET state = 'deleting', face_state = 'deleting', updated_at = ?2
             WHERE id = ?1
-              AND state NOT IN ('deleting', 'deleted')
+              AND state IN ('variants_ready', 'published')
+              AND EXISTS (SELECT 1 FROM events e WHERE e.id = photos.event_id AND e.deleting_at IS NULL)
+              AND EXISTS (SELECT 1 FROM imports i WHERE i.id = photos.import_id AND i.event_id = photos.event_id
+                AND i.state = 'completed' AND i.replacement_photo_id IS NULL)
+              AND NOT EXISTS (SELECT 1 FROM imports i WHERE i.replacement_photo_id = photos.id
+                AND i.state NOT IN ('cancelled', 'failed') AND i.replacement_applied_at IS NULL)
               AND (face_state <> 'indexing' OR updated_at <= ?3)`,
         )
         .bind(photoId, now, staleBefore),
       this.database
         .prepare(
-          `UPDATE events SET cover_photo_id = NULL, revision = revision + 1, updated_at = ?3
-           WHERE id = ?1 AND cover_photo_id = ?2
+          `UPDATE events SET cover_photo_id = CASE WHEN cover_photo_id = ?2 THEN NULL ELSE cover_photo_id END,
+            revision = revision + 1, updated_at = ?3
+           WHERE id = ?1 AND changes() = 1
              AND EXISTS (SELECT 1 FROM photos WHERE id = ?2 AND state = 'deleting' AND updated_at = ?3)`,
         )
         .bind(photo.event_id, photoId, now),
