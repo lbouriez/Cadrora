@@ -4,10 +4,9 @@ import { useTranslation } from 'react-i18next';
 export function PublicConstructionNotice({ reserve = false, message }: { reserve?: boolean; message?: string | undefined }) {
   const { t } = useTranslation();
 
-  // Layout the translated text with the actual font and wrapping. The spacer
-  // sits below the header when the notice is absent, preserving its top margin.
+  // Keep the translated notice in the same slot before and after owner resolution.
   return <div aria-hidden={reserve || undefined} className={reserve ? 'public-notice-space' : 'public-construction-notice'}
     role={reserve ? undefined : 'status'}>
-    <p>{message || t('gallery.constructionNotice')}</p>
+    <p>{(!reserve && message) || t('gallery.constructionNotice')}</p>
   </div>;
 }

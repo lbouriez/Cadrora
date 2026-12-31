@@ -19,15 +19,21 @@ import { SessionDetailsModal } from './SessionDetailsModal';
 import { useSessionDetails } from './useSessionDetails';
 
 export function ServicesPage() {
-  const { t } = useTranslation();
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, retryOnMount: false, staleTime: 60_000 });
-  if (settings.isPending) return <PublicLayout><Spinner label={t('gallery.servicesLoading')} /></PublicLayout>;
   if (settings.data?.sessionsPageEnabled === false) return <NotFoundPage />;
   const Override = siteProfile.pages?.services;
-  return Override ? <Override /> : <DefaultServicesPage />;
+  return Override && !settings.isPending ? <Override /> : <DefaultServicesPage pending={settings.isPending} />;
 }
 
-export function DefaultServicesPage() {
+export function DefaultServicesPage({ pending = false }: { pending?: boolean }) {
+  const { t } = useTranslation();
+  // Keep the header mounted if the visitor opens the menu before settings arrive.
+  return <PublicLayout>
+    {pending ? <Spinner label={t('gallery.servicesLoading')} /> : <AvailableServices />}
+  </PublicLayout>;
+}
+
+function AvailableServices() {
   const { i18n, t } = useTranslation();
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, retryOnMount: false, staleTime: 60_000 });
   const services = usePublicServiceCatalog(settings);
@@ -36,7 +42,7 @@ export function DefaultServicesPage() {
   const visibleServices = services.cards.filter((card) => card.enabled);
   const details = useSessionDetails(visibleServices);
   return (
-    <PublicLayout>
+    <>
       <PublicPageIntro eyebrow={t('gallery.servicesPage.eyebrow')}
         lead={t('gallery.servicesPage.lead')} title={t('gallery.servicesPage.title')} />
       <div aria-busy={services.isPending} className={`service-detail-grid${services.isPending ? ' public-data-region--pending' : ''}`}>
@@ -72,7 +78,7 @@ export function DefaultServicesPage() {
         <Link className="button button--primary" to={localizedMarketingPath('/contact', language)}>{t('gallery.contactCalloutAction')}</Link>
       </MotionReveal> : null}
       <SessionDetailsModal contactAvailable={contactAvailable} card={details.card} onClose={details.close} />
-    </PublicLayout>
+    </>
   );
 }
 
