@@ -40,7 +40,7 @@ async function provider(request) {
   return ProviderResponse.json({ success });
 }
 
-export async function openStudio({ identity = testIdentity(), initialize = true, storage } = {}) {
+export async function openStudio({ identity = testIdentity(), initialize = true, storage, headless = true } = {}) {
   const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
   const runtime = new Miniflare(convertV4MiniflareOptions({
     modules: true, scriptPath: resolve('dist/cadrora/index.js'), compatibilityDate: config.compatibility_date,
@@ -70,13 +70,16 @@ export async function openStudio({ identity = testIdentity(), initialize = true,
       }
     }
     const executablePath = process.env.CADRORA_TEST_CHROMIUM;
-    browser = await chromium.launch(executablePath ? { executablePath } : {});
+    browser = await chromium.launch({
+      headless, ...(executablePath ? { executablePath } : {}),
+      ...(headless ? {} : { handleSIGINT: false, handleSIGTERM: false }),
+    });
     const errors = [];
     async function newPage(width = 1440, height = 900, locale = 'fr-FR') {
       const page = await browser.newPage({ baseURL: origin, locale, timezoneId: 'Europe/Paris', reducedMotion: 'reduce',
-        viewport: { width, height } });
+        viewport: { width, height }, serviceWorkers: 'block' });
       await installTurnstileStub(page);
-      await page.route(/^https?:\/\//u, (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+      await page.context().route(/^https?:\/\//u, (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
       page.on('pageerror', (error) => errors.push(error.name));
       page.setDefaultTimeout(40_000);
       return page;

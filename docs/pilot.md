@@ -13,6 +13,16 @@ Exécutez `npm run pilot:sheet` depuis la version à tester, puis ouvrez `.artif
 - Avant la session, l’opérateur termine la configuration initiale. Notez séparément la version commune et les éventuels incidents de préparation. Ne recopiez aucune clé, donnée client, photo, adresse, réponse libre ou capture d’écran dans le relevé. N’enregistrez pas la session.
 - Répartissez les formats 320 × 568, 320 × 667, 390 × 844, 1 280 × 720 et 1 366 × 768 sur les premières visites, ou documentez les appareils physiques disponibles. Un test à cette taille dans Chromium ne remplace pas une qualification sur appareil réel.
 
+### Espace local supervisé pour la livraison
+
+Après `npm ci` et `npm run test:e2e:install` sur un poste avec écran, lancez cette commande pour la première personne. Choisissez ensuite B, C, D et E dans l’ordre. Chaque lancement crée une nouvelle base et un stockage vides, même si la lettre a déjà servi.
+
+```sh
+npm run pilot:local -- --slot A --lang fr
+```
+
+Le terminal indique le dossier des deux images d’exemple. Laissez-le ouvert. La première fenêtre Chromium est connectée à l’administration du Studio local. La seconde est une session visiteur indépendante sur le même poste. Le participant peut y vérifier son lien avec un mot de passe fictif. **Ne partagez pas le lien local à l’extérieur et n’utilisez aucun secret ou cliché personnel.** La touche Entrée dans le terminal ferme les fenêtres et libère l’espace après l’entretien. Effacez séparément les éventuels téléchargements. Le simulateur remplace Turnstile et coupe les requêtes externes de ces pages. Il sert à l’observation de la livraison après connexion. Mesurez la découverte de la vitrine séparément sur la même version et consignez le mode local. L’hébergement, les droits du fournisseur et les appareils physiques demandent leurs propres essais.
+
 ## Trois observations dans le même ordre
 
 1. **Compréhension.** Dans une nouvelle session, affichez le premier écran de la vitrine chargé pendant cinq secondes, puis masquez-le. Demandez « Qu’est-ce que vous venez de voir et où cela fonctionne-t-il ? » N’indiquez aucun mot clé. Relevez séparément si la personne évoque le site de photographe, les galeries clients et son propre compte Cloudflare. Les trois éléments sont nécessaires.
@@ -33,6 +43,8 @@ Exécutez `npm run pilot:sheet` depuis la version à tester, puis ouvrez `.artif
 ## English protocol
 
 Generate the blank offline worksheet with `npm run pilot:sheet` and open `.artifacts/pilot/Cadrora.html`. Select **EN**. Recruit five volunteer studios across French and English. Explain the study, obtain agreement and allow them to stop. Use one already configured isolated workspace per studio, unique test credentials, two fictional images and a separate visitor browser. No customer data, contact details, recording, analytics, passwords or client URLs belong in the record. Use the same release throughout.
+
+For an on-site delivery task, install dependencies and Chromium using `npm ci` and `npm run test:e2e:install`. In an interactive desktop terminal, run `npm run pilot:local -- --slot A --lang en`. Use B through E for the next four sessions. Each run creates fresh isolated storage, an authenticated owner window, a separate guest window and a folder with two fictional photos. Use a made-up password. Keep the link on this computer. Press Enter in the terminal to stop, then remove any separate downloads. This local session uses simulated Turnstile. It measures delivery after sign-in. Observe the project site separately on the same revision and label local results.
 
 1. Show the loaded first screen for five seconds and hide it. Ask “What did you just see and where does it run?” Score the photographer's website, client galleries and their own Cloudflare account only when recalled without prompting.
 2. Ask “Show me what a client can open, where you would see their retouch request, and what you need to get started.” Record gallery access, owner view, requirements and whether the guide was opened without prompting.

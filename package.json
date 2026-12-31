@@ -17,6 +17,7 @@
     "deploy:preview": "node scripts/release/deploy.mjs --env preview --confirm",
     "dev": "node scripts/build/generateBrandPhotoVariants.mjs && vite",
     "lint": "eslint . --max-warnings 0",
+    "pilot:local": "node --experimental-strip-types scripts/pilot/session.mjs",
     "pilot:sheet": "node scripts/pilot/build.mjs",
     "release:deploy": "node scripts/release/deploy.mjs",
     "release:migrate": "node scripts/release/migrate.mjs",
