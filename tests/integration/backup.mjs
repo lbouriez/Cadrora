@@ -22,7 +22,16 @@ async function recoverEmptyBatches(studio, owner, gallery, photo) {
   // Simulate two interruptions after the server accepted creation but before the first declaration.
   const batches = [{ id: 'empty-batch', totalPhotos: 3 },
     { id: 'empty-replacement', totalPhotos: 1, replacementPhotoId: photo.id }];
-  for (const batch of batches) assert.equal((await request(owner, imports, 'POST', batch)).status, 201);
+  for (const batch of batches) {
+    // The idempotent create/resume endpoint returns 200 for both outcomes.
+    const created = await request(owner, imports, 'POST', batch);
+    assert.equal(created.status, 200);
+    const { id, eventId, state, totalPhotos, completedPhotos } = created.body.import;
+    assert.deepEqual([id, eventId, state, totalPhotos, completedPhotos], [batch.id, gallery.id, 'pending', batch.totalPhotos, 0]);
+    const replay = await request(owner, imports, 'POST', batch);
+    assert.equal(replay.status, 200);
+    assert.deepEqual(replay.body, created.body);
+  }
   await owner.goto('/admin/galleries/' + gallery.id + '/import');
   for (const { id } of batches) {
     await assert.rejects(readSnapshot(reader), /Finish or cancel imports/u);
