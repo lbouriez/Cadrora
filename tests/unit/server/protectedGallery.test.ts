@@ -191,6 +191,31 @@ describe('protected gallery metadata', () => {
     } finally { sqlite.close(); }
   });
 
+  it('only shares a translated cover and description when a public gallery is listed', async () => {
+    const { sqlite, db } = galleryDatabase();
+    const app = new Hono<AppEnv>();
+    app.use('*', ogMetadata);
+    try {
+      seedGallery(sqlite, 'public');
+      sqlite.exec("UPDATE site_settings SET site_name='Owner', default_language='en'");
+      sqlite.prepare("UPDATE events SET visibility='unlisted', cover_photo_id='photo-1', retention_days=NULL, localized_copy=?")
+        .run(JSON.stringify({
+          fr: { title: 'Portraits de famille', description: 'Une journée' },
+          en: { title: 'Family portraits', description: 'An afternoon' },
+        }));
+      const preview = () => app.request('/e/family', { headers: { 'User-Agent': 'ExampleBot' } }, bindings(db));
+      const unlisted = await (await preview()).text();
+      expect(unlisted).toContain('<title>Owner</title>');
+      expect(unlisted).not.toMatch(/family|afternoon|photo-1|description|og:image|canonical/iu);
+      sqlite.exec("UPDATE events SET visibility='published'");
+      const published = await (await preview()).text();
+      expect(published).toContain('<html lang="en">');
+      expect(published).toContain('<title>Family portraits</title>');
+      expect(published).toContain('property="og:description" content="An afternoon"');
+      expect(published).toContain('/media/event-1/photo-1/1/large');
+    } finally { sqlite.close(); }
+  });
+
   it('uses a neutral localized name if the identity read fails', async () => {
     const app = new Hono<AppEnv>();
     app.use('*', ogMetadata);

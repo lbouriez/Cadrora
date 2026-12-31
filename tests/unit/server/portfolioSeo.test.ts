@@ -59,7 +59,11 @@ describe('localized portfolio documents', () => {
 
   it.each(optionalPaths)('returns an unindexable 404 for a disabled page at %s', async (path) => {
     const env = bindings();
-    env.DB = { prepare: () => ({ first: () => Promise.resolve({ sessions_page_enabled: 0, about_enabled: 0, default_language: 'fr' }) }) } as unknown as D1Database;
+    let reads = 0;
+    env.DB = { prepare: () => ({ first: () => {
+      reads++;
+      return Promise.resolve({ site_name: 'Owner', sessions_page_enabled: 0, about_enabled: 0, default_language: 'fr' });
+    } }) } as unknown as D1Database;
     const response = await app().request(`https://cadrora.com${path}`, undefined, env);
     expect(response.status).toBe(404);
     expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
@@ -67,8 +71,11 @@ describe('localized portfolio documents', () => {
     const html = await response.text();
     expect(html).toContain(`<html lang="${path.startsWith('/en') ? 'en' : 'fr'}"`);
     expect(html).toContain(path.startsWith('/en') ? '<h1>Page not found</h1>' : '<h1>Page introuvable</h1>');
-    expect(html).toContain('class="site-startup__brand">Cadrora');
+    expect(reads).toBe(1);
+    expect(html).toContain('class="site-startup__brand">Owner');
     expect(html).not.toContain('<script');
+    expect(html).not.toContain('/portfolio/');
+    expect(html).toContain(path.startsWith('/en') ? 'href="/en/">Home</a>' : 'href="/fr/">Accueil</a>');
   });
 
   it('applies the independent owner switches to aliases and both indexes without rebuilding', async () => {
@@ -132,6 +139,7 @@ describe('localized portfolio documents', () => {
     const response = await app().request('https://cadrora.com/fr/portfolio/marques/', undefined, bindings(false));
     expect(response.status).toBe(404);
     expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+    expect(await response.text()).toContain('href="/fr/portfolio/">Portfolio</a>');
   });
 
   it('returns a retryable page when collection metadata cannot be read', async () => {
