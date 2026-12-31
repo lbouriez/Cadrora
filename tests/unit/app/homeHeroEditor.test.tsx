@@ -50,6 +50,28 @@ describe('Home introduction editor', () => {
     expect(field).toHaveValue('Mon titre provisoire');
   });
 
+  it('retains newer text while an earlier introduction save is in flight', async () => {
+    let acknowledge!: () => void;
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => {
+      acknowledge = () => resolve(Response.json(settings));
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<QueryClientProvider client={new QueryClient()}><HomeHeroEditor enabledLanguages={['fr', 'en']}
+      primaryLanguage="fr" readOnly={false} settings={settings} /></QueryClientProvider>);
+    fireEvent.click(screen.getByText('Introduction de l’accueil'));
+    const field = screen.getByRole('textbox', { name: 'Titre · Français' });
+    fireEvent.change(field, { target: { value: 'Titre envoyé' } });
+    const save = screen.getByRole('button', { name: 'Enregistrer l’introduction' });
+    fireEvent.click(save);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    fireEvent.change(field, { target: { value: 'Titre plus récent' } });
+    acknowledge();
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(field).toHaveValue('Titre plus récent');
+    expect(screen.getByText(/Des textes ou boutons restent/)).toBeVisible();
+    expect(screen.queryByText('Introduction enregistrée.')).toBeNull();
+  });
+
   it('opens on demand, saves both languages, and restores the compiled example', async () => {
     let savedBody: unknown = null;
     const fetchMock = vi.fn((url: string, init?: RequestInit) => {

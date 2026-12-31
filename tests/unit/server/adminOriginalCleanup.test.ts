@@ -41,7 +41,7 @@ function resources(activeImports = 0, overrides: Partial<typeof eventRow> = {}, 
       bind: (...values: unknown[]) => { record.values = values; return statement; },
       first: () => Promise.resolve(sql.includes('SELECT * FROM events') ? { ...eventRow, ...overrides }
         : sql.includes('COUNT(*) AS count, COALESCE') ? { count: 2, bytes: 800 }
-        : sql.includes('SELECT COUNT(*) AS count FROM imports') ? { count: activeImports }
+        : sql.includes('FROM imports WHERE event_id = ?1 AND keep_originals = 1') ? { count: activeImports }
         : sql.includes("kind = 'delete_gallery_originals'") ? jobState ? { id: 'job-originals', state: jobState } : null
         : null),
       run: () => {

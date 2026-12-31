@@ -123,7 +123,11 @@ async function retryReplacement(studio, owner, gallery, photo) {
   const done = await studio.db.prepare('SELECT COUNT(*) AS n FROM imports WHERE replacement_photo_id=? AND replacement_applied_at IS NOT NULL')
     .bind(photo.id).first();
   assert.equal(done.n, 1);
-  console.log('One 503, two requests for the same staging import, one applied replacement and visible confirmation.');
+  await owner.locator('.admin-import [role=status] a[href$="/selections"]').click();
+  const updated = owner.locator('.admin-favorites__filename').filter({ hasText: /^Photo 501\.jpg$/u });
+  await updated.waitFor();
+  assert.equal(await updated.count(), 1);
+  console.log('One 503, two requests for the same staging import, one replacement confirmed in the selections list.');
 }
 
 buildStudio();

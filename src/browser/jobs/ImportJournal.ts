@@ -111,6 +111,10 @@ export class IndexedDbImportJournal implements ImportJournal {
     return journal;
   }
 
+  close(): void {
+    this.database.close();
+  }
+
   async create(value: NewImportJournal): Promise<void> {
     await this.write(({ jobs, files, chunks }) => {
       jobs.add(value.job);
@@ -121,13 +125,18 @@ export class IndexedDbImportJournal implements ImportJournal {
 
   /** Clear exactly the server-confirmed IDs, including any paused replacements. */
   async clearCancelled(eventId: string, cancelledIds: string[], originalsOnly = false): Promise<void> {
+    const cancelled = new Set(cancelledIds);
     await this.write((stores) => {
-      for (const id of new Set(cancelledIds)) {
-        const request = readOne<ImportJournalJob | undefined>(stores.jobs, id);
-        request.onsuccess = () => {
-          if (request.result?.eventId === eventId && (!originalsOnly || request.result.keepOriginals)) removeImport(stores, id);
-        };
-      }
+      // Limit IndexedDB work to jobs still on this device, even when the
+      // owner receives confirmations from multiple earlier cancellations.
+      const request = stores.jobs.index('eventId').openCursor(eventId);
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        const job = cursor.value as ImportJournalJob;
+        if (cancelled.has(job.id) && (!originalsOnly || job.keepOriginals)) removeImport(stores, job.id);
+        cursor.continue();
+      };
     });
   }
 
