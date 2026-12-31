@@ -68,7 +68,7 @@ For an interrupted first run, resume the same setup with the same Windows identi
 
 [Check D1 and your profile before updating](#before-update). For `-PublishFromPC`, run the same assistant on the same computer with your original target and options. It publishes directly to Cloudflare. Use the commands below for a studio provisioned with `deploy:instance`. Keep its original account, profile, instance, hostname, bindings, administrator verifier and pepper. Preserve its optional face-search setting and all existing private files. Compare the [permission table](deployment-advanced.md#cloudflare-permissions) with the operations required for this release. Keep secrets in the private environment. Stop if a binding cannot be identified or if the domain changed.
 
-For an already deployed studio, inspect the existing configuration under the correct profile. The following example uses the built-in Studio profile. Substitute all three public values with the original ones. The inspect command verifies the attached instance and writes a local configuration. It does not deploy.
+For an already deployed studio, use only the [isolated instance commands](deployment-advanced.md#additional-isolated-domain-or-subdomain). Generic preview and production commands belong to the official Cadrora showcase. Inspect your existing configuration under the correct profile. The following example uses the built-in Studio profile. Substitute all three public values with the original ones. The inspect command verifies the attached instance and writes a local configuration. It does not deploy.
 
 ```powershell
 $env:CADRORA_SITE = 'studio'
@@ -78,6 +78,7 @@ node scripts/instances/inspect.mjs --instance luna --hostname photos.example.org
 After a [verified backup and recovery exercise](backup.md), review pending migrations and the release's [isolated instance procedure](deployment-advanced.md#additional-isolated-domain-or-subdomain). Confirm successful tests on separate resources. **The following command writes to Cloudflare**, applies migrations and deploys the selected studio. Use it only for the matching manually managed instance.
 
 ```powershell
+$env:CADRORA_SITE = 'studio'
 npm run deploy:instance -- --instance luna --hostname photos.example.org --confirm
 ```
 

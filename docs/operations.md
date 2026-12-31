@@ -5,10 +5,16 @@ Use this runbook for a deployed Cadrora Worker. The owner Maintenance workspace 
 ## Before changing production
 
 1. Record the target hostname, Worker version, intended D1/R2 resources, and change owner in the protected operator record.
-2. Run `npm run check`, `npm run test`, and `npm run build` from the exact source revision. Rehearse a schema change with `npm run release:migrate -- --env preview --confirm` before its production release.
+2. Run `npm run check`, `npm run test`, and `npm run build` from the exact source revision. Rehearse a schema change on an isolated copy before production. Use the [instance upgrade path](upgrading.md#before-update) for every photographer’s site, including subdomains.
 3. Confirm `/` and `/contact` remain public static routes and do not depend on login or the gallery API.
 4. Verify custom hostname, preview hostname, and `workers.dev` behavior separately for admin and protected media.
 5. Never put secrets, cookies, raw embeddings, selfies, private EXIF, or event passwords into change notes.
+
+### Official Cadrora showcase only
+
+The Cadrora operator can rehearse migrations with `npm run release:migrate -- --env preview --confirm` on the showcase preview resources. See the [showcase release instructions](deployment-advanced.md#deployment-and-release-checks). A studio uses its own instance, hostname and database.
+
+## Monitor the deployed site
 
 Classified Worker 5xx errors, maintenance failures and scheduled-run outcomes are recorded in D1 under a 90-day retention policy. An owner can open **Admin → Maintenance → Application logs** (`/admin/maintenance?section=logs`); read-only demo access is denied. The old `/admin/diagnostics` link redirects here. Each error row contains a timestamp, request ID, HTTP method, route family, code, and category. Raw paths, exception messages, stacks, headers, and payloads are omitted because provider messages can contain private object keys or payload fragments. A D1 outage can also prevent this history from being written. Use the request ID and safe API code for triage; do not copy raw provider exceptions into tickets.
 
