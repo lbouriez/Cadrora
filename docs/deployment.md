@@ -13,7 +13,7 @@ The Windows assistant guides you from your own copy of Cadrora to a website on y
 - A **domain you own**, and access to the account where you bought it. Choose an unused website address, such as `photos.your-domain.com`.
 - Access to **[Cloudflare](https://dash.cloudflare.com/)**, which hosts the website. You can create an account during setup.
 
-You do **not** need to install Node.js or Wrangler, create API keys or configure photo storage beforehand. The assistant handles the tools and guides the account steps. Cloudflare may request billing details when activating storage; review its terms before accepting. [About costs](free-tier.md).
+You do **not** need to install Node.js or Wrangler, create an API token or configure photo storage beforehand. The assistant handles the tools and guides the account steps. Cloudflare may request billing details when activating storage. Review its terms before accepting. [About costs](free-tier.md).
 
 ## 1. Create your own copy
 
@@ -51,9 +51,9 @@ Follow the instructions in the window. The assistant will:
 
 - Install missing tools and help you sign in to GitHub.
 - Create your profile from the **Studio** template, or let you choose an existing personal profile. A profile is the folder containing your site's design and starting content.
-- Open the relevant Cloudflare pages and explain how to connect your domain, enable storage and create the required keys.
+- Open the relevant Cloudflare pages and explain how to connect your domain, create an API token, enable storage and obtain the Turnstile keys.
 - Show a summary and ask before publishing. **Type the exact hostname to publish. Enter saves your progress and pauses.**
-- Configure automatic publication from your fork, check the website and guide your first administrator sign-in.
+- After approval, enable GitHub Actions **for the entire repository** if needed and enable the **Publication des sites** workflow (`publish-sites.yml`). The assistant configures automatic publication from your fork, checks the website and guides your first administrator sign-in.
 
 The first setup needs Workers Admin to create a Worker. Use a short expiry and
 [reduce these permissions](deployment-advanced.md#cloudflare-permissions) after

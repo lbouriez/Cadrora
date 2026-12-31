@@ -419,7 +419,8 @@ function Confirm-SetupCloudflareStep {
         if ($tokenRejected) {
             $recoveryUrl = Get-SetupTokenUrl $Cloud.Account
             if ($Step -eq 'turnstile') { Write-SetupText (Get-SetupText 'turnstileTokenHelp') }
-        } elseif ($Step -eq 'r2') { Write-SetupText (Get-SetupText 'r2Help') }
+        }
+        if ($Step -eq 'r2') { Write-SetupText (Get-SetupText 'r2Help') }
         $promptKey = if ($tokenRejected) { 'tokenRecoveryAction' } elseif ($Step -eq 'turnstile' -and $AllowKeys) { 'retryKeysAction' } else { 'retryAction' }
         Write-SetupBlock (Get-SetupText $promptKey)
         while ($true) {

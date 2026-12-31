@@ -76,4 +76,16 @@ foreach ($url in @($expectedUrl.Replace('owner', 'other'), ($expectedUrl + '/ext
     try { Open-SetupGitHubRun $url } catch { $rejected = $true }
     if (-not $rejected -or $script:opened) { throw 'Opened an unexpected GitHub job link' }
 }
+# A refused R2 read should still explain the minimum grant before offering a replacement.
+function Invoke-SetupCloudflareRead { return @{ ok = $false; message = 'tokenRejected' } }
+function Write-SetupText { param($Text) if ($Text -eq (Get-SetupText 'r2Help')) { $script:r2HelpShown = $true } }
+function Read-SetupPrompt {
+    if (-not $script:r2HelpShown) { throw 'Missing R2 help on token refusal' }
+    return '0'
+}
+foreach ($language in @('fr', 'en')) {
+    $script:SetupText = Get-Content (Join-Path $root "scripts/setup/messages.$language.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $script:r2HelpShown = $false
+    if (Confirm-SetupCloudflareStep 'r2' $cloud 'photos.example.com' 'https://dash.cloudflare.com/') { throw 'Accepted a refused R2 read' }
+}
 Write-Output 'Windows permissions checks passed'

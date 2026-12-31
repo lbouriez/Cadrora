@@ -32,7 +32,11 @@ foreach ($language in @('fr', 'en')) {
         Assert-Ui ($script:lines.Count -gt 50) 'Preview omitted the main screens.'
         Assert-Ui (@($script:lines | Where-Object { $_.Length -gt $script:width }).Count -eq 0) 'Preview overflowed the terminal width.'
         Assert-Ui ($script:colors.Contains('Cyan') -and $script:colors.Contains('Yellow') -and $script:colors.Contains('Green')) 'Status hierarchy is not rendered.'
-        Assert-Ui (($script:lines -join "`n").Contains('[' + (Get-SetupText 'githubPublishDefault') + ']')) 'Deployment default is hidden.'
+        $preview = $script:lines -join "`n"
+        $approval = $preview.IndexOf('[' + (Get-SetupText 'githubPublishDefault') + ']')
+        Assert-Ui ($approval -ge 0) 'Deployment default is hidden.'
+        $workflow = $preview.IndexOf('publish-sites.yml')
+        Assert-Ui ($workflow -ge 0 -and $workflow -lt $approval) 'Workflow activation must appear before approval.'
         Assert-Ui (($script:lines -join "`n").Contains('[1]')) 'Menu default is hidden.'
     }
     $script:SetupResourcePlan = 'target:free:create:false'

@@ -25,7 +25,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Language fr
 ```
 
 Use `-Language en` for English. Review the checked-out script before running it.
-You do not need to prepare Cloudflare keys first: the assistant guides those steps.
+The assistant guides you through creating the Cloudflare API token and Turnstile keys.
 
 ## What the assistant does
 
@@ -57,7 +57,9 @@ You do not need to prepare Cloudflare keys first: the assistant guides those ste
    https:// to approve. Enter saves your progress and pauses publication.**
 6. Configures `<instance>-production` in GitHub, uploads private values through
    stdin to `gh secret set`, and checks the resulting variable values/secret names.
-7. Pushes only the selected profile and `.cadrora/deployments/<instance>.json`.
+   If needed, it enables GitHub Actions **for the entire repository**.
+7. Enables the **Publication des sites** workflow (`publish-sites.yml`) and
+   pushes only the selected profile and `.cadrora/deployments/<instance>.json`.
    GitHub Actions performs the first publication, exactly as for later pushes.
 8. Follows the matching commit/run, verifies that the selected environment really
    published, checks Cloudflare's enabled Custom Domain and HTTPS pages, then guides

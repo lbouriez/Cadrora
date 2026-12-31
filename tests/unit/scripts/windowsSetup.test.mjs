@@ -19,6 +19,24 @@ describe('Windows guided setup', () => {
     expect(Object.keys(french).sort()).toEqual(Object.keys(english).sort());
     for (const [key, value] of Object.entries(english)) expect(french[key].match(/\{\d+\}/gu)).toEqual(value.match(/\{\d+\}/gu));
   });
+  it.each([
+    ['en', 'Cloudflare API token', 'for the entire repository'],
+    ['fr', 'jeton API Cloudflare', 'pour tout le dépôt'],
+  ])('explains token permissions and repository-wide activation in %s', (language, token, scope) => {
+    const messages = JSON.parse(readFileSync(`scripts/setup/messages.${language}.json`, 'utf8'));
+    expect(messages.token).toContain(token);
+    expect(messages.tokenRecoveryAction).toContain(token);
+    expect(Object.values(messages).join('\n')).not.toMatch(/API key|clé API|Workers R2 Storage Edit/iu);
+    expect(messages.tokenStep).toContain('Workers R2 Storage Write');
+    expect(messages.maintenanceTokenStep).toContain('Workers R2 Storage Read');
+    expect(messages.r2Help).toContain('Workers R2 Storage Read');
+    expect(messages.r2Help).toContain('Workers R2 Storage Write');
+
+    const github = JSON.parse(readFileSync(`scripts/setup/messages.github.${language}.json`, 'utf8'));
+    expect(github.githubSummary).toContain(`GitHub Actions ${scope}`);
+    expect(github.githubRepositoryReady).toContain(`GitHub Actions ${scope}`);
+    expect(github.githubSummary).toContain('publish-sites.yml');
+  });
   const shells = [
     ['Windows PowerShell 5.1', join(process.env.SystemRoot ?? 'C:/Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe')],
     ['PowerShell 7', join(process.env.ProgramFiles ?? 'C:/Program Files', 'PowerShell/7/pwsh.exe')],

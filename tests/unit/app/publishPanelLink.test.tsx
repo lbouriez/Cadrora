@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 
 import { PublishPanel } from '../../../src/app/admin/PublishPanel';
+import { publicationResources } from '../../../src/app/admin/publicationResources';
 import { adminResourceFragment } from '../../../src/app/admin/resources';
 import { i18n } from '../../../src/app/i18n';
 import type { PublicationSummary } from '../../../src/shared/schemas';
@@ -16,6 +18,19 @@ beforeAll(async () => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('direct gallery link in the admin publication panel', () => {
+  it.each([
+    ['fr', 'docs/livraison-privee.md'],
+    ['en', 'docs/after-deployment.md'],
+  ] as const)('documents the %s withdrawal controls in the order they become available', (language, path) => {
+    const guide = readFileSync(path, 'utf8');
+    const { availability, target, takeOffline } = publicationResources[language].publication;
+    const action = guide.indexOf(takeOffline);
+    const option = guide.lastIndexOf(target.offline, action);
+    const selector = guide.lastIndexOf(availability, option);
+    expect(selector).toBeGreaterThanOrEqual(0);
+    expect(option).toBeGreaterThan(selector);
+    expect(action).toBeGreaterThan(option);
+  });
   it.each(['draft', 'published', 'unlisted', 'offline'] as const)('shows a copyable URL while %s', (state) => {
     const summary: PublicationSummary = {
       eventId: 'gallery-1', totalPhotos: 1, readyPhotos: 1, publishedPhotos: state === 'draft' ? 0 : 1,
