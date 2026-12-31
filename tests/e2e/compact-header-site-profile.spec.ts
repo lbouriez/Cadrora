@@ -122,7 +122,7 @@ test('long text scrolls before the next slide and remains reachable with enlarge
 
 test('a stalled local font does not hold the first frame indefinitely', async ({ page }) => {
   await page.clock.install({ time: 0 });
-  await page.clock.pauseAt(0);
+  await page.clock.pauseAt(60_000);
   await page.addInitScript(() => { document.fonts.load = () => new Promise(() => {}); });
   await page.goto('/fr/');
   await expect(page.locator('.session-home__stage--pending')).toBeAttached();
@@ -134,7 +134,7 @@ test('a stalled local font does not hold the first frame indefinitely', async ({
 
 test('a stalled owner photo offers recovery on desktop and phone without requesting a default', async ({ page }) => {
   await page.clock.install({ time: 0 });
-  await page.clock.pauseAt(0);
+  await page.clock.pauseAt(60_000);
   await page.route('**/api/v1/services', (route) => route.fulfill({ json: sessions.map((card) => ({
     ...card, imageRevision: 1, imageSources: [
       { url: `/service-media/${card.id}/1/preview`, width: 320, height: 213 },
@@ -168,7 +168,7 @@ test('a stalled owner photo offers recovery on desktop and phone without request
 
 test('a stalled slider offers retry without exposing provisional content', async ({ page }) => {
   await page.clock.install({ time: 0 });
-  await page.clock.pauseAt(0);
+  await page.clock.pauseAt(60_000);
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
   const bundle = /\/(?:src\/app\/components\/VerticalStorySlider\.tsx|assets\/VerticalStorySlider-[^/]+\.js)(?:\?|$)/u;

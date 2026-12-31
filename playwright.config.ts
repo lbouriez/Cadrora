@@ -26,7 +26,7 @@ export default defineConfig({
     },
     {
       name: 'mobile-chromium',
-      testMatch: /(public-website|site-profile|startup-build)\.spec\.ts/,
+      testMatch: /(public-website|public-quality|site-profile|startup-build)\.spec\.ts/,
       use: { ...devices['Pixel 7'] },
     },
   ],
