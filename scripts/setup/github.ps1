@@ -176,6 +176,11 @@ function Test-SetupInstanceTarget {
     Push-Location $Root
     try { Invoke-SetupCommand $Node @('scripts/setup/instancePreflight.mjs', '--instance', $Instance, '--hostname', $Hostname, '--confirm') }
     finally { Pop-Location }
+    # An interrupted legacy wizard has no face-search field. With no previous
+    # Worker to inherit from, keep this first publication off by default.
+    if (-not $env:CADRORA_FACE_SEARCH -and $script:SetupResourcePlan -eq 'target:free:create:false') {
+        $env:CADRORA_FACE_SEARCH = 'false'
+    }
 }
 
 function Invoke-SetupGitHubPublication {

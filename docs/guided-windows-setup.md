@@ -122,6 +122,13 @@ The wizard saves the choice in the public descriptor and the
 authorization. Existing installations retain their original bindings. Always
 review stored biometric data and pending purges before changing the deployment.
 
+If an older descriptor has no `faceSearch` field and setup stopped **before
+creating a Worker**, resume the assistant and approve the same hostname.
+The assistant sets `CADRORA_FACE_SEARCH=false` on this environment. For a
+manually managed recovery, set that environment variable to `false` and retry
+the current commit for that studio. The provisioner rejects an in-place switch
+on an active Worker with existing face-search resources.
+
 ## Stop, resume and diagnostics
 
 Run the same command and choose the same installation name. Progress lives in

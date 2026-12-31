@@ -112,6 +112,9 @@ try {
     || existsSync(join(instanceDirectory, 'admin-credentials.env'));
   if (manifest && !hasCredentials) throw new Error('Restore the original administrator credentials before publishing.');
   const plan = await inspectResources(auth, host, target, { manifest, hasCredentials, faceSearch: process.env.CADRORA_FACE_SEARCH || undefined });
+  if (process.env.GITHUB_ACTIONS === 'true' && plan.fresh && !process.env.CADRORA_FACE_SEARCH) {
+    throw new Error('This legacy installation has no Worker to inherit from. Resume the Windows assistant or set CADRORA_FACE_SEARCH=false in the selected GitHub environment before retrying.');
+  }
   await checkInstanceUpgrade(auth, plan);
   const credentials = await ensureCredentials(instanceDirectory);
 

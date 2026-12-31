@@ -26,6 +26,7 @@ function publish(scenario) {
     GITHUB_RUN_ID: '17', GITHUB_RUN_ATTEMPT: '2', GITHUB_STEP_SUMMARY: join(root, 'summary'),
     CADRORA_INSTANCE: 'fixture', CADRORA_HOSTNAME: 'photos.example.org', CADRORA_SITE: 'studio',
     CADRORA_FACE_SEARCH: String(scenario === 'download'), VITE_TURNSTILE_SITE_KEY: 'public', SCENARIO: scenario };
+  if (scenario === 'legacy') delete env.CADRORA_FACE_SEARCH;
   const run = (name, ...args) => spawnSync(process.execPath,
     ['--import', new URL('../../../tests/fixtures/instances/offlineCloudflare.mjs', import.meta.url).href,
       'scripts/instances/' + name + '.mjs', ...args], { cwd: root, encoding: 'utf8', env, timeout: 20_000 });
@@ -53,11 +54,12 @@ describe.skipIf(process.platform === 'win32')('isolated CLI and offline Cloudfla
     });
     expect(readFileSync(join(result.root, 'summary'), 'utf8')).toContain('Worker version');
   }, 40_000);
-  it.each(['credentials', 'download', 'tamper', 'stale', 'version'])('refuses %s and never reports success', (scenario) => {
+  it.each(['credentials', 'download', 'legacy', 'tamper', 'stale', 'version'])('refuses %s and never reports success', (scenario) => {
     const result = publish(scenario);
     expect(result.status, result.stderr).toBe(2);
     expect(existsSync(result.receipt)).toBe(false);
-    if (['credentials', 'download', 'tamper'].includes(scenario)) expect(result.stdout).not.toMatch(/offline (write|d1-|publish)/u);
+    if (['credentials', 'download', 'legacy', 'tamper'].includes(scenario)) expect(result.stdout).not.toMatch(/offline (write|d1-|publish)/u);
+    if (scenario === 'legacy') expect(result.stderr).toContain('CADRORA_FACE_SEARCH=false');
     if (scenario === 'download') expect(result.stdout).toContain('offline download');
     if (scenario === 'stale') expect(result.stderr).toContain('not serving');
     if (scenario === 'version') expect(result.stdout).not.toContain('offline write records');

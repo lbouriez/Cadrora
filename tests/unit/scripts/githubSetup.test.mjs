@@ -155,6 +155,20 @@ describe('profile and GitHub deployment setup', () => {
     delete environment.CADRORA_FACE_SEARCH;
     expect(() => validateWorkflowEnvironment(f.root, environment)).toThrow('githubConfigConflict');
   });
+  it('keeps interrupted pre-opt-in installations off without allowing an implicit opt-in', () => {
+    const f = fixture();
+    f.service().prepare(f.config);
+    f.env.CADRORA_FACE_SEARCH = 'false';
+    f.service().configure(f.config);
+    delete f.env.CADRORA_FACE_SEARCH;
+    f.service().configure(f.config);
+    expect(f.service().settings(f.config).changed).toBe(false);
+    const env = Object.fromEntries(f.variables.map((item) => [item.name, item.value]));
+    Object.assign(env, { GITHUB_REPOSITORY: f.config.repository, GITHUB_REF_NAME: 'main', CADRORA_ENVIRONMENT: f.config.environment });
+    expect(env.CADRORA_FACE_SEARCH).toBe('false');
+    expect(validateWorkflowEnvironment(f.root, env).faceSearch).toBe(false);
+    expect(() => validateWorkflowEnvironment(f.root, { ...env, CADRORA_FACE_SEARCH: 'true' })).toThrow('githubConfigConflict');
+  });
   it('selects only the confirmed studio on setup pushes while ordinary updates still publish the branch', () => {
     const f = fixture();
     f.service().prepare(f.config);

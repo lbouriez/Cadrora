@@ -40,7 +40,8 @@ jobs:
       CADRORA_SITE: ${{ inputs.legacy_profile || vars.CADRORA_SITE }}
       CADRORA_INSTANCE: ${{ inputs.legacy_instance || vars.CADRORA_INSTANCE }}
       CADRORA_HOSTNAME: ${{ inputs.legacy_hostname || vars.CADRORA_HOSTNAME }}
-      CADRORA_FACE_SEARCH: ${{ vars.CADRORA_FACE_SEARCH }}
+      # The maintained compatibility caller has always provisioned both bindings.
+      CADRORA_FACE_SEARCH: ${{ vars.CADRORA_FACE_SEARCH || (inputs.legacy_profile != '' && 'true') || '' }}
       CADRORA_ENVIRONMENT: ${{ inputs.environment }}
       CADRORA_LEGACY_TARGET: ${{ inputs.legacy_profile != '' }}
       CADRORA_SEED_DEMO: 'false'

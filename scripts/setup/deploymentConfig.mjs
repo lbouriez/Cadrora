@@ -59,6 +59,9 @@ export function validateWorkflowEnvironment(root, env) {
     faceSearch: env.CADRORA_FACE_SEARCH ? env.CADRORA_FACE_SEARCH === 'true' : undefined });
   const saved = readDeployments(root).find((item) => item.environment === config.environment);
   if (saved) {
+    // Older descriptors predate the opt-in. Only a recovery with face
+    // search explicitly off can supply a missing field from GitHub.
+    if (saved.faceSearch === undefined && config.faceSearch === false) saved.faceSearch = false;
     if (JSON.stringify(saved) !== JSON.stringify(config)) throw new Error('githubConfigConflict');
   } else if (env.CADRORA_LEGACY_TARGET !== 'true') throw new Error('githubConfigInvalid');
   assertSiteTarget(loadSiteProfile(config.profile, root), { instance: config.instance, hostname: config.hostname }, false, listSiteProfiles(root));
