@@ -105,7 +105,8 @@
   min-block-size: 2.75rem;
 }
 
-.selection-board [role="alert"] {
+.selection-board [role="alert"],
+.selection-board .selection-board__notice {
   color: var(--color-text);
   border-inline-start: 0.2rem solid var(--color-primary);
   padding-inline-start: var(--space-3);

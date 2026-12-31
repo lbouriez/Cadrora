@@ -90,6 +90,8 @@ When `retentionDays` is a positive integer, `accessEndsAt` equals `startsAt` plu
 
 See [request and response types](../src/shared/schemas/selection.ts) and [ADR 063](decisions/ADR-063-shared-retouch-handoff.md). All board writes use the current `revision` and `eventRevision` and a same-origin request. Success returns `SharedSelectionSchema` with the count target, items, version and timestamps. A stale edit or mismatched count returns `409`. Reload the board and reconcile the change before retrying.
 
+With `X-Cadrora-Format: 2`, open board responses also report [capacity](decisions/ADR-082-retouch-selection-capacity.md), the number of published photos eligible for selection, capped at 200. When the quota exceeds capacity, guests can keep choosing photos. Submission requires the studio to publish enough photos or lower the quota. Removing a choice in either mode clears its current note. Earlier receipts keep their submitted notes.
+
 | Method and path | Access | Inputs and effect |
 | --- | --- | --- |
 | `PUT /galleries/:eventId/photos/:photoId/favorite` | Current protected grant | `{ liked: boolean }`. Shared hearts do not affect the retouch quota. |

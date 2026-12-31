@@ -1,12 +1,15 @@
 import { ApiException } from '../../shared/errors/ApiError';
-import { SharedSelectionSchema, type AdminSelectionUpdate, type SelectionUpdate, type SharedSelection } from '../../shared/schemas/selection';
+import { MAX_SELECTION, SharedSelectionSchema, type AdminSelectionUpdate, type SelectionUpdate, type SharedSelection } from '../../shared/schemas/selection';
 import { galleryOpenSql, photoUpdatedAtSql } from './galleryLifecycle';
+import { ORDINARY_GALLERY_PHOTO } from './publicationRepository';
+import { ORDINARY_IMPORT } from './publicationSummarySql';
 
 interface SelectionRow {
   event_revision: number;
   selection_revision: number;
   version: number;
   quota: number | null;
+  capacity: number | null;
   submitted_at: string | null;
   reopened_at: string | null;
   items_json: string;
@@ -25,16 +28,19 @@ function guestAccess(version: `?${number}`, clock: `?${number}`) {
     )`;
 }
 
-const selectedCount = `SELECT COUNT(*) FROM photos
-  WHERE event_id = ?1 AND state = 'published' AND selected_for_retouch = 1`;
+// Use the mosaic's publication rules, independent of how many pages a guest
+// has loaded. No supported quota needs a scan past MAX_SELECTION photos.
+const eligible = `FROM photos p ${ORDINARY_IMPORT} WHERE p.event_id = ?1 AND p.state = 'published'`;
+const capacity = `SELECT COUNT(*) FROM (SELECT 1 ${eligible} LIMIT ${MAX_SELECTION})`;
+const chosen = `${eligible} AND p.selected_for_retouch = 1`;
+const selectedCount = `SELECT COUNT(*) ${chosen}`;
 
 // Capture names and photo revisions at submission, before any later retouch
 // can replace a file. Keep ordering deterministic across computers.
 const selectionJson = `SELECT json_group_array(json_object(
     'id', id, 'filename', filename, 'revision', revision, 'note', selection_note))
-  FROM (SELECT id, filename, revision, selection_note FROM photos
-    WHERE event_id = ?1 AND state = 'published' AND selected_for_retouch = 1
-    ORDER BY sort_key, id)`;
+  FROM (SELECT p.id, p.filename, p.revision, p.selection_note ${chosen}
+    ORDER BY p.sort_key, p.id)`;
 
 export class D1SharedSelection {
   constructor(private readonly db: D1Database) {}
@@ -47,6 +53,7 @@ export class D1SharedSelection {
       `SELECT e.revision AS event_revision, e.selection_revision,
         ${historical ? 's.version' : 'e.selection_version'} AS version,
         ${historical ? 's.quota' : 'e.selection_quota'} AS quota,
+        ${historical ? 'NULL' : `CASE WHEN e.selection_submitted_at IS NULL THEN (${capacity}) END`} AS capacity,
         ${historical ? 's.submitted_at' : 'e.selection_submitted_at'} AS submitted_at,
         s.reopened_at,
         ${historical ? 's.items_json' : `CASE
@@ -63,6 +70,7 @@ export class D1SharedSelection {
     if (!row) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
     return SharedSelectionSchema.parse({
       revision: row.selection_revision, eventRevision: row.event_revision, quota: row.quota,
+      ...(row.capacity !== null ? { capacity: row.capacity } : {}),
       version: row.version, submittedAt: row.submitted_at, reopenedAt: row.reopened_at,
       photos: JSON.parse(row.items_json) as unknown,
     });
@@ -92,8 +100,8 @@ export class D1SharedSelection {
       const guard = note ? 'selected_for_retouch = 1' : `selected_for_retouch != ?6 AND
         (?6 = 0 OR (${selectedCount}) < e.selection_quota)`;
       statements.push(
-        this.db.prepare(`UPDATE photos SET ${fields}, updated_at = ${photoUpdatedAtSql('?8')}
-          WHERE id = ?7 AND event_id = ?1 AND state = 'published'
+        this.db.prepare(`UPDATE photos AS p SET ${fields}, updated_at = ${photoUpdatedAtSql('?8')}
+          WHERE id = ?7 AND event_id = ?1 AND state = 'published' AND ${ORDINARY_GALLERY_PHOTO}
             AND EXISTS (SELECT 1 FROM events e WHERE ${condition} AND ${guard})`)
           .bind(...input, note ? data.note : Number(data.selected), data.photoId, iso),
         this.db.prepare(`UPDATE events SET selection_revision = selection_revision + 1

@@ -25,7 +25,8 @@ function Review({ controls, galleryId, board }: Props & { board: SharedSelection
   const annotated = board.photos.filter(photo => photo.note);
   const locked = !!board.submittedAt;
   const pending = !locked && board.photos.some((photo) => notes[photo.id] && notes[photo.id]?.draft !== photo.note);
-  const full = board.photos.length === board.quota;
+  const incomplete = board.capacity !== undefined && board.quota !== null && board.quota > board.capacity;
+  const full = !incomplete && board.photos.length === board.quota;
   const disabled = controls.busy || controls.conflict;
   const discard = (id: string) => setNotes((previous) => {
     const next = { ...previous };
@@ -35,6 +36,9 @@ function Review({ controls, galleryId, board }: Props & { board: SharedSelection
   const fence = selectionFence(board);
   return <>
     <SelectionStatus board={board} />
+    {!locked && incomplete ? <p role="status" className="selection-board__notice">
+      {t('selection.published', { count: board.capacity })} {t('selection.incomplete')}
+    </p> : null}
     {locked ? <p>{t('selection.frozen')}</p> : null}
     {board.photos.length > 0 ? <details className="selection-board__details">
       <summary>{t(locked ? 'selection.list' : 'selection.review')}</summary>

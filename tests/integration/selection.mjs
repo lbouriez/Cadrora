@@ -48,6 +48,15 @@ async function reopen(owner) {
   return change(owner, () => owner.locator('[role=dialog] .confirm-dialog__actions button').last().click());
 }
 
+async function checkShortage(page, language, mobile, expected) {
+  await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+  await page.evaluate(lang => localStorage.setItem('cadrora-language', lang), language);
+  await page.reload();
+  const notice = page.locator('.selection-board__notice');
+  assert.match(await notice.innerText(), expected);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+}
+
 async function exerciseModes(studio, owner) {
   const password = randomBytes(20).toString('base64url');
   const gallery = await createGallery(owner, { title: 'Petite galerie', password, downloads: false });
@@ -56,16 +65,37 @@ async function exerciseModes(studio, owner) {
   await owner.goto('/admin/galleries/' + gallery.id + '/selections');
   const panel = owner.locator('.selection-board');
   const quota = panel.locator('[name=quota]');
-  const configure = async () => {
-    await quota.fill('3');
-    return change(owner, () => panel.locator('button[type=submit]').click());
+  const configure = async (target = 3) => {
+    await quota.fill(String(target));
+    assert.equal(await panel.locator('.selection-board__notice').count(), target > 3 ? 1 : 0);
+    return change(owner, () => quota.press('Enter'));
   };
-  await configure();
+  assert.equal(await quota.inputValue(), '3');
+  const planned = await configure(12);
+  assert.equal(planned.capacity, 3);
+  assert.equal(planned.quota, 12);
+  await checkShortage(owner, 'fr', true, /3 photos publiées.+réduisez le quota/u);
+  await checkShortage(owner, 'en', false, /3 photos published.+lower the quota/u);
   const guest = await studio.newPage(390, 844);
   await visit(guest, gallery, password);
+  await checkShortage(guest, 'en', false, /3 photos published.+gallery is incomplete/u);
+  await checkShortage(guest, 'fr', true, /3 photos publiées.+galerie est incomplète/u);
   const board = guest.locator('.selection-board');
   const tile = (n) => guest.locator('.photo-tile__retouch[aria-label*="Photo ' + n + '.jpg"]');
   for (const n of [1, 2, 3]) await change(guest, () => tile(n).click());
+  const path = '/api/v1/galleries/' + gallery.slug + '/selection';
+  const incomplete = (await request(guest, path)).body;
+  assert.equal(incomplete.photos.length, 3);
+  assert.equal(await board.locator('.selection-board__submit').isDisabled(), true);
+  assert.equal((await request(guest, path, 'PUT', {
+    action: 'submit', revision: incomplete.revision, eventRevision: incomplete.eventRevision,
+  })).status, 409);
+  assert.deepEqual((await request(guest, path)).body, incomplete);
+  await refresh(owner);
+  assert.deepEqual((await configure()).photos, incomplete.photos);
+  await refresh(guest);
+  await board.locator('.selection-board__notice').waitFor({ state: 'detached' });
+  assert.equal(await board.locator('.selection-board__submit').isEnabled(), true);
   const item = board.locator('.selection-board__item').filter({ has: guest.getByRole('textbox', { name: /Photo 1\.jpg/u }) });
   const note = 'Recadrer en carré pour le tirage.';
   const edit = async (text) => {
@@ -123,6 +153,30 @@ async function exerciseModes(studio, owner) {
     await exportsFor(owner, receipt);
   }
   console.log('Open and shared selections, withdrawn choices, cleared notes and three independent receipts');
+
+  await refresh(owner);
+  await reopen(owner);
+  await configure(4);
+  await refresh(guest);
+  await board.locator('.selection-board__notice').waitFor();
+  await owner.goto('/admin/galleries/' + gallery.id + '/import');
+  await importBatch(owner, 1, 4);
+  assert.equal((await refresh(guest)).capacity, 3);
+  const added = owner.waitForResponse(r => r.url().endsWith('/publication') && r.request().method() === 'PUT');
+  await owner.locator('.publish-panel__additions button').click();
+  assert.equal((await added).status(), 200);
+  assert.equal((await refresh(guest)).capacity, 4);
+  await board.locator('.selection-board__notice').waitFor({ state: 'detached' });
+  const four = await change(guest, () => tile(4).click());
+  assert.equal(four.photos.length, 4);
+  const addedPhoto = four.photos.find(photo => photo.filename === 'Photo 4.jpg');
+  assert.equal((await request(owner, '/api/v1/admin/photos/' + addedPhoto.id, 'DELETE')).status, 204);
+  const reduced = await refresh(guest);
+  assert.equal(reduced.capacity, 3);
+  assert.deepEqual(reduced.photos, third.photos);
+  await board.locator('.selection-board__notice').waitFor();
+  assert.equal(await board.locator('.selection-board__submit').isDisabled(), true);
+  console.log('Small gallery, planned quota, later publication and removal reflected on refresh');
 }
 
 async function exercise(studio, owner) {
@@ -132,7 +186,7 @@ async function exercise(studio, owner) {
   await publish(owner, 'unlisted');
   await owner.goto('/admin/galleries/' + gallery.id + '/selections');
   const panel = owner.locator('.selection-board');
-  await panel.locator('[name=quota]').fill('12');
+  assert.equal(await panel.locator('[name=quota]').inputValue(), '12');
   const configured = await change(owner, () => panel.locator('button[type=submit]').click());
   assert.equal(configured.quota, 12);
   const first = await studio.newPage(390, 844);

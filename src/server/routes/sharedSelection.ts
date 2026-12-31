@@ -1,8 +1,10 @@
 import type { Context, Hono } from 'hono';
 import { ApiException } from '../../shared/errors/ApiError';
 import {
-  AdminSelectionUpdateSchema, IdSchema, SelectionHistoryQuerySchema, SelectionUpdateSchema,
+  AdminSelectionUpdateSchema, IdSchema, SelectionHistoryQuerySchema, SelectionUpdateSchema, type SharedSelection,
 } from '../../shared/schemas';
+import { PreviousSelection } from '../../shared/schemas/previous';
+import { forReader } from '../http/responseFormat';
 import { requireAdmin } from '../middleware/adminAuthorization';
 import { hasSameOrigin } from '../middleware/adminCsrf';
 import { applyCachePolicy } from '../middleware/cacheHeaders';
@@ -47,10 +49,14 @@ async function visitor(context: Context<AppEnv>) {
   return { id: event.id, version };
 }
 
+function reply(context: Context<AppEnv>, selection: SharedSelection) {
+  return context.json(forReader(context, selection, PreviousSelection));
+}
+
 export function registerSharedSelectionRoutes(app: Hono<AppEnv>): void {
   app.get('/api/v1/galleries/:eventId/selection', async (context) => {
     const auth = await visitor(context);
-    return context.json(await new D1SharedSelection(context.env.DB).read(auth.id, auth.version));
+    return reply(context, await new D1SharedSelection(context.env.DB).read(auth.id, auth.version));
   });
 
   app.put('/api/v1/galleries/:eventId/selection', async (context) => {
@@ -58,14 +64,14 @@ export function registerSharedSelectionRoutes(app: Hono<AppEnv>): void {
     const auth = await visitor(context);
     const input = SelectionUpdateSchema.safeParse(await context.req.json<unknown>().catch(() => null));
     if (!input.success) invalid();
-    return context.json(await new D1SharedSelection(context.env.DB).guestUpdate(auth.id, auth.version, input.data));
+    return reply(context, await new D1SharedSelection(context.env.DB).guestUpdate(auth.id, auth.version, input.data));
   });
 
   app.get('/api/v1/admin/galleries/:eventId/selection', requireAdmin, async (context) => {
     const id = ownerEventId(context);
     const query = SelectionHistoryQuerySchema.safeParse(context.req.query());
     if (!query.success) invalid();
-    return context.json(await new D1SharedSelection(context.env.DB).read(id, undefined, query.data.version));
+    return reply(context, await new D1SharedSelection(context.env.DB).read(id, undefined, query.data.version));
   });
 
   app.put('/api/v1/admin/galleries/:eventId/selection', requireAdmin, async (context) => {
@@ -73,6 +79,6 @@ export function registerSharedSelectionRoutes(app: Hono<AppEnv>): void {
     const id = ownerEventId(context);
     const input = AdminSelectionUpdateSchema.safeParse(await context.req.json<unknown>().catch(() => null));
     if (!input.success) invalid();
-    return context.json(await new D1SharedSelection(context.env.DB).ownerUpdate(id, input.data));
+    return reply(context, await new D1SharedSelection(context.env.DB).ownerUpdate(id, input.data));
   });
 }
