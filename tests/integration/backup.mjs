@@ -127,10 +127,10 @@ async function checkRestored(studio, source, password) {
   const session = sessions.find((card) => card.id === source.session.id);
   assert.deepEqual(session, source.session);
   const removed = await request(owner, '/api/v1/admin/services/' + session.id, 'PATCH', {
-    bookingUrl: null, copy: session.copy, enabled: false, showOnHome: false, sortOrder: session.sortOrder,
+    bookingUrl: null, expectedRevision: session.revision,
   });
   assert.equal(removed.status, 200);
-  assert.deepEqual(removed.body, { ...session, bookingUrl: null });
+  assert.deepEqual(removed.body, { ...session, revision: session.revision + 1, bookingUrl: null });
   console.log('Session booking link restored, then removed without altering bilingual content.');
   assert.deepEqual((await request(owner, admin + '/selection?version=1')).body.photos, state.photos);
   const record = await studio.db.prepare(`SELECT site_name,contact_email,gallery_directory_enabled,visibility,access,show_on_gallery_page,

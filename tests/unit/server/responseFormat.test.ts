@@ -7,6 +7,7 @@ import { createAdminEventRoutes } from '../../../src/server/routes/admin/galleri
 import { createAdminSiteRoutes } from '../../../src/server/routes/admin/site';
 import { createPublicEventRoutes } from '../../../src/server/routes/public/galleries';
 import { createPublicSiteRoutes } from '../../../src/server/routes/public/site';
+import { registerPortfolioRoutes } from '../../../src/server/routes/portfolio';
 import { registerServiceRoutes } from '../../../src/server/routes/services';
 import type { AppEnv } from '../../../src/server/types';
 import { galleryDatabase, seedGallery, startsAt } from './galleryD1';
@@ -29,6 +30,7 @@ app.route('/api/v1', createPublicSiteRoutes());
 app.route('/api/v1/admin', createAdminEventRoutes());
 app.route('/api/v1/admin', createAdminSiteRoutes());
 registerServiceRoutes(app);
+registerPortfolioRoutes(app);
 let data: ReturnType<typeof galleryDatabase>;
 const request = (path: string, init?: RequestInit) => app.request('/api/v1/' + path, init, {
   DB: data.db, MAX_TOTAL_FACES: '39000', MAX_FACES_PER_EVENT: '10000', MAX_STORAGE_BYTES: '9900000000',
@@ -74,6 +76,18 @@ describe('compatible reads during a release', () => {
         expect(current).toHaveLength(1);
       }
     }
+  });
+
+  it('returns revisions only to updated portfolio editors', async () => {
+    const copy = { fr: { title: 'La côte', description: '' }, en: { title: 'Coast', description: '' } };
+    data.sqlite.prepare(`INSERT INTO portfolio_collections (id, slug, category_id, copy_json, sort_order, published, created_at, updated_at)
+      VALUES ('coast', 'coast', 'family', ?, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`).run(JSON.stringify(copy));
+    const list = await pair('admin/portfolio/collections');
+    expect(list.original).not.toHaveProperty('0.revision');
+    expect(list.current).toHaveProperty('0.revision', 1);
+    const detail = await pair('admin/portfolio/collections/coast');
+    expect(detail.original).not.toHaveProperty('revision');
+    expect(detail.current).toHaveProperty('revision', 1);
   });
 
   it('converts the introduction for the old reader and keeps the new controls on reload', async () => {

@@ -155,6 +155,18 @@ Media variant is one of `thumb`, `small`, `medium`, `large`, `download`, or `ori
 
 `GET /api/v1/site` uses a 60-second public cache policy. The public shell reads `themeMode`, `enabledLanguages`, and `defaultLanguage` from this endpoint. One enabled language is enforced with no language button; two expose the visitor choice. If the request fails, the shell preserves its build-time language and visitor-choice fallbacks. The shell falls back to compiled contact details when settings are unavailable. An empty email address or phone number explicitly clears the corresponding fallback. Studio only promotes Contact with a public email address or phone number. Portfolio highlights depend on published collections with photos returned by `GET /api/v1/portfolio`.
 
+### Editing a collection or session
+
+Read the current `revision` from the admin collection detail or session list. Send it as `expectedRevision` with the fields that changed on `PATCH /api/v1/admin/portfolio/collections/:id` or `PATCH /api/v1/admin/services/:id`. This edit changes one description and preserves the other translation, visibility, cover and booking URL.
+
+```json
+{ "expectedRevision": 7, "copy": { "fr": { "description": "Une séance au bord de la mer." } } }
+```
+
+To exchange session positions, send only `expectedRevision` and `swapWith`, an object containing the other session’s `id` and `expectedRevision`. To restore a built-in example, send `{ "expectedRevision": 7 }` to `POST /api/v1/admin/services/:id/reset` using its actual revision. Reset clears the owner’s text, booking link, framing and uploaded images. It preserves placement.
+
+HTTP 409 `CATALOG_REVISION_REQUIRED` means an old editor must be updated. Copy pending changes before reloading the page. For HTTP 409 `CATALOG_REVISION_CONFLICT`, read the current row and compare edits before retrying. The owner editor carries independent changes forward once. Choose which overlapping fields to keep and review the result before saving. See [ADR-074](decisions/ADR-074-catalog-edit-revisions.md).
+
 ### Session booking
 
 `POST /api/v1/admin/services` accepts bilingual session copy plus optional `bookingUrl`. The same optional field is available on `PATCH /api/v1/admin/services/:id`. Provide a public HTTPS URL of at most 2,048 characters without credentials. The field is independent of translated copy. Omit it to preserve the existing destination on update or send `null` to remove it. Both public and admin service cards expose the URL for visible sessions. Restoring a built-in example clears its booking URL. See [ADR-067](decisions/ADR-067-optional-session-booking.md).

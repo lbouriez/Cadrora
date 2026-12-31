@@ -74,6 +74,8 @@ Hono implements the error boundary through `app.onError`; its module occupies th
 
 [ADR-072](../decisions/ADR-072-gallery-edit-revisions.md) adds optional `expectedRevision` to gallery updates. The owner editor sends the revision and changed fields. A stale update returns 409 `GALLERY_REVISION_CONFLICT` without changing the gallery, visitor credentials or cache purge queue.
 
+[ADR-074](../decisions/ADR-074-catalog-edit-revisions.md) requires `expectedRevision` for portfolio collection and session PATCH requests and session example resets. The editor merges independent fields and asks for a choice on overlap. Migration 060 fences writes in D1. A missing or stale revision returns 409. Human review of the stricter write contract is pending before release.
+
 ## Cache policy
 
 [ADR-058](../decisions/ADR-058-gallery-access-deadline.md) overrides the defaults below for galleries with a finite access window. Gallery responses, including media and directory pages containing such galleries, use `private, no-store`. Public events and protected previews gain optional `accessEndsAt` in UTC. A timed gallery is inaccessible from that instant even with a current grant.
