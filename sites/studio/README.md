@@ -46,3 +46,9 @@ Les clés sont dans l'environnement GitHub de cette installation : jamais ici.
 3. A new Studio features Weddings, Family and Portraits. Change **Include on Home** on each session and reorder the list. Confirm the offer, currency and prices. Replace the sample photos or hide services you do not offer. Optionally add an HTTPS booking link to a session.
 4. Publish a collection with photos. It appears before the sessions. The client gallery directory enters the menu when it has a listing. Send unlisted links directly to their recipients.
 5. Preview each enabled language and test the session actions on a phone without sending an enquiry.
+
+## Comparer une mise à jour / Review an upgrade
+
+Pour une copie personnalisée, lancez `npm run profile:review -- mon-studio` avec votre identifiant. Le rapport local compare les rubriques et les deux langues. Gardez la présentation actuelle ou choisissez une des modifications proposées. [Guide de mise à jour](../../docs/upgrading.md#before-update).
+
+For a custom copy, run `npm run profile:review -- my-studio` with your profile ID. The local report compares sections in both languages. Keep the current layout or select a proposed change. [Upgrade guide](../../docs/upgrading.md#before-update).

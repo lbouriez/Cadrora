@@ -3,6 +3,8 @@ import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { assertProfileName, loadSiteProfile, listSiteProfiles } from '../sites/loadProfile.mjs';
 
+export const studioTemplate = 'studio-v2';
+export const isStudioTemplate = version => ['studio-v1', studioTemplate].includes(version);
 export const profileIdPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 export function availableProfiles(root) {
   return listSiteProfiles(root).map((profile) => ({
@@ -19,7 +21,7 @@ export function createStudioProfile(root, { id, name, language }) {
   const destination = resolve(root, 'sites', id);
   if (existsSync(destination)) {
     const existing = loadSiteProfile(id, root);
-    if (existing.setupTemplate !== 'studio-v1' || existing.name !== name || existing.defaultLanguage !== language) throw new Error('profileExists');
+    if (!isStudioTemplate(existing.setupTemplate) || existing.name !== name || existing.defaultLanguage !== language) throw new Error('profileExists');
     return existing; // Resume never overwrites the owner's edits.
   }
   const template = resolve(root, 'sites', 'studio');
@@ -27,7 +29,7 @@ export function createStudioProfile(root, { id, name, language }) {
   try { seed = readFileSync(join(template, 'initial-settings.sql'), 'utf8'); } catch { throw new Error('profileSettingsInvalid'); }
   const identity = "SET site_name = 'Studio photo', default_language = 'fr'";
   if (!seed.includes(identity)) throw new Error('profileSettingsInvalid');
-  const profile = { ...loadSiteProfile('studio', root), id, name, defaultLanguage: language, setupTemplate: 'studio-v1',
+  const profile = { ...loadSiteProfile('studio', root), id, name, defaultLanguage: language, setupTemplate: studioTemplate,
     deployment: { initialSettingsSql: `sites/${id}/initial-settings.sql` } };
   const temporary = resolve(root, 'sites', `.setup-${randomUUID()}`);
   mkdirSync(temporary);
