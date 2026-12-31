@@ -26,7 +26,7 @@ function provider({ existing = false, r2Status = 200, active = true } = {}) {
   return vi.fn(async (url) => {
     const address = String(url);
     if (address.includes('/zones?')) return Response.json({ success: true, result: address.includes('name=example.com')
-      ? [{ name: 'example.com', account: { id: accountId }, status: active ? 'active' : 'pending', id: 'zone-id' }] : [] });
+      ? [{ name: 'example.com', account: { id: accountId }, status: active ? 'active' : 'pending', type: 'full', paused: false, id: 'zone-id' }] : [] });
     if (address.includes('/workers/domains?') || address.includes('/dns_records?') || address.endsWith('/workers/routes')) {
       return Response.json({ success: true, result: [] });
     }

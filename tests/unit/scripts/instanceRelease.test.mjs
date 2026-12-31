@@ -62,6 +62,12 @@ describe.skipIf(process.platform === 'win32')('isolated CLI and offline Cloudfla
     });
     expect(readFileSync(join(result.root, 'summary'), 'utf8')).toContain('Worker version');
   }, 40_000);
+  it.each(['partial', 'paused'])('refuses a %s zone before all Cloudflare writes', (scenario) => {
+    const result = publish(scenario);
+    expect(result.status, result.stderr).toBe(2);
+    expect(result.stderr).toContain('full, active');
+    expect(result.stdout).not.toMatch(/offline (write|d1-|publish)/u);
+  });
   it('refuses to prepare a GitHub release without its attempt', () => {
     const result = publish('missing-attempt');
     expect(result.status).not.toBe(0);

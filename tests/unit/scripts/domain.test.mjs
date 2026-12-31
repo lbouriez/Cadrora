@@ -17,7 +17,7 @@ function provider(change = {}) {
     expect(options.redirect).toBe('error');
     expect(options.headers.Authorization).toBe('Bearer fake-token');
     if (url.pathname.endsWith('/zones')) return ok(url.searchParams.get('name') === 'example.org'
-      ? [{ id: 'zone', name: 'example.org', account: { id: accountId }, status: 'active' }] : []);
+      ? [{ id: 'zone', name: 'example.org', account: { id: accountId }, status: 'active', type: 'full', paused: false, ...state.zone }] : []);
     if (url.pathname.endsWith('/workers/domains')) {
       expect(url.searchParams.get('hostname')).toBe(state.hostname ?? hostname);
       expect(url.searchParams.has('service')).toBe(false);
@@ -36,6 +36,7 @@ function provider(change = {}) {
     }
     if (url.pathname.endsWith('/domains/changeset')) {
       if (state.planFailure) return Response.json({ success: false }, { status: 503 });
+      if (state.zoneDuringPlan) state.zone = state.zoneDuringPlan;
       if (state.dnsDuringPlan) state.dns = state.dnsDuringPlan;
       expect(url.searchParams.get('replace_state')).toBe('false');
       return ok(state.plan);
@@ -74,6 +75,21 @@ describe('non-replacing Custom Domain publication', () => {
       { method: 'PUT', path: prefix + 'records', body: { origins, override_existing_dns_record: false,
         override_existing_origin: false, override_scope: false } },
     ]);
+  });
+  it.each([{ type: 'partial' }, { type: 'secondary' }, { type: undefined }, { paused: true },
+    { paused: 'false' }, { paused: undefined }])('requires authoritative operational DNS for a new binding %j', async (zone) => {
+    const api = provider({ zone });
+    await expect(api.read()).rejects.toThrow('full, active');
+    expect(api.writes()).toEqual([]);
+    api.state.domains = [domain];
+    const binding = await api.read();
+    await expect(api.attach(binding)).resolves.toEqual(binding);
+    expect(api.writes()).toEqual([]);
+  });
+  it('rechecks zone authority after the plan before sending the attachment', async () => {
+    const api = provider({ zoneDuringPlan: { paused: true } });
+    await expect(api.attach(await api.read())).rejects.toThrow('full, active');
+    expect(api.writes().map((r) => r.method)).toEqual(['POST']);
   });
   it('uses a known active domain without rewriting it and rejects a changed ID', async () => {
     const api = provider({ domains: [domain] });

@@ -75,7 +75,8 @@ globalThis.fetch = async (input, options) => {
   const path = url.pathname.slice('/client/v4/'.length);
   if (options.method !== 'GET') log('write ' + path.split('/').at(-1));
   if (path === 'zones') return ok(url.searchParams.get('name') === 'example.org'
-    ? [{ id: 'zone', name: 'example.org', account: { id: account }, status: 'active' }] : []);
+    ? [{ id: 'zone', name: 'example.org', account: { id: account }, status: 'active',
+      type: process.env.SCENARIO === 'partial' ? 'partial' : 'full', paused: process.env.SCENARIO === 'paused' }] : []);
   if (path === 'zones/zone/workers/routes' || path === 'zones/zone/dns_records') return ok([]);
   if (!path.startsWith('accounts/' + account + '/')) throw new Error('Wrong account');
   const route = path.slice(('accounts/' + account + '/').length);
