@@ -86,8 +86,9 @@ export class D1SharedSelection {
       );
     } else {
       const note = data.action === 'note';
-      const fields = note ? 'selection_note = ?6' :
-        "selected_for_retouch = ?6, selection_note = CASE WHEN ?6 = 0 THEN '' ELSE selection_note END";
+      // An actual change of membership starts or ends a note's lifetime.
+      // Old open-mode removals may have left a note on an unselected photo.
+      const fields = note ? 'selection_note = ?6' : "selected_for_retouch = ?6, selection_note = ''";
       const guard = note ? 'selected_for_retouch = 1' : `selected_for_retouch != ?6 AND
         (?6 = 0 OR (${selectedCount}) < e.selection_quota)`;
       statements.push(

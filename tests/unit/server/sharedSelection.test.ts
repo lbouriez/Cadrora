@@ -58,6 +58,57 @@ function fence({ eventRevision, revision }: SharedSelection) {
 }
 
 describe('protected retouch list hand-off', () => {
+  it('clears a withdrawn choice in open mode and keeps the original notes only on the original receipt', async () => {
+    const owner = caller('owner');
+    const guest = caller('guest');
+    const toggle = (photoId: string, selected: boolean) =>
+      guest.send('/api/v1/galleries/family/photos/' + photoId + '/retouch-selection', { selected });
+    let state = await owner.board({ action: 'configure', quota: 3, ...fence(await owner.board()) });
+    for (const photoId of ['photo-1', 'photo-2', 'photo-3']) {
+      state = await guest.board({ action: 'choose', selected: true, photoId, ...fence(state) });
+    }
+    const note = 'Recadrer en carré pour le tirage.';
+    state = await guest.board({ action: 'note', photoId: 'photo-1', note, ...fence(state) });
+    state = await guest.board({ action: 'note', photoId: 'photo-2', note: 'Garder', ...fence(state) });
+    const first = await guest.board({ action: 'submit', ...fence(state) });
+    expect((await toggle('photo-1', false)).status).toBe(409);
+    const opened = await owner.board({ action: 'reopen', ...fence(first) });
+    const free = await owner.board({ action: 'configure', quota: null, ...fence(opened) });
+    expect((await toggle('photo-1', false)).status).toBe(200);
+    expect((await toggle('photo-2', true)).status).toBe(200); // Replay, still selected.
+    expect(data.sqlite.prepare("SELECT selection_note FROM photos WHERE id='photo-1'").get()?.selection_note).toBe('');
+    state = await owner.board({ action: 'configure', quota: 3, ...fence(free) });
+    expect(state.photos.map(photo => photo.id)).not.toContain('photo-1');
+    expect((await guest.request({ action: 'submit', ...fence(state) })).status).toBe(409);
+    state = await guest.board({ action: 'choose', selected: true, photoId: 'photo-1', ...fence(state) });
+    expect(state.photos.find(photo => photo.id === 'photo-1')?.note).toBe('');
+    expect(state.photos.find(photo => photo.id === 'photo-2')?.note).toBe('Garder');
+    const second = await guest.board({ action: 'submit', ...fence(state) });
+    state = await owner.board({ action: 'reopen', ...fence(second) });
+    state = await guest.board({ action: 'note', photoId: 'photo-2', note: '', ...fence(state) });
+    const third = await guest.board({ action: 'submit', ...fence(state) });
+    expect(third.photos.every(photo => !photo.note)).toBe(true);
+    for (const receipt of [first, second, third]) {
+      const archived = await owner.board(undefined, '?version=' + receipt.version);
+      expect(archived).toMatchObject({ version: receipt.version, photos: receipt.photos });
+      expect(archived.photos.find(photo => photo.id === 'photo-1')?.note).toBe(receipt.version === 1 ? note : '');
+    }
+  });
+
+  it('discards orphaned notes from older releases when choosing again in either mode', async () => {
+    const owner = caller('owner');
+    const guest = caller('guest');
+    data.sqlite.exec("UPDATE photos SET selection_note='Orphaned' WHERE id IN ('photo-1', 'photo-2')");
+    expect((await guest.send('/api/v1/galleries/family/photos/photo-1/retouch-selection', { selected: true })).status).toBe(200);
+    let state = await owner.board({ action: 'configure', quota: 2, ...fence(await owner.board()) });
+    state = await guest.board({ action: 'choose', selected: true, photoId: 'photo-2', ...fence(state) });
+    expect(state.photos.map(photo => photo.note)).toEqual(['', '']);
+    state = await guest.board({ action: 'note', photoId: 'photo-1', note: 'Draft', ...fence(state) });
+    state = await guest.board({ action: 'choose', selected: false, photoId: 'photo-1', ...fence(state) });
+    state = await guest.board({ action: 'choose', selected: true, photoId: 'photo-1', ...fence(state) });
+    expect(state.photos.map(photo => photo.note)).toEqual(['', '']);
+  });
+
   it('shares twelve choices, detects conflicts, freezes names, and preserves both dated submissions', async () => {
     const owner = caller('owner');
     const guest = caller('guest');

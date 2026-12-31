@@ -5,6 +5,7 @@ import type { Event } from '../../shared/schemas';
 import { Button, ConfirmDialog, Input, Select } from '../components';
 import { selectionFence, useSelection, useSelectionHistory } from './api';
 import { saveSelection, selectionExport } from './export';
+import { SelectionList } from './SelectionList';
 import { SelectionStatus } from './SelectionStatus';
 
 function Delivery({ board, slug }: { board: SharedSelection; slug: string }) {
@@ -35,9 +36,7 @@ function Delivery({ board, slug }: { board: SharedSelection; slug: string }) {
     </> : null}
     {board.photos.length > 0 ? <details className="selection-board__details">
       <summary>{t('selection.list')}</summary>
-      <ul className="selection-board__list">{board.photos.map((photo) => <li key={photo.id}>
-        <strong>{photo.filename}</strong>{photo.note ? <p>{photo.note}</p> : null}
-      </li>)}</ul>
+      <SelectionList photos={board.photos} />
     </details> : null}
   </div>;
 }

@@ -63,6 +63,11 @@
 .selection-board__list {
   list-style: none;
   padding: 0;
+  overflow-wrap: anywhere;
+}
+
+.selection-board__list li > p {
+  white-space: pre-wrap;
 }
 
 .selection-board__list > li {
