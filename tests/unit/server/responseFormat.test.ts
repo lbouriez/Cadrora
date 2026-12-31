@@ -116,6 +116,33 @@ describe('compatible reads during a release', () => {
     expect(detail.current).toHaveProperty('revision', 1);
   });
 
+  it('keeps contact wording editable and preserves both translations for an older settings form', async () => {
+    const settings = {
+      analyticsMeasurementId: null, siteName: 'Studio', contactEmail: 'hello@example.test',
+      contactPhone: null, contactAddress: null, serviceArea: null, enabledServices: ['family'],
+      map: { centerLatitude: null, centerLongitude: null, radiusKm: null }, themeMode: 'system',
+      quotas: { faceLimit: 100, storageLimitBytes: 1000000 }, defaultLanguage: 'fr', enabledLanguages: ['fr', 'en'],
+      homeGalleries: { enabled: false, limit: 4 }, galleryDirectoryEnabled: true,
+    };
+    const patch = (extra: object) => request('admin/site', {
+      method: 'PATCH', headers: modern, body: JSON.stringify({ ...settings, ...extra }),
+    });
+    const contactCopy = {
+      fr: { introduction: 'Votre date ?', emailAction: 'Écrire', notice: 'Préparation' },
+      en: { introduction: 'Your date?', emailAction: 'Write', notice: 'Coming soon' },
+    };
+    expect((await patch({ contactCopy })).status).toBe(200);
+    expect((await patch({ contactCopy: { ...contactCopy, en: { ...contactCopy.en, emailAction: 'x'.repeat(61) } } })).status).toBe(400);
+    expect((await patch({})).status).toBe(200);
+    for (const path of ['site', 'admin/site']) {
+      const { current, original } = await pair(path);
+      expect(current).toMatchObject({ contactCopy });
+      expect(original).not.toHaveProperty('contactCopy');
+    }
+    expect((await patch({ contactCopy: null })).status).toBe(200);
+    expect((await pair('site')).current).not.toHaveProperty('contactCopy');
+  });
+
   it('converts the introduction for the old reader and keeps the new controls on reload', async () => {
     const language = { label: 'Studio', title: 'Famille', description: 'Petits gestes', imageAlt: 'Photo', caption: '' };
     const button = { labels: { fr: 'Photos', en: 'Gallery' }, variant: 'primary', href: '#demo-gallery' };

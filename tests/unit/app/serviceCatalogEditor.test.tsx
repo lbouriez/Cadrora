@@ -151,15 +151,17 @@ describe('service catalog editor', () => {
       return field;
     };
     points.forEach((value, index) => fireEvent.change(pointField(index + 1), { target: { value } }));
-    expect(screen.queryByRole('textbox', { name: pointLabel(9) })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('admin.serviceEditor.save') }));
+    expect(screen.queryByLabelText(pointLabel(9), { selector: 'input' })).toBeNull();
+    const saveButton = screen.getByText(i18n.t('admin.serviceEditor.save'), { selector: 'button' });
+    expect(saveButton).toHaveAccessibleName(i18n.t('admin.serviceEditor.save'));
+    fireEvent.click(saveButton);
     await waitFor(() => expect(saves).toBe(1));
     expect(card.copy?.[language]).toMatchObject({ description: 'x'.repeat(1000), points });
     expect(card.copy?.[language === 'fr' ? 'en' : 'fr'].points).toEqual([language === 'fr' ? 'Included' : 'Inclus']);
     view.unmount();
     mount();
     fireEvent.click(await screen.findByText(title, { selector: 'summary' }));
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: descriptionLabel }).value).toBe('x'.repeat(1000));
+    expect(screen.getByLabelText<HTMLTextAreaElement>(descriptionLabel, { selector: 'textarea' }).value).toBe('x'.repeat(1000));
     points.forEach((value, index) => expect(pointField(index + 1).value).toBe(value));
   }, editorJourneyTimeout);
 
