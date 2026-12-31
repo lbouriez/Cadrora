@@ -544,6 +544,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     if (input.data.showPhotoMetadata !== undefined) add('show_photo_metadata', Number(input.data.showPhotoMetadata));
     if (input.data.retouchSelectionEnabled !== undefined) add('retouch_selection_enabled', Number(input.data.retouchSelectionEnabled));
     if (input.data.showOnGalleryPage !== undefined) add('show_on_gallery_page', Number(input.data.showOnGalleryPage));
+    else if (event.access === 'public' && nextAccess === 'protected') add('show_on_gallery_page', 0);
     if (input.data.keepOriginals !== undefined || !nextAllowDownloads) add('keep_originals', Number(nextKeepOriginals));
     if (input.data.retentionDays !== undefined) add('retention_days', input.data.retentionDays);
     const now = new Date().toISOString();

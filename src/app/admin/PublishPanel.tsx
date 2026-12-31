@@ -1,9 +1,11 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { galleryDeadline, galleryDeadlineLabel } from '../../shared/galleryLifecycle';
 import { useDeadlineClock } from '../useDeadlineClock';
+import { GallerySharePreview } from './GallerySharePreview';
+import { getPublicSiteSettings } from '../public/api';
 
 import type { Event, PublicationState, PublicationSummary, UpdatePublicationInput } from '../../shared/schemas';
 import { Badge, Button, ConfirmDialog, Select } from '../components';
@@ -28,7 +30,8 @@ function currentState(summary: PublicationSummary): PublicationState | 'draft' {
   return summary.offlineAt ? 'offline' : summary.visibility;
 }
 
-function defaultTarget(summary: PublicationSummary): PublicationState {
+function defaultTarget(summary: PublicationSummary, gallery?: Event): PublicationState {
+  if (summary.visibility === 'draft' && gallery?.access === 'protected' && !gallery.showOnGalleryPage) return 'unlisted';
   return summary.visibility === 'unlisted' ? 'unlisted' : 'published';
 }
 
@@ -40,8 +43,10 @@ export function PublishPanel({ eventId, gallery, slug, onChanged, readOnly = fal
   const deadline = gallery ? galleryDeadline(gallery) : summary.accessEndsAt ? Date.parse(summary.accessEndsAt) : null;
   const now = useDeadlineClock([deadline]);
   const expired = deadline !== null && deadline <= now;
+  const site = useQuery({ queryKey: ['public-site-settings'], queryFn: getPublicSiteSettings, enabled: gallery?.showOnGalleryPage === true });
+  const listingOff = gallery?.showOnGalleryPage === false || site.data?.galleryDirectoryEnabled === false;
   const [choice, setChoice] = useState<{ from: typeof state; to: PublicationState } | null>(null);
-  const target = choice?.from === state ? choice.to : defaultTarget(summary);
+  const target = choice?.from === state ? choice.to : defaultTarget(summary, gallery);
   const [confirmingOffline, setConfirmingOffline] = useState(false);
   const [copyState, setCopyState] = useState<'copied' | 'failed' | null>(null);
   const mutation = useMutation({
@@ -117,6 +122,7 @@ export function PublishPanel({ eventId, gallery, slug, onChanged, readOnly = fal
       {mutation.isSuccess && mutation.variables.additions
         ? <p role="status">{t('publication.additionsPublished', { count: mutation.data.publishedPhotos })}</p> : null}
       <div className="publish-panel__share">
+        {gallery ? <GallerySharePreview gallery={gallery} /> : null}
         <label htmlFor={`gallery-share-${eventId}`}>{t('publication.shareLink')}</label>
         <div className="publish-panel__share-controls">
           <input id={`gallery-share-${eventId}`} onFocus={(event) => event.currentTarget.select()} readOnly type="url" value={shareUrl} />
@@ -130,12 +136,14 @@ export function PublishPanel({ eventId, gallery, slug, onChanged, readOnly = fal
         {!expired ? <p className="publish-panel__note">{t(`publication.shareHint.${state}`)}</p> : null}
       </div>
       <Select
-        hint={t(`publication.targetHint.${target}`)}
+        hint={listingOff && target === 'published'
+          ? t('publication.listingOff') : t(`publication.targetHint.${target}`)}
         label={t('publication.availability')}
         onChange={(event) => setChoice({ from: state, to: event.target.value as PublicationState })}
         value={target}
       >
-        <option value="published">{t('publication.target.published')}</option>
+        <option value="published">{t(gallery?.access === 'protected' || listingOff
+          ? 'publication.listingOption' : 'publication.target.published')}</option>
         <option value="unlisted">{t('publication.target.unlisted')}</option>
         <option disabled={state === 'draft'} value="offline">{t('publication.target.offline')}</option>
       </Select>

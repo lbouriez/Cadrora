@@ -34,7 +34,7 @@ async function scenario(access: 'public' | 'protected') {
   const app = new Hono<AppEnv>();
   const { db, sqlite } = data;
   seedGallery(sqlite, access);
-  const bindings = { DB: db, AUTH_PEPPER: 'local-synthetic-test-secret', FEATURE_PUBLIC_MEDIA_CACHE: 'true', SITE_NAME: 'Studio' };
+  const bindings = { DB: db, AUTH_PEPPER: 'local-only-synthetic-test-secret-for-gallery-routes', FEATURE_PUBLIC_MEDIA_CACHE: 'true', SITE_NAME: 'Studio' };
   const cookie = (await eventGrantCookie({ eventId: 'event-1', accessVersion: 2 }, bindings.AUTH_PEPPER, '24')).split(';')[0]!;
   const get = vi.fn(() => Promise.resolve({
     body: new Response('x').body!, contentLength: 1, contentType: 'image/jpeg', etag: 'synthetic',
@@ -159,5 +159,19 @@ describe('one visitor deadline for a gallery and all its media', () => {
         1, NULL, created_at, updated_at FROM events`);
     vi.setSystemTime(cutoff);
     expect(await (await request('/api/v1/galleries?limit=1')).json()).toMatchObject({ events: [{ id: 'older' }], nextCursor: null });
+  });
+
+  it('omits a new protected gallery from anonymous listings until opted in', async () => {
+    const { request } = await scenario('public');
+    const created = await request('/api/v1/admin/galleries', 'POST', {
+      title: 'Delivery', startsAt, timezone: 'UTC', password: 'temporary-password', visibility: 'published',
+    });
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({ slug: 'delivery', access: 'protected', showOnGalleryPage: false });
+    expect(await (await request('/api/v1/galleries')).json()).toMatchObject({ protectedGalleries: [] });
+    expect(await (await request('/api/v1/galleries/delivery/preview')).json()).toMatchObject({ title: 'Delivery' });
+    expect((await request('/api/v1/galleries/delivery')).status).toBe(401);
+    expect((await request('/api/v1/admin/galleries/delivery', 'PATCH', { showOnGalleryPage: true })).status).toBe(200);
+    expect(await (await request('/api/v1/galleries')).json()).toMatchObject({ protectedGalleries: [{ title: 'Delivery' }] });
   });
 });

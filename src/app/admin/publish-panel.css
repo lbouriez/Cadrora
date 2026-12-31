@@ -75,6 +75,21 @@
   gap: var(--space-2);
 }
 
+.publish-panel__preview {
+  display: grid;
+  padding: var(--space-4);
+  border: 0.0625rem solid var(--color-border);
+  border-radius: var(--radius-md);
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.publish-panel__preview h3 {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
 .publish-panel__share-controls {
   display: flex;
   flex-wrap: wrap;

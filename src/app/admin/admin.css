@@ -278,6 +278,15 @@
   resize: vertical;
 }
 
+.admin-event-form__fields {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: var(--space-4);
+}
+
 .admin-event-form__options {
   display: grid;
   margin: 0;

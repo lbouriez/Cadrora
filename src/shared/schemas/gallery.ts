@@ -1,4 +1,5 @@
 import { z } from '../zod';
+import { galleryListingDefault } from '../galleryLifecycle';
 
 import { EventAccessSchema, EventSchema, EventVisibilitySchema, GalleryServiceSchema } from './event';
 import { CursorSchema, IdSchema, IsoDateTimeSchema, SlugSchema } from './primitives';
@@ -169,7 +170,7 @@ export const CreateEventRequestSchema = z.object({
   nearbySearchEnabled: z.boolean().default(false),
   showPhotoMetadata: z.boolean().default(false),
   retouchSelectionEnabled: z.boolean().default(true),
-  showOnGalleryPage: z.boolean().default(true),
+  showOnGalleryPage: z.boolean().optional(),
   keepOriginals: z.boolean().default(false),
   retentionDays: z.number().int().positive().nullable().default(null),
 }).superRefine((value, context) => {
@@ -182,7 +183,9 @@ export const CreateEventRequestSchema = z.object({
   if (value.keepOriginals && !value.allowDownloads) {
     context.addIssue({ code: 'custom', message: 'original delivery requires downloads', path: ['keepOriginals'] });
   }
-});
+}).transform((value) => ({
+  ...value, showOnGalleryPage: value.showOnGalleryPage ?? galleryListingDefault(value.access),
+}));
 
 export const UpdateEventRequestSchema = z.object({
   coverPhotoId: IdSchema.nullable().optional(),

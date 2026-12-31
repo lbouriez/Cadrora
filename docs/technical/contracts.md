@@ -144,6 +144,8 @@ Hono implements the error boundary through `app.onError`; its module occupies th
 
 `authContext` resolves optional verified admin and event-grant state without throwing for absence. The Cloudflare binding limiter checks login, gallery unlock, and face search before any Turnstile or Vectorize work; missing bindings fail closed for those POST routes. Turnstile runs only for admin login and event unlock. The older general and failed-login limiters remain best-effort, process-local safeguards, not global quotas. `demoReadOnly` is a server capability boundary: a demo identity may use only the exact allowlisted admin reads plus login/logout. It rejects every other admin request before a route can touch D1, R2, or another provider.
 
+[ADR-060](../decisions/ADR-060-gallery-editor-and-sharing.md) changes the default `showOnGalleryPage` for new protected galleries and public-to-protected changes to false. Existing explicit listing choices remain valid. The owner preview mirrors the metadata available to anyone with the active link.
+
 ## Cache policy
 
 [ADR-058](../decisions/ADR-058-gallery-access-deadline.md) overrides the defaults below for galleries with a finite access window. Gallery responses, including media and directory pages containing such galleries, use `private, no-store`. Public events and protected previews gain optional `accessEndsAt` in UTC. A timed gallery is inaccessible from that instant even with a current grant.
