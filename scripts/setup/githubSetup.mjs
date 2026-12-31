@@ -177,6 +177,11 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     const secretList = existing ? read() : [];
     const oldVariables = Object.fromEntries(variables.map((item) => [item.name, item.value]));
     const desired = desiredVariables(config);
+    // A legacy descriptor may have been committed before a Worker existed.
+    // An explicit opt-out is safe to persist outside the original checkpoint.
+    if (config.faceSearch === undefined && (env.CADRORA_FACE_SEARCH === 'false' || oldVariables.CADRORA_FACE_SEARCH === 'false')) {
+      desired.CADRORA_FACE_SEARCH = 'false';
+    }
     for (const key of ['CADRORA_SITE', 'CADRORA_INSTANCE', 'CADRORA_HOSTNAME', 'CLOUDFLARE_ACCOUNT_ID', 'CADRORA_FACE_SEARCH']) {
       if (oldVariables[key] && oldVariables[key] !== desired[key]) throw new Error('githubTargetChanged');
     }
