@@ -5,8 +5,9 @@ Extends ADR-006 and ADR-057 without changing gallery authorization.
 
 ## Exact hostname
 
-The installed Wrangler 4.151.2 Custom Domain helper sets both overriding flags
-for noninteractive publication. A preflight by itself cannot protect against
+The Wrangler 4.151.2 Custom Domain helper examined in the initial review set
+both overriding flags for noninteractive publication. [ADR-070](ADR-070-dependency-maintenance.md)
+retains the separate add-only domain operation across tool upgrades. A preflight by itself cannot protect against
 a concurrent change. No instance config gives Wrangler a route to manage.
 The provisioner disables workers.dev and preview URLs and handles attachment
 separately. It checks the active account zone, matching Worker Routes and the
