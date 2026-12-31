@@ -123,6 +123,13 @@ describe('tested release artifact', () => {
     expect(await check()).toEqual({ versionId, deploymentId });
     fetcher.mockResolvedValueOnce(Response.json({ success: true, result: { deployments }, result_info: null }));
     expect(await check()).toEqual({ versionId, deploymentId });
+    const history = { page: 1, per_page: 2, count: 2, total_count: 25, total_pages: 13 };
+    fetcher.mockResolvedValueOnce(Response.json({ success: true, result: { deployments }, result_info: history }));
+    expect(await check()).toEqual({ versionId, deploymentId });
+    for (const change of [{ page: 2 }, { count: 1 }, { total_count: 28 }]) {
+      fetcher.mockResolvedValueOnce(Response.json({ success: true, result: { deployments }, result_info: { ...history, ...change } }));
+      await expect(check()).rejects.toThrow('incomplete list');
+    }
     await expect(activeVersion({ fetcher }, 'cadrora-sibling', release)).rejects.toThrow('Worker target');
     fetcher.mockResolvedValueOnce(Response.json({ success: true, result: { deployments: { 0: deployments[0] } } }));
     await expect(check()).rejects.toThrow('invalid response');

@@ -28,11 +28,15 @@ export async function currentDeployment(auth, worker) {
   const prefix = 'accounts/' + auth.accountId + '/workers/scripts/' + worker;
   const { result, result_info: info } = await cloudflareJson(auth, prefix + '/deployments', 'Active Worker deployment');
   // The first deployment serves traffic. A later history entry cannot prove it.
-  const counts = ['page', 'per_page', 'count', 'total_count', 'total_pages']
-    .map(key => Number.isSafeInteger(info?.[key]) ? info[key] : '-').join('/');
-  const size = Array.isArray(result?.deployments) ? result.deployments.length : 'missing';
-  const [deployment] = requireCompleteList(result?.deployments, info ?? undefined,
-    'Active Worker deployment (entries=' + size + ', page/size/count/total/pages=' + counts + ')');
+  // Wrangler reads the newest deployment at index zero. Older pages are
+  // historical only. Validate the whole first page and its reported totals.
+  let page = info ?? undefined;
+  if (info?.page === 1 && Number.isSafeInteger(info.total_pages) && info.total_pages > 1
+    && Number.isSafeInteger(info.per_page) && info.per_page > 0 && info.count === info.per_page
+    && Number.isSafeInteger(info.total_count) && Math.ceil(info.total_count / info.per_page) === info.total_pages) {
+    page = { ...info, total_pages: 1, total_count: info.count };
+  }
+  const [deployment] = requireCompleteList(result?.deployments, page, 'Active Worker deployment');
   const active = deployment?.versions?.[0];
   if (typeof deployment?.id !== 'string' || !idPattern.test(deployment.id)
     || !Array.isArray(deployment.versions) || deployment.versions.length !== 1
