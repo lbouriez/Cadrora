@@ -106,7 +106,8 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
       const result = await apiJson('/api/v1/admin/site/home-hero', AdminSiteSettingsSchema, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(parsed.data),
       });
-      setCopy(parsed.data);
+      // A later keystroke may already be part of the next draft.
+      setCopy((current) => current === copy ? parsed.data : current);
       markSaved(parsed.data);
       await refresh(result);
       setSaved('text');
@@ -118,7 +119,7 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
     try {
       const result = await apiJson('/api/v1/admin/site/home-hero/reset', AdminSiteSettingsSchema, { method: 'POST' });
       const defaults = defaultCopy(translate);
-      setCopy(defaults);
+      setCopy((current) => current === copy ? defaults : current);
       markSaved(defaults);
       await refresh(result);
       setSaved('text');
