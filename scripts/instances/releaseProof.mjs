@@ -15,22 +15,31 @@ export function releaseMessage(release) {
 
 export async function activeVersion(auth, worker, release) {
   if (worker !== instanceResourceNames(release.instance).worker) throw new Error('Unexpected Worker target.');
-  const prefix = 'accounts/' + auth.accountId + '/workers/scripts/' + worker;
-  const { result, result_info: info } = await cloudflareJson(auth, prefix + '/deployments', 'Active Worker deployment');
-  // The first deployment serves traffic. A later history entry cannot prove it.
-  const [deployment] = requireCompleteList(result?.deployments, info, 'Active Worker deployment');
-  const active = deployment?.versions?.[0];
-  if (typeof deployment?.id !== 'string' || !idPattern.test(deployment.id)
-    || !Array.isArray(deployment.versions) || deployment.versions.length !== 1
-    || active?.percentage !== 100 || typeof active.version_id !== 'string' || !idPattern.test(active.version_id)) {
-    throw new Error('Unknown or split Worker deployment. Check active versions.');
-  }
+  const { deployment, active, prefix } = await currentDeployment(auth, worker);
   const { result: version } = await cloudflareJson(auth, prefix + '/versions/' + active.version_id, 'Worker version');
   if (version?.id !== active.version_id || version.annotations?.['workers/tag'] !== release.id
     || version.annotations?.['workers/message'] !== releaseMessage(release)) {
     throw new Error('The active Worker does not match this verified artifact and commit.');
   }
   return { versionId: version.id, deploymentId: deployment.id };
+}
+
+export async function currentDeployment(auth, worker) {
+  const prefix = 'accounts/' + auth.accountId + '/workers/scripts/' + worker;
+  const { result, result_info: info } = await cloudflareJson(auth, prefix + '/deployments', 'Active Worker deployment');
+  // The first deployment serves traffic. A later history entry cannot prove it.
+  const counts = ['page', 'per_page', 'count', 'total_count', 'total_pages']
+    .map(key => Number.isSafeInteger(info?.[key]) ? info[key] : '-').join('/');
+  const size = Array.isArray(result?.deployments) ? result.deployments.length : 'missing';
+  const [deployment] = requireCompleteList(result?.deployments, info ?? undefined,
+    'Active Worker deployment (entries=' + size + ', page/size/count/total/pages=' + counts + ')');
+  const active = deployment?.versions?.[0];
+  if (typeof deployment?.id !== 'string' || !idPattern.test(deployment.id)
+    || !Array.isArray(deployment.versions) || deployment.versions.length !== 1
+    || active?.percentage !== 100 || typeof active.version_id !== 'string' || !idPattern.test(active.version_id)) {
+    throw new Error('Unknown or split Worker deployment. Check active versions.');
+  }
+  return { deployment, active, prefix };
 }
 
 export async function verifyServing(release, { fetcher = fetch, pause = wait } = {}) {

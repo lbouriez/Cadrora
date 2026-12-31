@@ -121,6 +121,8 @@ describe('tested release artifact', () => {
       ? { deployments } : { id: versionId, annotations } }));
     const check = () => activeVersion({ fetcher, accountId: 'account', token: 'fixture' }, 'cadrora-studio', release);
     expect(await check()).toEqual({ versionId, deploymentId });
+    fetcher.mockResolvedValueOnce(Response.json({ success: true, result: { deployments }, result_info: null }));
+    expect(await check()).toEqual({ versionId, deploymentId });
     await expect(activeVersion({ fetcher }, 'cadrora-sibling', release)).rejects.toThrow('Worker target');
     fetcher.mockResolvedValueOnce(Response.json({ success: true, result: { deployments: { 0: deployments[0] } } }));
     await expect(check()).rejects.toThrow('invalid response');

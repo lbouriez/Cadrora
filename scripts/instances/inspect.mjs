@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { currentDeployment } from './releaseProof.mjs';
 import { inspectHostname } from './domain.mjs';
 import { assertSiteTarget, instanceResourceNames, instanceWranglerConfig, parseInstanceArguments } from './instanceConfig.mjs';
 import { inspectResources } from './resources.mjs';
@@ -26,8 +27,10 @@ export async function inspectInstance(target, auth, siteId, root) {
 if (import.meta.main) {
   try {
     const auth = { accountId: process.env.CLOUDFLARE_ACCOUNT_ID, token: process.env.CLOUDFLARE_API_TOKEN };
-    const path = await inspectInstance(parseInstanceArguments(process.argv.slice(2)), auth,
+    const target = parseInstanceArguments(process.argv.slice(2));
+    const path = await inspectInstance(target, auth,
       process.env.CADRORA_SITE?.trim() || 'studio', fileURLToPath(new URL('../../', import.meta.url)));
+    if (process.env.CADRORA_LEGACY_TARGET === 'true') await currentDeployment(auth, instanceResourceNames(target.instance).worker);
     process.stdout.write('Verified local configuration ' + path + '\n');
   } catch (error) {
     process.stderr.write((error instanceof Error ? error.message : 'Inspection failed.') + '\n');
