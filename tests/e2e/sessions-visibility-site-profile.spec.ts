@@ -84,6 +84,16 @@ for (const enabled of [false, true]) {
     await pauseMetadataClock(page);
     let release = () => {};
     const ready = new Promise<void>((resolve) => { release = resolve; });
+    // Studio suppresses links to empty catalogs even when the page switch is on.
+    await page.route('**/api/v1/services', route => route.fulfill({ json: [{
+      id: 'family', sortOrder: 0, enabled: true, showOnHome: true, isBuiltin: true,
+      copy: null, imageRevision: null, imageSources: [],
+    }] }));
+    await page.route('**/api/v1/galleries?**', route => route.fulfill({ json: {
+      events: [], nextCursor: null,
+      protectedGalleries: [{ id: 'private', slug: 'private', title: 'Private', description: null,
+        startsAt: '2026-10-01T00:00:00.000Z', createdAt: '2026-10-01T00:00:00.000Z', service: null }],
+    } }));
     await page.route('**/api/v1/site', async (route) => {
       await ready;
       await route.fulfill({ json: {
@@ -102,14 +112,23 @@ for (const enabled of [false, true]) {
       await expect(optional).toHaveCount(0);
       await page.clock.runFor(2100);
       await expect(optional).toHaveCount(0);
+      await expect(page.locator('.public-nav a[href="#demo"]')).toHaveCount(0);
       release();
       await page.clock.resume();
       await expect(page.locator('.public-brand__name')).toHaveText('Studio');
+      if ((process.env.CADRORA_SITE ?? 'cadrora') === 'cadrora') {
+        const product = ['#examples', '#hosting', '#installation'];
+        if (enabled) product.unshift('#demo');
+        await expect.poll(() => page.locator('.public-nav a')
+          .evaluateAll(items => items.map(item => item.getAttribute('href')))).toEqual(product);
+        // The demonstration pages retain the photographer's navigation.
+        await page.goto('/fr/privacy');
+        await expect(page.locator('.public-brand__name')).toHaveText('Studio');
+      }
       if (enabled) {
         await expect(page.locator('.public-nav a[href$="/services"]')).toHaveCount(1);
         await expect(page.locator('.public-nav a[href$="/about"]')).toHaveCount(1);
-        // Profiles can omit Galleries from their configured navigation.
-        if (process.env.CADRORA_SITE !== 'atelier-giulia') await expect(page.locator('.public-nav a[href="/galleries"]')).toHaveCount(1);
+        await expect(page.locator('.public-nav a[href="/galleries"]')).toHaveCount(process.env.CADRORA_SITE === 'atelier-giulia' ? 0 : 1);
       } else await expect(optional).toHaveCount(0);
     } finally { release(); }
   });
