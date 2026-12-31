@@ -86,6 +86,7 @@ export function instanceWranglerConfig(baseConfig, names, databaseId, hostname, 
   config.preview_urls = false;
   config.vars.DEMO_SHOWCASE_ENABLED = 'false';
   Object.assign(config.vars, profileWorkerVars(site));
+  if (site.id) config.vars.CADRORA_SITE_ID = site.id;
   config.vars.SITE_ORIGIN = 'https://' + hostname;
   config.vars = featureFlagVars(config.vars, environment);
   config.d1_databases[0] = {

@@ -94,6 +94,15 @@ for that branch; manual dispatch can select one environment. Only branch pushes 
 explicit dispatch can publish, not pull requests or tag pushes. Concurrent releases
 for the same environment are serialized, and outdated commits are refused.
 
+The selected profile is built once, before publication credentials are available.
+A SHA-256 digest covers the Vite Worker, its preview config and the static site.
+The publication step verifies the checked artifact and uses its compiled Worker
+directly. Open the GitHub run summary to find the instance, commit, digest,
+Cloudflare version and deployment IDs. PowerShell checks the active version
+against the commit, run and attempt. HTTPS verification also checks an opaque
+release identifier at `/cadrora-release.json` so an old site returning 200
+cannot pass. The marker contains no account or commit information.
+
 To update your site, commit and push your profile/code changes to the configured
 branch. To receive upstream improvements, synchronize your fork first. Changes made
 in the site's administration are stored directly in D1 and do not need a Git push.

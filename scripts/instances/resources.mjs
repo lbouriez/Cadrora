@@ -93,6 +93,9 @@ export async function inspectResources(auth, host, target, options = {}) {
   if (!worker && host.domainId) throw new Error('The bound Worker could not be verified.');
   const bindings = worker ? (await cloudflareJson(auth, prefix + 'workers/scripts/' + names.worker + '/settings', 'Worker settings')).result?.bindings : [];
   if (!Array.isArray(bindings)) throw new Error('Invalid Worker settings.');
+  const profile = unique(bindings, 'CADRORA_SITE_ID');
+  if (profile && (profile.type !== 'plain_text' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(profile.text)
+    || (target.profile && profile.text !== target.profile))) throw new Error('Worker profile does not match this installation.');
   const enabled = Boolean(unique(bindings, 'FACE_INDEX') || unique(bindings, 'MODELS_BUCKET'));
   const faces = faceSearch === undefined ? (worker ? enabled : manifest?.faces ?? false) : faceSearch === 'true';
   if (typeof faces !== 'boolean' || (worker && faces !== enabled)) {
@@ -116,11 +119,12 @@ export async function inspectResources(auth, host, target, options = {}) {
   if ((!worker && !expected && (!manifest?.resourceId || manifest.pending !== true || !hasCredentials))
     || (manifest && (manifest.databaseId !== resources.databaseId
       || (manifest.resourceId !== undefined && manifest.resourceId !== resources.resourceId)))
-    || (expected && (expected.resourceId !== resources.resourceId || expected.workerExists !== Boolean(worker)
+    || (expected && (expected.zoneId !== host.zoneId || expected.domainId !== host.domainId
+      || expected.resourceId !== resources.resourceId || expected.workerExists !== Boolean(worker)
       || expected.workerModified !== worker?.modified_on))) {
     throw new Error('Resource ownership changed or is unknown. Matching names are insufficient.');
   }
-  return { ...resources, fresh: false, workerExists: Boolean(worker), workerModified: worker?.modified_on,
+  return { ...resources, zoneId: host.zoneId, domainId: host.domainId, fresh: false, workerExists: Boolean(worker), workerModified: worker?.modified_on,
     modelSignature: unique(bindings, 'CADRORA_MODEL_SET')?.text };
 }
 
@@ -146,6 +150,6 @@ export async function provisionResources(auth, host, target, plan, location) {
     // Vectorize metadata mutations are asynchronous. Poll reads only.
     for (let count = 0; count < 12 && !(await partitionIndexed(auth, index.name)); count++) await wait(2500);
   }
-  const expected = { ...identify(auth, target, names, ids, faces), workerExists: false };
+  const expected = { ...identify(auth, target, names, ids, faces), zoneId: host.zoneId, domainId: host.domainId, workerExists: false };
   return inspectResources(auth, host, target, { expected, faceSearch: String(faces) });
 }

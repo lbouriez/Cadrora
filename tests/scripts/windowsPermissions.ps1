@@ -40,4 +40,26 @@ $cloud.Turnstile.Dispose()
 if ($script:reads -ne 2 -or $script:asked -ne 1) { throw 'Expected one temporary user token' }
 if ((Get-SetupTokenUrl $cloud.Account) -ne "https://dash.cloudflare.com/$($cloud.Account)/settings/api-tokens") { throw 'Unexpected token page' }
 if ((Get-SetupText 'tokenStep') -notmatch 'Workers Admin' -or (Get-SetupText 'maintenanceTokenStep') -notmatch 'Editor') { throw 'Missing roles' }
+$script:receiptMessage = "Cadrora studio $('a' * 40) $('b' * 64) 41.1"
+function Invoke-SetupCloudflareRead {
+    param($Path, $Token)
+    $version = '11111111-1111-1111-1111-111111111111'
+    if ($Path -like '*/deployments') {
+        return @{ ok = $true; result = @{ deployments = @(@{ id = '22222222-2222-2222-2222-222222222222'
+            versions = @(@{ version_id = $version; percentage = 100 }) }) } }
+    }
+    if ($Path -like '*/versions/*') {
+        return @{ ok = $true; result = @{ id = $version; annotations = @{
+            'workers/tag' = 'c' * 32; 'workers/message' = $script:receiptMessage
+        } } }
+    }
+    if ($Path -like '*/domains?*') {
+        return @{ ok = $true; result = @(@{ id = 'domain'; hostname = 'photos.example.com'; service = 'cadrora-studio'; enabled = $true }) }
+    }
+    throw 'Unexpected operation'
+}
+$expected = @{ verifiedArtifact = $true; commit = 'a' * 40; runId = 41; runAttempt = 1 }
+if (-not (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected)) { throw 'Expected a matching version' }
+$expected.runAttempt = 2
+if (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected) { throw 'Accepted a version from a previous attempt' }
 Write-Output 'Windows permissions checks passed'

@@ -14,8 +14,8 @@ import { githubFailure } from './githubDiagnostics.mjs';
 
 export function writePublicJson(path, value) {
   mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
   renameSync(temporary, path);
 }
 
@@ -121,6 +121,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     }
     if (!existsSync(join(root, scope[0]))) writePublicJson(join(root, scope[0]), config);
     const plan = review(config, scope, true);
+    state.artifactVersion = 1; save();
     return { config, files: plan.files, commit: plan.head, completed: state.completed ?? [] };
   }
   function desiredVariables(config) {
@@ -299,6 +300,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     delete state.runId;
     state.commit = head;
     state.pushedCommit = head;
+    state.artifactVersion = 1;
     state.dispatchId = randomUUID();
     state.dispatchRequested = true;
     state.dispatchAt = now();
@@ -377,7 +379,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
       throw new Error('githubRunInvalid');
     }
     return { status: result.status, conclusion: result.conclusion ?? '', runId: state.runId, commit: state.commit,
-      runAttempt: result.run_attempt, createdAt: result.created_at,
+      runAttempt: result.run_attempt, createdAt: result.created_at, verifiedArtifact: state.artifactVersion === 1,
       url: actions + '/runs/' + state.runId };
   }
   function clearRerun() {

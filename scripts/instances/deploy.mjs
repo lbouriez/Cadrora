@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,8 @@ import {
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
 import { prepareRemoteSecrets } from '../release/remoteConfig.mjs';
 import { buildEnvironment } from '../release/buildEnvironment.mjs';
+import { prepareArtifact, applyBuiltWorker, verifyArtifact } from './artifact.mjs';
+import { activeVersion, releaseMessage, verifyServing } from './releaseProof.mjs';
 import { prepareModels, syncModels } from './modelObjects.mjs';
 import { inspectResources, provisionResources } from './resources.mjs';
 import { attachHostname, inspectHostname, revalidateHostname } from './domain.mjs';
@@ -27,24 +29,21 @@ function setupProgress(code) {
   if (process.env.CADRORA_SETUP_PROGRESS === '1') process.stdout.write(`CADRORA_PROGRESS:${code}\n`);
 }
 
-function run(command, argumentsList, options = {}) {
+function run(command, argumentsList, { env = buildEnvironment(process.env), label = command } = {}) {
   const result = spawnSync(command, argumentsList, {
-    cwd: workspace,
-    encoding: options.capture ? 'utf8' : undefined,
-    env: { ...(options.env ?? process.env), CI: 'true', NO_COLOR: '1', WRANGLER_SEND_METRICS: 'false' },
-    stdio: options.capture ? 'pipe' : 'inherit',
+    cwd: workspace, stdio: 'inherit',
+    env: { ...env, CI: 'true', NO_COLOR: '1', WRANGLER_SEND_METRICS: 'false' },
   });
   if (result.error) throw result.error;
-  if (result.status !== 0) {
-    const details = options.capture ? `${result.stdout ?? ''}${result.stderr ?? ''}`.trim() : '';
-    throw new Error(`${options.label ?? command} failed with status ${String(result.status ?? 1)}${details ? `:\n${details}` : '.'}`);
-  }
-  return options.capture ? String(result.stdout ?? '') : '';
+  if (result.status !== 0) throw new Error(label + ' failed with status ' + String(result.status ?? 1) + '.');
 }
 
-function wrangler(argumentsList, options = {}) {
+function wrangler(argumentsList) {
   if (!existsSync(resolve(workspace, wranglerPath))) throw new Error('Wrangler is not installed. Run npm ci first.');
-  return run(process.execPath, [wranglerPath, ...argumentsList], { ...options, label: options.label ?? 'Wrangler' });
+  const env = buildEnvironment(process.env, {
+    CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
+  });
+  run(process.execPath, [wranglerPath, ...argumentsList], { env, label: 'Wrangler' });
 }
 
 function parseJson(output, label) {
@@ -107,8 +106,8 @@ if (argumentsList.includes('--help')) {
 }
 
 try {
-  const target = parseInstanceArguments(argumentsList);
   const siteId = process.env.CADRORA_SITE?.trim() || 'studio';
+  const target = { ...parseInstanceArguments(argumentsList), profile: siteId };
   const site = loadSiteProfile(siteId, workspace);
   assertSiteTarget(site, target, process.env.CADRORA_SEED_DEMO?.trim().toLowerCase() === 'true', listSiteProfiles(workspace));
   const accountId = requiredEnvironment('CLOUDFLARE_ACCOUNT_ID');
@@ -132,10 +131,14 @@ try {
 
   const buildEnv = buildEnvironment(process.env, { CADRORA_SITE: siteId, CADRORA_HOSTNAME: target.hostname,
     CADRORA_SEED_DEMO: 'false', VITE_APP_NAME: site.name });
-  setupProgress('build');
-  const npmCli = process.env.npm_execpath || join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
-  run(process.platform === 'win32' ? process.execPath : 'npm',
-    process.platform === 'win32' ? [npmCli, 'run', 'build'] : ['run', 'build'], { env: buildEnv });
+  if (process.env.GITHUB_ACTIONS !== 'true') {
+    setupProgress('build');
+    const npmCli = process.env.npm_execpath || join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
+    run(process.platform === 'win32' ? process.execPath : 'npm',
+      process.platform === 'win32' ? [npmCli, 'run', 'build'] : ['run', 'build'], { env: buildEnv });
+    await prepareArtifact(workspace, target, site, plan.faces);
+  }
+  const release = await verifyArtifact(workspace, target, site, plan.faces);
   if (plan.faces) setupProgress('models');
   const prepared = await prepareModels(auth, plan, () => run(process.execPath, ['scripts/models/download.mjs'], { env: buildEnv }));
   await revalidateHostname(auth, host);
@@ -153,6 +156,8 @@ try {
   }, null, 2) + '\n', 'utf8');
   if (!resources.workerExists) await record(true);
   const revalidate = async () => {
+    const current = await verifyArtifact(workspace, target, site, plan.faces);
+    if (current.id !== release.id) throw new Error('The artifact changed during deployment.');
     await revalidateHostname(auth, host);
     await inspectResources(auth, host, target, { expected: resources, faceSearch: String(resources.faces) });
   };
@@ -160,6 +165,7 @@ try {
   const configPath = join(instanceDirectory, 'wrangler.json');
   const projectRootFromConfig = relative(dirname(configPath), workspace).replaceAll('\\', '/');
   const config = instanceWranglerConfig(baseConfig, names, resources.databaseId, target.hostname, projectRootFromConfig, site, process.env, resources);
+  await applyBuiltWorker(workspace, config, projectRootFromConfig);
   const writeConfig = () => writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf8');
   await writeConfig();
   if (resources.faces) {
@@ -181,12 +187,26 @@ try {
   const secrets = await prepareRemoteSecrets({ ADMIN_SECRET_HASH: credentials.adminHash, AUTH_PEPPER: credentials.authPepper,
     TURNSTILE_SECRET_KEY: turnstileSecret });
   try {
-    wrangler(['deploy', '--config', configPath, '--secrets-file', secrets.secretsPath, '--env=']);
+    wrangler(['deploy', '--config', configPath, '--secrets-file', secrets.secretsPath,
+      '--tag', release.id, '--message', releaseMessage(release), '--env=']);
   } finally {
     await secrets.cleanup();
   }
-  await attachHostname(auth, host);
-
+  const version = await activeVersion(auth, names.worker, release);
+  const bound = await attachHostname(auth, host);
+  await verifyServing(release);
+  if ((await activeVersion(auth, names.worker, release)).deploymentId !== version.deploymentId) {
+    throw new Error('The active deployment changed during HTTPS verification.');
+  }
+  const receipt = { ...release, ...version, domainId: bound.domainId };
+  await writeFile(join(instanceDirectory, 'release.json'), JSON.stringify(receipt, null, 2) + '\n', 'utf8');
+  if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_STEP_SUMMARY) {
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, [
+      '### ' + release.hostname, '', '- Instance ' + release.instance, '- Commit ' + release.commit,
+      '- Artifact SHA-256 ' + release.digest, '- Worker version ' + version.versionId,
+      '- Deployment ' + version.deploymentId, '- Verified release ' + release.id, '',
+    ].join('\n'));
+  }
   await record(false);
   process.stdout.write(`Instance deployed: https://${target.hostname}\n`);
   if (credentials.credentialsPath) process.stdout.write(`Private admin credentials: ${credentials.credentialsPath}\n`);

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { inspectResources, provisionResources } from '../../../scripts/instances/resources.mjs';
 
-const target = { hostname: 'photo.example.org', instance: 'photo' };
+const target = { profile: 'studio', hostname: 'photo.example.org', instance: 'photo' };
 const host = { ...target, worker: 'cadrora-photo', domainId: null };
 const accountId = 'a'.repeat(32);
 const media = host.worker + '-media';
@@ -80,6 +80,16 @@ describe('isolation of Cloudflare resources', () => {
     await expect(api.inspect()).rejects.toThrow('ownership');
     await expect(api.inspect({ manifest: { ...created, pending: true } })).resolves.toMatchObject({ resourceId: created.resourceId });
     await expect(api.inspect({ manifest: { ...created, pending: false } })).rejects.toThrow('ownership');
+  });
+
+  it('pins the selected profile and the original domain when rechecking a source', async () => {
+    const api = provider();
+    api.publish(await api.provision());
+    const expected = await api.inspect();
+    await expect(api.inspect({ expected: { ...expected, domainId: 'other' } })).rejects.toThrow('ownership');
+    api.state.bindings.push({ name: 'CADRORA_SITE_ID', type: 'plain_text', text: 'other' });
+    await expect(api.inspect()).rejects.toThrow('profile');
+    expect(api.writes()).toEqual([]);
   });
 
   it('requires legacy installations to have both bindings and an exact domain attachment', async () => {
