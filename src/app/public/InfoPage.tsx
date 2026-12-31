@@ -95,6 +95,7 @@ export function DefaultContactPage() {
   const sample = siteProfile.home.layout === 'product';
   const map = settings.data?.map;
   const contactCopy = settings.data?.contactCopy?.[language];
+  const waitingForSession = Boolean(selectedSession) && services.isPending;
   const emailHref = contact.email ? `mailto:${contact.email}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}` : null;
   const contactItems = [
     contact.email ? {
@@ -136,8 +137,11 @@ export function DefaultContactPage() {
           {reachable ? <p>{contactCopy?.introduction || t('gallery.contactBody')}</p>
             : settings.data ? <p role="status">{t('gallery.contactUnavailable')}</p> : null}
         </PublicPageIntro>
-        {reachable && contactCopy?.emailAction && emailHref
-          ? <a className="button button--primary contact-page__action" href={emailHref}>{contactCopy.emailAction}</a> : null}
+        {reachable && contactCopy?.emailAction && emailHref ? (
+          waitingForSession
+            ? <Button aria-busy="true" className="contact-page__action" disabled>{contactCopy.emailAction}</Button>
+            : <a className="button button--primary contact-page__action" href={emailHref}>{contactCopy.emailAction}</a>
+        ) : null}
         {session && reachable ? <p className="contact-page__session">{t('gallery.servicesPage.contactContext', { session: subject })}</p> : null}
         {confirm && reachable ? <p role="status">{t('gallery.servicesPage.confirmTariff')}</p> : null}
         <div className={settings.isPending ? 'public-data-region--pending' : undefined}>

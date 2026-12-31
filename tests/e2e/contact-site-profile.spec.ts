@@ -66,6 +66,32 @@ for (const language of ['fr', 'en'] as const) {
     await assertNoHorizontalOverflow(page);
   });
 
+  test(`${language} the session email action waits for its subject while direct contact stays available`, async ({ page }) => {
+    let release = () => {};
+    const catalog = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/api/v1/site', route => route.fulfill({ json: {
+      ...settings, contactEmail: 'owner@example.test', contactPhone: '+15145550123',
+    } }));
+    await page.route('**/api/v1/services', async route => {
+      await catalog;
+      await route.fulfill({ json: [session] });
+    });
+    const action = page.getByRole('link', { name: contact.emailAction });
+    const address = page.getByRole('link', { name: 'owner@example.test' });
+    try {
+      await page.goto(`/${language}/contact?session=family`, { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('button', { name: contact.emailAction })).toBeDisabled();
+      await expect(action).toHaveCount(0);
+      await expect(address).toHaveAttribute('href', 'mailto:owner@example.test');
+      await expect(page.locator('.contact-list a[href="tel:+15145550123"]')).toBeVisible();
+    } finally {
+      release();
+    }
+    const email = `mailto:owner@example.test?subject=${encodeURIComponent(title)}`;
+    await expect(action).toHaveAttribute('href', email);
+    await expect(address).toHaveAttribute('href', email);
+  });
+
   test(`${language} Contact distinguishes a failed read from a confirmed absence of direct contact`, async ({ page }) => {
     await page.route('**/api/v1/site', route => route.fulfill({ status: 503, json: {} }));
     await page.goto(`/${language}/contact?session=family`);
