@@ -120,7 +120,8 @@ export async function inspectResources(auth, host, target, options = {}) {
       || expected.workerModified !== worker?.modified_on))) {
     throw new Error('Resource ownership changed or is unknown. Matching names are insufficient.');
   }
-  return { ...resources, fresh: false, workerExists: Boolean(worker), workerModified: worker?.modified_on };
+  return { ...resources, fresh: false, workerExists: Boolean(worker), workerModified: worker?.modified_on,
+    modelSignature: unique(bindings, 'CADRORA_MODEL_SET')?.text };
 }
 
 export async function provisionResources(auth, host, target, plan, location) {

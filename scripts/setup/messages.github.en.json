@@ -44,7 +44,7 @@
   "githubPublishDefault": "Publish the site",
   "githubToolStatus": "{0}: {1}",
   "githubDeploymentChanged": "The version published on Cloudflare has changed since this installation. Review the latest publication in GitHub Actions before resuming. No new deployment will be started automatically.",
-  "githubKeysChanged": "UPDATE PUBLICATION KEYS\nThe current keys are not yet associated with a confirmed publication. I will synchronize them with GitHub and republish the saved commit. Your administrator password stays the same. If a publication is still running, I will wait for it to finish.",
+  "githubKeysChanged": "UPDATE PUBLICATION KEYS\nOnly changed publication keys will be sent. I will verify each key’s update time and publish the current branch revision for this site. Your administrator password stays the same.",
   "githubKeysConfirm": "Update the keys and republish? Press Enter to continue, or type STOP to resume later.",
   "githubRerunUnconfirmed": "GitHub has not confirmed that the rerun started. Check again, open GitHub, or explicitly choose Retry. No new attempt starts automatically.",
   "githubAuthentication": "GitHub no longer accepts your login. Sign in again using gh auth login, then resume with the same installation name.",
@@ -53,5 +53,8 @@
   "githubProviderUnavailable": "GitHub is experiencing a temporary problem. Wait and resume; do not recreate your keys for this error.",
   "githubGitConflict": "The branch has a conflict or GitHub has advanced. Synchronize your checkout without losing your changes, then resume. No force push was performed.",
   "githubRequestInvalid": "GitHub rejected the parameters for this operation. Check the indicated log and your repository rules before resuming.",
-  "githubToolMissing": "A required tool could not be found. Restart the assistant to check Git, GitHub CLI and Node.js."
+  "githubToolMissing": "A required tool could not be found. Restart the assistant to check Git, GitHub CLI and Node.js.",
+  "githubLegacyKeys": "Legacy checkpoint. Run the assistant once with the original settings to record individual fingerprints before replacing a token. If the old values are unavailable, review the keys in GitHub separately.",
+  "githubAdminChanged": "Local administrator credentials changed. Restore the original file. Publication key updates cannot replace the administrator password or its verifier.",
+  "githubCompleted": "Operations already recorded in GitHub"
 }

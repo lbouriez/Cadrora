@@ -180,11 +180,13 @@ function Invoke-SetupGitHubPublication {
     $config = [ordered]@{ schemaVersion = 1; repository = (Get-SetupAnswer 'githubRepository'); branch = (Get-SetupAnswer 'githubBranch');
         profile = (Get-SetupAnswer 'profile'); instance = $Instance; hostname = $Hostname; environment = (Get-SetupAnswer 'githubEnvironment') }
     $config = [hashtable]$config
-    $names = @('CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY', 'CLOUDFLARE_EMAIL', 'TURNSTILE_SECRET_KEY', 'VITE_TURNSTILE_SITE_KEY', 'CADRORA_SITE')
+    if (Get-SetupAnswer 'faceSearch') { $config.faceSearch = (Get-SetupAnswer 'faceSearch') -eq 'true' }
+    $names = @('CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY', 'CLOUDFLARE_EMAIL', 'TURNSTILE_SECRET_KEY', 'VITE_TURNSTILE_SITE_KEY', 'CADRORA_SITE', 'CADRORA_FACE_SEARCH')
     $saved = @{}
     foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
     try {
         $env:CLOUDFLARE_ACCOUNT_ID = $Cloud.Account
+        $env:CADRORA_FACE_SEARCH = Get-SetupAnswer 'faceSearch'
         $env:CLOUDFLARE_API_KEY = $null; $env:CLOUDFLARE_EMAIL = $null
         $env:VITE_TURNSTILE_SITE_KEY = $Cloud.SiteKey; $env:CADRORA_SITE = $config.profile
         Set-SetupSecret 'CLOUDFLARE_API_TOKEN' $Cloud.Token
@@ -198,6 +200,10 @@ function Invoke-SetupGitHubPublication {
         if (-not $run) {
             $prepared = Invoke-SetupGitHubHelper $Root $Node 'prepare' $config
             Write-SetupBlock ((Get-SetupText 'githubSummary') -f $config.repository, $config.branch, $config.profile, $Hostname, $config.environment)
+            if ($prepared.ContainsKey('completed') -and @($prepared.completed).Count -gt 0) {
+                Write-SetupText (Get-SetupText 'githubCompleted')
+                foreach ($step in $prepared.completed) { Write-SetupText $step }
+            }
             foreach ($file in $prepared.files) { Write-SetupText $file }
             $approval = Read-SetupPrompt (Get-SetupText 'githubConfirm') -Default 'PUBLISH' -DefaultLabel (Get-SetupText 'githubPublishDefault')
             if ($approval -ne 'PUBLISH') { Write-SetupText (Get-SetupText 'paused'); return $false }

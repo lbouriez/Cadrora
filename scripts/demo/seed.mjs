@@ -1,4 +1,5 @@
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { buildEnvironment } from '../release/buildEnvironment.mjs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -124,11 +125,12 @@ export async function seedFaceSearchDemo(target, configPath, environment = proce
   ], environment);
 }
 
-async function syncFaceModels(target, configPath, environment) {
+export async function prepareDemoModels(target, configPath, environment = process.env) {
+  if (environment.CADRORA_SEED_DEMO?.trim().toLowerCase() !== 'true') return;
   const bucketVariable = modelsBucketVariable(target);
   const bucketName = environment[bucketVariable]?.trim();
   if (!bucketName) throw new Error(`Face-search demo seeding requires ${bucketVariable}.`);
-  const download = spawnSync(process.execPath, ['scripts/models/download.mjs'], { env: environment, stdio: 'inherit' });
+  const download = spawnSync(process.execPath, ['scripts/models/download.mjs'], { env: buildEnvironment(environment), stdio: 'inherit' });
   if (download.error || download.status !== 0) throw download.error ?? new Error('Face-model download failed.');
   for (const filename of ['face_detection_yunet_2023mar.onnx', 'face_recognition_sface_2021dec.onnx']) {
     await putDemoObject([
@@ -174,8 +176,6 @@ export async function seedDemoContent(target, configPath, environment = process.
       ...target.migrationArgs,
     ], environment);
   }
-
-  await syncFaceModels(target, configPath, environment);
 
   process.stdout.write(`Applying idempotent demo records to ${target.label} D1.\n`);
   runWrangler([

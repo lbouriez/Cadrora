@@ -82,10 +82,16 @@ function fixture() {
     if (path.endsWith('/actions/permissions')) return ok({ enabled: true });
     if (path.endsWith('/enable')) { remote.events.push('enable'); return ok(); }
     if (path.includes('/runs?')) return ok({ workflow_runs: remote.runs });
-    if (path.endsWith('/dispatches')) { remote.events.push('dispatch'); return ok(); }
-    if (path.endsWith('/jobs?per_page=100')) return ok({ jobs: remote.jobs });
+    if (path.endsWith('/dispatches')) {
+      remote.dispatch = JSON.parse(options.input);
+      remote.events.push('dispatch'); return ok();
+    }
+    if (path.endsWith('/jobs?per_page=100')) return ok({ jobs: remote.runJobs?.[path.split('/').at(-2)] ?? remote.jobs });
     if (path.endsWith('/rerun-failed-jobs') || path.endsWith('/rerun')) { remote.events.push(path.endsWith('/rerun') ? 'refresh' : 'retry'); return ok(); }
-    if (path.includes('/actions/runs/')) return ok(remote.runs[0]);
+    if (path.includes('/actions/runs/')) {
+      const run = remote.runs.find(({ id }) => id === Number(path.split('/').at(-1)));
+      return run ? ok(run) : { code: 1, stdout: '', stderr: 'HTTP 404' };
+    }
     throw new Error(`Unexpected API path ${path}`);
   };
   const service = () => createGitHubSetup({ root, directory, env, run });
@@ -134,6 +140,17 @@ describe('profile and GitHub deployment setup', () => {
     expect(f.service().prepare(reordered).config).toEqual(f.config);
     expect(() => validateWorkflowEnvironment(f.root, { ...environment, CADRORA_HOSTNAME: 'other.example.com' })).toThrow('githubConfigConflict');
     expect(() => validateDeployment({ ...f.config, branch: 'main\nrun evil' })).toThrow('githubConfigInvalid');
+  });
+  it.each([false, true])('binds the face-search choice to the profile descriptor and CI variables: %s', (faceSearch) => {
+    const f = fixture();
+    const config = { ...f.config, faceSearch };
+    f.service().prepare(config); f.service().configure(config);
+    const environment = Object.fromEntries(f.variables.map((item) => [item.name, item.value]));
+    Object.assign(environment, { GITHUB_REPOSITORY: config.repository, GITHUB_REF_NAME: 'main', CADRORA_ENVIRONMENT: config.environment });
+    expect(environment.CADRORA_FACE_SEARCH).toBe(String(faceSearch));
+    expect(validateWorkflowEnvironment(f.root, environment)).toEqual(config);
+    delete environment.CADRORA_FACE_SEARCH;
+    expect(() => validateWorkflowEnvironment(f.root, environment)).toThrow('githubConfigConflict');
   });
   it('stores private values only through stdin and rechecks before reusing remote configuration', () => {
     const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);
@@ -326,21 +343,52 @@ describe('profile and GitHub deployment setup', () => {
     const before = f.calls.length;
     f.env[key] = 'new-key-value-for-test';
     expect(f.service().settings(f.config).changed).toBe(true);
-    expect(f.calls).toHaveLength(before); // Comparison itself is read-only.
+    expect(f.calls.slice(before).every(({ args }) => args.includes('GET'))).toBe(true);
     // Simulate a process ending after configuration, before requesting publication.
     f.service().configure(f.config);
+    expect(f.calls.slice(before).filter(({ args }) => args[0] === 'secret').map(({ args }) => args[2]))
+      .toEqual(key === 'VITE_TURNSTILE_SITE_KEY' ? [] : [key]);
     if (key === 'VITE_TURNSTILE_SITE_KEY') expect(f.variables.find((item) => item.name === key).value).toBe(f.env[key]);
     else expect(f.secretValues.get(key)).toBe(f.env[key]);
     expect(f.service().settings(f.config).changed).toBe(true);
     expect(f.service().refresh(f.config).status).toBe('queued');
-    expect(f.remote.events.filter((event) => event === 'refresh')).toHaveLength(1);
+    expect(f.remote.events.filter((event) => event === 'dispatch')).toHaveLength(1);
     expect(f.service().refresh(f.config).status).toBe('queued');
-    expect(f.remote.events.filter((event) => event === 'refresh')).toHaveLength(1);
-    f.remote.runs[0].run_attempt = 2;
+    expect(f.remote.events.filter((event) => event === 'dispatch')).toHaveLength(1);
+    f.remote.runs.unshift({ ...f.remote.runs[0], id: 43, event: 'workflow_dispatch',
+      display_title: 'Cadrora / ' + f.config.environment + ' / ' + f.remote.dispatch.inputs.request_id });
     expect(f.service().status(f.config).conclusion).toBe('success');
     expect(f.service().settings(f.config).changed).toBe(false);
     expect(readFileSync(join(f.directory, 'admin-credentials.env'), 'utf8')).toBe(credentials);
     expect(f.remote.events.filter((event) => event === 'push')).toHaveLength(1);
+  });
+  it.each([false, true])('dispatches current synced HEAD after 31 days, even if the run expired=%s', (expired) => {
+    const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config); f.service().publish(f.config);
+    f.remote.runs = [{ id: 42, head_sha: f.remote.head, head_branch: 'main', event: 'push', status: 'completed',
+      created_at: '2026-01-01T12:00:00Z', conclusion: 'success', run_attempt: 1 }];
+    f.remote.jobs = [{ name: 'Publication / my-studio-production', conclusion: 'success',
+      steps: [{ name: 'Publish the selected site', conclusion: 'success' }] }];
+    expect(f.service().status(f.config).runId).toBe(42);
+    f.remote.head = f.remote.local = 'd'.repeat(40);
+    if (expired) f.remote.runs = [];
+    f.env.CLOUDFLARE_API_TOKEN = 'replacement-token';
+    const latest = f.service().refresh(f.config);
+    expect(latest).toMatchObject({ status: 'queued', commit: f.remote.head });
+    expect(f.remote.dispatch).toMatchObject({ ref: 'main', inputs: { environment: f.config.environment } });
+    expect(f.remote.events).toEqual(['enable', 'push', 'dispatch']);
+  });
+  it('discards a wrong saved run and selects the matching target on the same commit', () => {
+    const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config); f.service().publish(f.config);
+    const path = join(f.directory, 'github-state.json');
+    writePublicJson(path, { ...JSON.parse(readFileSync(path, 'utf8')), runId: 41 });
+    const run = { head_sha: f.remote.head, head_branch: 'main', status: 'completed', conclusion: 'success', run_attempt: 1 };
+    f.remote.runs = [{ ...run, id: 41, event: 'workflow_dispatch' }, { ...run, id: 42, event: 'push' }];
+    f.remote.runJobs = {
+      41: [{ name: 'Publication / second-studio' }],
+      42: [{ name: 'Publication / my-studio-production', conclusion: 'success', steps: [{ name: 'Publish the selected site', conclusion: 'success' }] }],
+    };
+    expect(f.service().status(f.config).runId).toBe(42);
+    expect(JSON.parse(readFileSync(path, 'utf8')).runId).toBe(42);
   });
   it('waits for an active run and refuses key refresh if the remote branch has advanced', () => {
     const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config); f.service().publish(f.config);
@@ -359,6 +407,8 @@ describe('profile and GitHub deployment setup', () => {
   it('resumes a key refresh interrupted halfway through writing secrets', () => {
     const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config); f.service().publish(f.config);
     f.env.CLOUDFLARE_API_TOKEN = 'replacement-token';
+    f.env.TURNSTILE_SECRET_KEY = 'replacement-turnstile-key';
+    const before = f.calls.length;
     const interrupted = createGitHubSetup({ root: f.root, directory: f.directory, env: f.env, run(command, args, options) {
       if (args[0] === 'secret' && args[2] === 'TURNSTILE_SECRET_KEY') return { code: 1, stderr: 'HTTP 502', stdout: '' };
       return f.run(command, args, options);
@@ -367,8 +417,35 @@ describe('profile and GitHub deployment setup', () => {
     expect(f.service().settings(f.config).changed).toBe(true);
     f.service().configure(f.config);
     expect(f.secretValues.get('CLOUDFLARE_API_TOKEN')).toBe('replacement-token');
+    expect(f.calls.slice(before).filter(({ args }) => args[0] === 'secret').map(({ args }) => args[2]))
+      .toEqual(['CLOUDFLARE_API_TOKEN', 'TURNSTILE_SECRET_KEY']);
     expect(f.service().settings(f.config).changed).toBe(true);
     expect(JSON.parse(readFileSync(join(f.directory, 'github-state.json'), 'utf8')).configuringSignature).toBeUndefined();
+  });
+  it.each(['changed', 'removed'])('detects an externally %s admin key even while replacing Cloudflare', (mode) => {
+    const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);
+    const admin = f.secrets.find((item) => item.name === 'AUTH_PEPPER');
+    if (mode === 'removed') f.secrets.splice(f.secrets.indexOf(admin), 1);
+    else admin.updated_at = '2026-12-04T01:00:00Z';
+    f.env.CLOUDFLARE_API_TOKEN = 'replacement-token';
+    const before = f.calls.length;
+    expect(() => f.service().settings(f.config)).toThrow('githubSecretsChanged');
+    expect(() => f.service().configure(f.config)).toThrow('githubSecretsChanged');
+    expect(f.calls.slice(before).some(({ args }) => ['secret', 'variable'].includes(args[0]))).toBe(false);
+  });
+  it('rejects ambiguous writes before resuming a partial key update', () => {
+    const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);
+    f.env.CLOUDFLARE_API_TOKEN = 'replacement-token';
+    const interrupted = createGitHubSetup({ root: f.root, directory: f.directory, env: f.env, run(command, args, options) {
+      const response = f.run(command, args, options);
+      if (args[0] === 'secret') {
+        f.secrets.find((item) => item.name === args[2]).updated_at = '2026-12-04T01:00:00Z';
+        return { code: 1, stderr: 'HTTP 502', stdout: '' };
+      }
+      return response;
+    } });
+    expect(() => interrupted.configure(f.config)).toThrow('githubProviderUnavailable');
+    expect(() => f.service().configure(f.config)).toThrow('githubSecretsChanged');
   });
   it('commits deletions and renames inside an existing profile using real Git', () => {
     const f = fixture();

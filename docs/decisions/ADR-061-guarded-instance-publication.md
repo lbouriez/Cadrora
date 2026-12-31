@@ -48,3 +48,35 @@ original credentials allow reuse before the Worker exists. An unidentifiable
 partial deployment requires manual investigation. Never automatically adopt
 or delete residues. The inspection command rebuilds a local backup config
 from verified attached instances and never generates credentials.
+
+## GitHub authorization and recovery
+
+Review the branch tip, exact added, modified and deleted paths and the
+approval fingerprint before any GitHub mutation. Review the committed tree
+before pushing. Never add a branch to an existing environment. Compare
+individual local secret fingerprints with GitHub update timestamps and
+checkpoint each confirmed write. GitHub exposes metadata only. A concurrent
+change within the same timestamp resolution cannot be distinguished and a
+lost write receipt requires review whenever the timestamp changes.
+
+Use a fresh dispatch for an approved key update on the current synchronized
+commit. Persist a unique request ID before posting. Correlate the run,
+environment and matching publication job instead of assuming a SHA identifies
+one site. The workflow still refuses obsolete commits at publication time.
+
+## Biometric capability
+
+New isolated sites omit both `FACE_INDEX` and `MODELS_BUCKET` unless the
+owner requests face search at installation. The assistant saves the choice
+in its descriptor, progress file and public GitHub environment variable.
+An older descriptor without that field follows the existing Worker bindings.
+An in-place switch is refused to avoid abandoning biometric data and purge
+jobs. Individual galleries remain responsible for activation and consent.
+
+For an opted-in target, prepare checksum-pinned models before provisioning
+and verify the uploaded objects before migration. Record a fingerprint of
+the expected checksums, object keys, sizes, ETags and last modification times
+in the Worker. Matching object inventories avoid repeat transfers. Changed
+metadata requires verifying the bytes again. A changed immutable object or
+a failed download stops publication. The showcase also prepares its demo
+models before D1 migration.

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,9 @@ import {
   parseInstanceArguments,
 } from './instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
+import { prepareRemoteSecrets } from '../release/remoteConfig.mjs';
+import { buildEnvironment } from '../release/buildEnvironment.mjs';
+import { prepareModels, syncModels } from './modelObjects.mjs';
 import { inspectResources, provisionResources } from './resources.mjs';
 import { attachHostname, inspectHostname, revalidateHostname } from './domain.mjs';
 
@@ -28,7 +31,7 @@ function run(command, argumentsList, options = {}) {
   const result = spawnSync(command, argumentsList, {
     cwd: workspace,
     encoding: options.capture ? 'utf8' : undefined,
-    env: { ...process.env, ...options.env, CI: 'true', NO_COLOR: '1', WRANGLER_SEND_METRICS: 'false' },
+    env: { ...(options.env ?? process.env), CI: 'true', NO_COLOR: '1', WRANGLER_SEND_METRICS: 'false' },
     stdio: options.capture ? 'pipe' : 'inherit',
   });
   if (result.error) throw result.error;
@@ -96,18 +99,6 @@ async function ensureCredentials(instanceDirectory) {
   return { adminHash, authPepper, credentialsPath };
 }
 
-async function syncModels(bucketName, configPath) {
-  run(process.execPath, ['scripts/models/download.mjs']);
-  for (const filename of ['face_detection_yunet_2023mar.onnx', 'face_recognition_sface_2021dec.onnx']) {
-    wrangler([
-      'r2', 'object', 'put', `${bucketName}/models/v1/${filename}`,
-      '--file', join('.artifacts/models', filename),
-      '--content-type', 'application/octet-stream', '--force', '--remote',
-      '--config', configPath, '--env=',
-    ]);
-  }
-}
-
 const argumentsList = process.argv.slice(2);
 if (argumentsList.includes('--help')) {
   process.stdout.write(instanceUsage());
@@ -136,9 +127,21 @@ try {
   const hasCredentials = Boolean(process.env.ADMIN_SECRET_HASH && process.env.AUTH_PEPPER)
     || existsSync(join(instanceDirectory, 'admin-credentials.env'));
   if (manifest && !hasCredentials) throw new Error('Restore the original administrator credentials before publishing.');
-  const plan = await inspectResources(auth, host, target, { manifest, hasCredentials, faceSearch: process.env.CADRORA_FACE_SEARCH });
+  const plan = await inspectResources(auth, host, target, { manifest, hasCredentials, faceSearch: process.env.CADRORA_FACE_SEARCH || undefined });
   const credentials = await ensureCredentials(instanceDirectory);
 
+  const buildEnv = buildEnvironment(process.env, { CADRORA_SITE: siteId, CADRORA_HOSTNAME: target.hostname,
+    CADRORA_SEED_DEMO: 'false', VITE_APP_NAME: site.name });
+  setupProgress('build');
+  const npmCli = process.env.npm_execpath || join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
+  run(process.platform === 'win32' ? process.execPath : 'npm',
+    process.platform === 'win32' ? [npmCli, 'run', 'build'] : ['run', 'build'], { env: buildEnv });
+  if (plan.faces) setupProgress('models');
+  const prepared = await prepareModels(auth, plan, () => run(process.execPath, ['scripts/models/download.mjs'], { env: buildEnv }));
+  await revalidateHostname(auth, host);
+  if (plan.fresh && !(await inspectResources(auth, host, target, { faceSearch: String(plan.faces) })).fresh) {
+    throw new Error('Instance resources changed during the build. Review the new inventory.');
+  }
   process.stdout.write(`Provisioning isolated instance ${target.instance} for ${target.hostname}.\n`);
   setupProgress('resources');
   const resources = await provisionResources(auth, host, target, plan, process.env.CADRORA_D1_LOCATION?.trim());
@@ -157,40 +160,32 @@ try {
   const configPath = join(instanceDirectory, 'wrangler.json');
   const projectRootFromConfig = relative(dirname(configPath), workspace).replaceAll('\\', '/');
   const config = instanceWranglerConfig(baseConfig, names, resources.databaseId, target.hostname, projectRootFromConfig, site, process.env, resources);
-  const secretsPath = join(instanceDirectory, 'deploy-secrets.env');
-  await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
-  await writeFile(
-    secretsPath,
-    `ADMIN_SECRET_HASH=${JSON.stringify(credentials.adminHash)}\nAUTH_PEPPER=${JSON.stringify(credentials.authPepper)}\nTURNSTILE_SECRET_KEY=${JSON.stringify(turnstileSecret)}\n`,
-    { encoding: 'utf8', mode: 0o600 },
-  );
-  try { await chmod(secretsPath, 0o600); } catch { /* Windows uses the ignored private directory boundary. */ }
-
-  try {
-    // Invoke npm through Node on Windows: spawnSync cannot execute .cmd shims
-    // without a shell. The guided installer also supports a portable Node copy.
-    const npmCli = process.env.npm_execpath || join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
-    setupProgress('build');
-    run(process.platform === 'win32' ? process.execPath : 'npm',
-      process.platform === 'win32' ? [npmCli, 'run', 'build'] : ['run', 'build'],
-      { env: { CADRORA_SITE: siteId, VITE_APP_NAME: site.name } });
-    setupProgress('database');
+  const writeConfig = () => writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf8');
+  await writeConfig();
+  if (resources.faces) {
     await revalidate();
-    wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '--config', configPath, '--env=']);
-    if (site.deployment?.initialSettingsSql) {
-      wrangler(['d1', 'execute', 'DB', '--remote', '--file', site.deployment.initialSettingsSql, '--config', configPath, '--env=']);
-    }
-    if (resources.faces) {
-      setupProgress('models');
-      await syncModels(names.modelsBucket, configPath);
-    }
-    setupProgress('publish');
-    await revalidate();
-    wrangler(['deploy', '--config', configPath, '--secrets-file', secretsPath, '--env=']);
-    await attachHostname(auth, host);
-  } finally {
-    await rm(secretsPath, { force: true });
+    config.vars.CADRORA_MODEL_SET = await syncModels(auth, resources, prepared, (bucket, key, filename) => {
+      wrangler(['r2', 'object', 'put', bucket + '/' + key, '--file', join('.artifacts/models', filename),
+        '--content-type', 'application/octet-stream', '--force', '--remote', '--config', configPath, '--env=']);
+    });
+    await writeConfig();
   }
+  setupProgress('database');
+  await revalidate();
+  wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '--config', configPath, '--env=']);
+  if (site.deployment?.initialSettingsSql) {
+    wrangler(['d1', 'execute', 'DB', '--remote', '--file', site.deployment.initialSettingsSql, '--config', configPath, '--env=']);
+  }
+  setupProgress('publish');
+  await revalidate();
+  const secrets = await prepareRemoteSecrets({ ADMIN_SECRET_HASH: credentials.adminHash, AUTH_PEPPER: credentials.authPepper,
+    TURNSTILE_SECRET_KEY: turnstileSecret });
+  try {
+    wrangler(['deploy', '--config', configPath, '--secrets-file', secrets.secretsPath, '--env=']);
+  } finally {
+    await secrets.cleanup();
+  }
+  await attachHostname(auth, host);
 
   await record(false);
   process.stdout.write(`Instance deployed: https://${target.hostname}\n`);
