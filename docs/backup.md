@@ -11,6 +11,8 @@ Ce parcours copie les données d’une **instance Cadrora isolée déjà install
 - Mettez à jour les dépendances de la version retenue avec `npm ci`. Utilisez les versions Node indiquées par `package.json`. Dans les exemples, le dossier parent `E:\Sauvegardes` existe et chaque nom de destination est neuf.
 - Choisissez un moment sans modifications par les invités ou le studio. Terminez ou annulez les transferts, attendez la fin des nettoyages et vérifiez la maintenance. Une copie prend du temps et consomme des lectures D1, des lectures d’objets R2 et le quota d’API du compte.
 
+Si un envoi bloque la sauvegarde, ouvrez l’importation de la galerie. Reprenez le lot sur l’appareil d’origine si possible. Si la copie de reprise a disparu, cherchez le lot dans **Lots inachevés sur le serveur**. Vérifiez la date, le numéro du lot et les fichiers reçus. Vous pouvez annuler un lot vide ou un remplacement interrompu. Conservez le fichier retouché pour le renvoyer. L’annulation préserve la photo publiée et ses sélections. Attendez la fin du nettoyage avant de relancer la sauvegarde.
+
 ## 2. Copier la bonne instance
 
 Retrouvez le profil, le nom d’installation et l’hôte exact dans le descripteur `.cadrora/deployments/<installation>.json` ou dans les fichiers privés de l’installation depuis le PC. Pour l’exemple, ces trois valeurs sont `studio`, `luna` et `photos.example.org`. Un profil personnalisé porte son propre nom.
@@ -75,6 +77,8 @@ npx --no-install wrangler d1 execute DB --config wrangler.jsonc --local --persis
 
 4. Check `restored.json`, the exact gallery, photo and submission counts, bytes and profile. Trusted repository migrations create a clean D1 and R2 state. The program compares settings, services, portfolio, access rules, hearts, choices, submission history, referenced media, object hashes and counters. Access versions increase. All visitors and administrators must authenticate again. A failure leaves private, incomplete local state. Preserve the original backup and choose a fresh target after resolution.
 5. Face search and nearby search stay disabled. If allowed, provision separate models and an empty index, reauthorize each gallery and rebuild explicitly. Purge the original index on the source separately when required. Verify cleanup. Never connect the test site to the source index. Remove the private rehearsal copy once the checks are recorded.
+
+If an upload blocks backup, resume it on the original device if possible. If the recovery copy is gone, open the gallery import page and check **Unfinished batches on the server**. Verify the date, batch ID and received files. You can cancel an empty upload or an unfinished replacement. Keep the edit to upload again. The published photo and selections stay in place. Wait for cleanup before retrying backup.
 
 If the command flags migration 057, unfinished photos still belong to a cancelled batch. Secure and verify a provider database recovery point and a matching private R2 copy before upgrading. Follow the [upgrade procedure](upgrading.md), let cleanup complete, then retry. Export never removes source photos. An unlisted public gallery can be restored with its directory disabled.
 

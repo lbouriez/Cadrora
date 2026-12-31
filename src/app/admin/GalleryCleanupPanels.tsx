@@ -36,7 +36,7 @@ export function OriginalsCleanupPanel({ event }: { event: Event }) {
       if (cancelledImportIds?.length) {
         try {
           const journal = await IndexedDbImportJournal.open();
-          await journal.clearCancelledOriginals(event.id, cancelledImportIds);
+          await journal.clearCancelled(event.id, cancelledImportIds, true);
           setLocalError(false);
         } catch {
           setLocalError(true);

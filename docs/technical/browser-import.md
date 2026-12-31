@@ -23,7 +23,9 @@ The root Worker registers `registerAdminImportRoutes` from `src/server/routes/ad
 
 ## Limits and recovery
 
-The import page requests `?batches=1` on its recovery read. When a local journal is missing, first try to resume the batch on the original device. Otherwise, finish any pending photos with their exact source files. If a later chunk was never declared, choose **Keep the ready photos** and confirm the count. Send the remaining files in a new batch. Check the gallery counts and publish separately. **Cancel this batch** schedules deletion of its unpublished photos, even those already prepared. Both confirmations are checked against D1 progress. See [ADR-069](../decisions/ADR-069-import-recovery-and-retries.md).
+The import page requests `?batches=all` on its recovery read. When a local journal is missing, first try to resume the batch on the original device. Otherwise, finish any pending ordinary photos with their exact source files. If a later chunk was never declared, choose **Keep the ready photos** and confirm the count. Send the remaining files in a new batch. Check the gallery counts and publish separately. **Cancel this batch** schedules deletion of its unpublished photos, even those already prepared. Both confirmations are checked against D1 progress. See [ADR-069](../decisions/ADR-069-import-recovery-and-retries.md).
+
+The same list includes empty transfers and unfinished replacements. Check the batch ID, date, received copies and replacement target before confirming cancellation. The replacement screen only shows unfinished uploads for its target. A lost replacement journal requires restarting from the edited file after cancellation. The published photo and selections remain in place. Completed replacement uploads are handled in Selections. See [ADR-071](../decisions/ADR-071-interrupted-batches-and-backup.md).
 
 Concurrent gallery uploads create their R2 object with `If-None-Match: *`. A failed precondition triggers a metadata comparison. The first D1 record for a variant wins. Retries reuse matching media and return HTTP 409 for conflicts. The browser never authorizes deletion by sending a storage key.
 

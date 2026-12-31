@@ -1,23 +1,36 @@
-import type { ImportRecoverySnapshot } from '../../shared/schemas/import';
+import type { ImportCancellationSnapshot, ImportRecoverySnapshot } from '../../shared/schemas/import';
 
-type Cancellation = { importId: string; recovery?: ImportRecoverySnapshot } | { originalEventId: string };
+type Cancellation = { importId: string; recovery?: ImportRecoverySnapshot | ImportCancellationSnapshot } | { originalEventId: string };
 
-export async function recoverableBatches(database: D1Database, eventId: string) {
+export async function recoverableBatches(database: D1Database, eventId: string, includeAll = false) {
+  const details = includeAll ? `, i.replacement_photo_id AS replacementPhotoId,
+      (SELECT filename FROM photos WHERE id = i.replacement_photo_id AND event_id = i.event_id) AS replacementFilename,
+      (SELECT COUNT(*) FROM photos f JOIN photo_variants v ON v.photo_id = f.id
+        WHERE f.import_id = i.id) AS variantCount` : '';
   const result = await database.prepare(
     `SELECT i.id, i.event_id AS eventId, i.updated_at AS updatedAt, i.total_photos AS totalPhotos,
-      i.completed_photos AS completedPhotos, COUNT(*) AS declaredPhotos,
+      i.completed_photos AS completedPhotos, COUNT(p.id) AS declaredPhotos,
       (SELECT filename FROM photos WHERE import_id = i.id ORDER BY sort_key, id LIMIT 1) AS firstFilename
-     FROM imports i JOIN photos p ON p.import_id = i.id
-     WHERE i.event_id = ?1 AND i.replacement_photo_id IS NULL AND i.state NOT IN ('cancelled', 'completed')
+      ${details}
+     FROM imports i LEFT JOIN photos p ON p.import_id = i.id
+     WHERE i.event_id = ?1 AND i.state NOT IN ('cancelled', 'completed') AND i.replacement_applied_at IS NULL
+       ${includeAll ? '' : 'AND i.replacement_photo_id IS NULL AND p.id IS NOT NULL'}
      GROUP BY i.id ORDER BY i.updated_at DESC, i.id`,
   ).bind(eventId).all();
   return result.results;
 }
 
-const recoveryGuard = `AND event_id = ?3 AND replacement_photo_id IS NULL AND updated_at = ?4
+const recoveryGuard = `AND event_id = ?3 AND replacement_applied_at IS NULL AND updated_at = ?4
   AND total_photos = ?5 AND completed_photos = ?6
   AND (SELECT COUNT(*) FROM photos WHERE import_id = imports.id) = ?7
   AND EXISTS (SELECT 1 FROM events WHERE id = ?3 AND deleting_at IS NULL)`;
+
+// A variant PUT advances the transfer without changing the import timestamp.
+// Check the count inside the same transaction that fences further uploads.
+const cancellationGuard = `${recoveryGuard}
+  AND id = ?8 AND replacement_photo_id IS ?9
+  AND (SELECT COUNT(*) FROM photos p JOIN photo_variants v ON v.photo_id = p.id WHERE p.import_id = imports.id) = ?10`;
+const ordinaryGuard = `${recoveryGuard} AND replacement_photo_id IS NULL AND ?7 > 0`;
 
 function snapshotValues(data: ImportRecoverySnapshot) {
   return [data.eventId, data.updatedAt, data.totalPhotos, data.completedPhotos, data.declaredPhotos];
@@ -27,7 +40,7 @@ function snapshotValues(data: ImportRecoverySnapshot) {
 export async function finishDeclaredBatch(database: D1Database, id: string, data: ImportRecoverySnapshot, now: string) {
   await database.prepare(
     `UPDATE imports SET total_photos = completed_photos, state = 'completed', updated_at = ?2
-     WHERE id = ?1 AND state NOT IN ('completed', 'cancelled') ${recoveryGuard}
+     WHERE id = ?1 AND state NOT IN ('completed', 'cancelled') ${ordinaryGuard}
        AND ?7 = ?6 AND ?7 < ?5
        AND NOT EXISTS (SELECT 1 FROM photos WHERE import_id = ?1 AND state NOT IN ('variants_ready', 'published'))`,
   ).bind(id, now, ...snapshotValues(data)).run();
@@ -37,14 +50,17 @@ export async function finishDeclaredBatch(database: D1Database, id: string, data
 export async function cancelImports(database: D1Database, target: Cancellation, now: string): Promise<string[]> {
   const key = 'importId' in target ? target.importId : target.originalEventId;
   const recovery = 'importId' in target ? target.recovery : undefined;
+  const snapshot = recovery && 'variantCount' in recovery ? recovery : undefined;
+  const guard = snapshot ? cancellationGuard : recovery ? ordinaryGuard : '';
+  const expected = recovery ? snapshotValues(recovery) : [];
   const scope = 'importId' in target ? 'id = ?1' : 'event_id = ?1 AND keep_originals = 1';
   const affected = `SELECT id FROM imports WHERE ${scope} AND state = 'cancelled'`;
   const [cancelled] = await database.batch<{ id: string }>([
     database.prepare(
       `UPDATE imports SET state = 'cancelled', updated_at = ?2
-       WHERE ${scope} AND state NOT IN ('completed', 'cancelled') ${recovery ? recoveryGuard : ''}
+       WHERE ${scope} AND state NOT IN ('completed', 'cancelled') ${guard}
        RETURNING id`,
-    ).bind(key, now, ...(recovery ? snapshotValues(recovery) : [])),
+    ).bind(key, now, ...expected, ...(snapshot ? [snapshot.id, snapshot.replacementPhotoId, snapshot.variantCount] : [])),
     database.prepare(
       `UPDATE photos SET state = 'deleting', face_state = 'deleting', updated_at = ?2
        WHERE import_id IN (${affected}) AND state IN ('pending', 'variants_ready')`,

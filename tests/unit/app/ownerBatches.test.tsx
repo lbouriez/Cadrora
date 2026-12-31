@@ -33,7 +33,7 @@ vi.mock('../../../src/app/public/downloadPhotos', async (original) => ({
 }));
 vi.mock('../../../src/browser/jobs', () => ({
   IndexedDbImportJournal: { open: () => Promise.resolve({ getResumable: () => Promise.resolve(undefined) }) },
-  FetchImportApi: class {},
+  FetchImportApi: class { getRecovery() { return Promise.resolve({ photos: [], batches: [] }); } },
   ImportRequestError: class {},
   recoverPendingPhotos: vi.fn(),
   ImportPipeline: class {

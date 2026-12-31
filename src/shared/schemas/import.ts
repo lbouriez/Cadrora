@@ -80,19 +80,32 @@ export const RecoverablePhotoSchema = z.object({
   keepOriginals: z.boolean(),
 }).strict();
 
-export const ImportRecoveryQuerySchema = z.object({ batches: z.literal('1').optional() }).strict();
+export const ImportRecoveryQuerySchema = z.object({ batches: z.enum(['1', 'all']).optional() }).strict();
 
 // Pin recovery actions to the batch and the exact progress seen by the owner.
 export const ImportRecoverySnapshotSchema = ImportSchema.pick({
   eventId: true, updatedAt: true, completedPhotos: true, totalPhotos: true,
 }).extend({ declaredPhotos: z.number().int().positive() }).strict();
 
-export const RecoverableBatchSchema = ImportRecoverySnapshotSchema.extend({
-  id: IdSchema, firstFilename: z.string().min(1).max(512),
+// The original batches=1 shape can only describe ordinary declared photos.
+// Full recovery also pins the exact lot, replacement target and received copies.
+export const ImportCancellationSnapshotSchema = ImportRecoverySnapshotSchema.extend({
+  id: IdSchema,
+  declaredPhotos: z.number().int().nonnegative(),
+  replacementPhotoId: IdSchema.nullable(),
+  variantCount: z.number().int().nonnegative(),
 });
 
+const filename = z.string().min(1).max(512);
+export const RecoverableBatchSchema = z.union([
+  ImportRecoverySnapshotSchema.extend({ id: IdSchema, firstFilename: filename }),
+  ImportCancellationSnapshotSchema.extend({
+    firstFilename: filename.nullable(), replacementFilename: filename.nullable(),
+  }),
+]);
+
 export const ImportCancelRequestSchema = z.object({
-  recovery: ImportRecoverySnapshotSchema.optional(),
+  recovery: z.union([ImportRecoverySnapshotSchema, ImportCancellationSnapshotSchema]).optional(),
 }).strict();
 
 export const ImportRecoveryResponseSchema = z.object({
@@ -101,6 +114,7 @@ export const ImportRecoveryResponseSchema = z.object({
 }).strict();
 
 export type ImportRecoverySnapshot = z.infer<typeof ImportRecoverySnapshotSchema>;
+export type ImportCancellationSnapshot = z.infer<typeof ImportCancellationSnapshotSchema>;
 export type RecoverableBatch = z.infer<typeof RecoverableBatchSchema>;
 export type RecoverablePhoto = z.infer<typeof RecoverablePhotoSchema>;
 

@@ -51,6 +51,8 @@ Each event also includes `photoCount`, the nonnegative count of its D1 photo row
 The owner-only Worker error list returns at most 50 newest entries per page. It records timestamp, request ID, HTTP method, route family, safe error code, and category; it excludes raw paths, exception text, headers, and payloads. Application logs and scheduler history have a 90-day retention period. Reads exclude expired entries immediately. Each scheduled run physically removes up to 1,000 expired rows per table.
 The default admin import-recovery response contains pending ordinary-import photo IDs, filenames, source SHA-256 hashes, original retention and missing variant names. [ADR-069](../decisions/ADR-069-import-recovery-and-retries.md) adds opt-in batch summaries, guarded closure and cancellation for interrupted imports without a local journal. A confirmed settings cancellation returns the affected import IDs for local cleanup. Gallery variant writes use R2 create-only preconditions and immutable D1 media metadata. These owner operations grant no new media access.
 
+[ADR-071](../decisions/ADR-071-interrupted-batches-and-backup.md) preserves the default and `?batches=1` responses. The owner can request `?batches=all` to identify empty imports and unfinished replacements. The extended cancellation snapshot also compares the batch ID, replacement target and received variant count. Neither an empty batch nor a replacement can close through the ordinary finish action.
+
 All API errors are JSON `{ code, message, requestId }`. `message` is an i18n key. `/api/*` never falls back to HTML.
 
 ## Worker middleware

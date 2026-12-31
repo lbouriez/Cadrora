@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createArchive, objectPath, verifyArchive } from '../../scripts/backup/archive.mjs';
-import { localReader } from '../../scripts/backup/data.mjs';
+import { localReader, readSnapshot } from '../../scripts/backup/data.mjs';
 import { persistence, restoreArchive, restoreLocal } from '../../scripts/backup/restore.mjs';
 import { editHome, editPortfolio, verifyHome, verifyPortfolio } from './branding.mjs';
 import { buildStudio, createGallery, importBatch, openStudio, publish, request, testIdentity, visit } from './studio.mjs';
@@ -14,6 +14,31 @@ async function board(page, root, prior, action) {
     action ? { revision: prior.revision, eventRevision: prior.eventRevision, ...action } : undefined);
   assert.equal(result.status, 200, 'Selection operation failed');
   return result.body;
+}
+
+async function recoverEmptyBatches(studio, owner, gallery, photo) {
+  const imports = '/api/v1/admin/galleries/' + gallery.id + '/imports';
+  const reader = localReader(studio.db, studio.bucket);
+  // Simulate two interruptions after the server accepted creation but before the first declaration.
+  const batches = [{ id: 'empty-batch', totalPhotos: 3 },
+    { id: 'empty-replacement', totalPhotos: 1, replacementPhotoId: photo.id }];
+  for (const batch of batches) assert.equal((await request(owner, imports, 'POST', batch)).status, 201);
+  await owner.goto('/admin/galleries/' + gallery.id + '/import');
+  for (const { id } of batches) {
+    await assert.rejects(readSnapshot(reader), /Finish or cancel imports/u);
+    const section = owner.locator('.admin-import article').filter({ hasText: id });
+    await section.getByRole('button', { name: 'Annuler ce lot', exact: true }).click();
+    const dialog = owner.getByRole('dialog');
+    assert.ok((await dialog.innerText()).includes(id));
+    const [reply] = await Promise.all([owner.waitForResponse('**/imports/' + id + '/cancel'),
+      dialog.getByRole('button', { name: 'Arrêter ce lot vide', exact: true }).click()]);
+    assert.equal(reply.status(), 200);
+    await section.waitFor({ state: 'detached' });
+  }
+  const snapshot = await readSnapshot(reader);
+  assert.equal(snapshot.imports.filter((row) => row.state === 'cancelled').length, 2);
+  assert.equal(snapshot.photos.filter((row) => row.state === 'published').length, 3);
+  console.log('Empty ordinary and replacement uploads cancelled separately before backup.');
 }
 
 async function sourceGallery(studio, password) {
@@ -45,6 +70,7 @@ async function sourceGallery(studio, password) {
   state = await board(guest, root, state, { action: 'note', photoId: photo.id, note: 'Un tirage papier' });
   state = await board(guest, root, state, { action: 'submit' });
   assert.equal(state.version, 1);
+  await recoverEmptyBatches(studio, owner, gallery, photo);
 
   // Synthetic references only. A copy must neither export a face nor resume a job against the old account.
   const { db } = studio;

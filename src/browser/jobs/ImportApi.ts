@@ -1,5 +1,6 @@
 import {
   FinalizePhotoResponseSchema,
+  ImportCancellationSnapshotSchema,
   ImportCreateRequestSchema,
   ImportCreateResponseSchema,
   ImportDeclarePhotosRequestSchema,
@@ -96,18 +97,26 @@ export class FetchImportApi implements ImportApi {
   }
 
   async getRecovery(eventId: string) {
-    const response = await this.fetcher(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}/import-recovery?batches=1`);
+    const response = await this.fetcher(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}/import-recovery?batches=all`);
     return ImportRecoveryResponseSchema.parse(await this.json(response));
   }
 
   async resolveBatch(batch: RecoverableBatch, action: 'finish' | 'cancel'): Promise<Import> {
     const { id, eventId, completedPhotos, declaredPhotos, totalPhotos, updatedAt } = batch;
-    const recovery = ImportRecoverySnapshotSchema.parse({ eventId, completedPhotos, declaredPhotos, totalPhotos, updatedAt });
+    const progress = { eventId, completedPhotos, declaredPhotos, totalPhotos, updatedAt };
+    const recovery = action === 'cancel' && 'variantCount' in batch
+      ? ImportCancellationSnapshotSchema.parse({
+        ...progress, id, replacementPhotoId: batch.replacementPhotoId, variantCount: batch.variantCount,
+      }) : ImportRecoverySnapshotSchema.parse(progress);
     const response = await this.fetcher(`/api/v1/admin/imports/${encodeURIComponent(id)}/${action}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(action === 'cancel' ? { recovery } : recovery),
     });
-    return ImportCreateResponseSchema.parse(await this.json(response)).import;
+    const result = ImportCreateResponseSchema.parse(await this.json(response)).import;
+    if (result.id !== id || result.eventId !== eventId || result.state !== (action === 'cancel' ? 'cancelled' : 'completed')) {
+      throw new ImportRequestError(409, 'IMPORT_CHANGED', 'Unconfirmed recovery operation.');
+    }
+    return result;
   }
 
   async uploadVariant(photoId: string, variant: EncodedVariant, signal?: AbortSignal): Promise<void> {
