@@ -5,7 +5,7 @@
 | Workstream | Implementation and evidence |
 | --- | --- |
 | Galleries and delivery | [Access deadline](decisions/ADR-058-gallery-access-deadline.md), [portrait indexing](decisions/ADR-059-owner-portrait-index.md), [locked previews and editing](decisions/ADR-060-gallery-editor-and-sharing.md) and [additional publications](decisions/ADR-065-publish-gallery-additions.md) |
-| Administration | [Resuming work and session continuity](decisions/ADR-062-owner-workflow-continuity.md) and [versioned client selections](decisions/ADR-063-shared-retouch-handoff.md) |
+| Administration | [Resuming work and session continuity](decisions/ADR-062-owner-workflow-continuity.md), [interrupted uploads](decisions/ADR-069-import-recovery-and-retries.md) and [versioned client selections](decisions/ADR-063-shared-retouch-handoff.md) |
 | Website | [Product and Studio presentation](decisions/ADR-066-editorial-home.md) and [optional external booking](decisions/ADR-067-optional-session-booking.md) |
 | Deployment and recovery | [Publication controls](decisions/ADR-061-guarded-instance-publication.md), [local delivery rehearsal](decisions/ADR-064-local-delivery-rehearsal.md) and [studio recovery](decisions/ADR-068-local-studio-recovery.md) |
 

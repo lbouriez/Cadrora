@@ -20,7 +20,7 @@ npm run setup -- --diagnose
 - `tests/e2e/`: browser journeys against a dedicated test environment.
 - `tests/fixtures/`: deliberately non-private sample images and EXIF cases.
 
-There is currently no provider-backed `tests/integration/` suite. D1/R2/Vectorize behavior is covered at typed/mocked boundaries locally and must be exercised in an isolated Cloudflare preview before release; add that directory only when it runs against genuinely isolated provider state.
+The integration tests use fresh, isolated Miniflare storage. Vectorize uses controlled test doubles. Check provider behavior in an authorized, isolated Cloudflare environment before release.
 
 Prefer behavior assertions over internal implementation details. Cursor, idempotency, auth, cache, metadata stripping, and deletion tests are contract tests and should fail loudly when a contract drifts.
 
@@ -36,8 +36,9 @@ Use Node and dependencies from the release, then install Chromium with `npm run 
 | --- | --- |
 | `npm run test:studio` | Public and unlisted deliveries, adding photos and retrying, expiry with prior access and retained objects |
 | `npm run test:recovery` | Session interruption, import recovery, local source cleanup, interrupted acknowledgements and cancellation |
+| `npm run test:owner` | Cover and unsaved title, two real ZIP downloads with 100 and 1 entries, cancellation, replacement retry after a 503 |
 | `npm run test:selection` | Two guests, conflicting writes, 12 choices, notes, versioned submissions and exact downloads |
-| `npm run test:backup` | Portable archive, separate restart, new grants, media equality, excluded data, corruption detection |
+| `npm run test:backup` | Bilingual introduction, portfolio draft and photo, portable archive, separate restart, new grants, media equality, excluded data, corruption detection |
 | `npm run test:pilot` | Offline worksheet and the [five technical rehearsals](../pilot.md) |
 | `npm run test:volume` | 50, 200 and 2,000 generated 640 × 480 images, periodic reads, completion, publication, sampled page JS heap and final SQL cost |
 
