@@ -3,11 +3,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { availableProfiles, createStudioProfile, profileFiles } from './siteProfile.mjs';
+import { availableProfiles, createStudioProfile } from './siteProfile.mjs';
 import { readDeployments, validateDeployment, workflowFile } from './deploymentConfig.mjs';
 import { validateSavedCredentials } from './instancePreflight.mjs';
 import { assertSiteTarget } from '../instances/instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
+import { gitReview, publicationScope } from './gitPublication.mjs';
 import { githubFailure } from './githubDiagnostics.mjs';
 
 export function writePublicJson(path, value) {
@@ -43,7 +44,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
       const operation = executable === gitPath ? `git.${verb}` : executable === ghPath ? `github.${verb}` : 'credentials.generate';
       throw githubFailure({ result, operation, directory, environment: { ...process.env, ...env }, fallback: failure });
     }
-    return result.stdout.trim();
+    return args.includes('-z') ? result.stdout : result.stdout.trim();
   }
   const git = (...args) => command(gitPath, args, undefined, 'githubGitFailed');
   const gh = (...args) => command(ghPath, args);
@@ -78,20 +79,25 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     if (current.repository !== config.repository || current.branch !== config.branch) throw new Error('githubTargetChanged');
     const identity = JSON.stringify(config);
     if (state.identity && state.identity !== identity) throw new Error('githubTargetChanged');
+    const scope = publicationScope(root, config);
+    const profile = loadSiteProfile(config.profile, root);
+    assertSiteTarget(profile, config, false, listSiteProfiles(root));
+    const sql = profile.deployment?.initialSettingsSql;
+    if (sql && (sql !== scope[1] + '/initial-settings.sql' || !existsSync(join(root, sql)))) throw new Error('profileInvalid');
     state.identity = identity;
-    assertSiteTarget(loadSiteProfile(config.profile, root), { instance: config.instance, hostname: config.hostname }, false, listSiteProfiles(root));
     save();
+    return scope;
   }
   function prepare(config) {
     config = validateDeployment(config);
-    bind(config);
+    const scope = bind(config);
     for (const old of readDeployments(root)) {
       if (old.instance === config.instance && JSON.stringify(old) !== JSON.stringify(config)) throw new Error('githubTargetChanged');
       if (old.instance !== config.instance && (old.environment === config.environment || old.hostname === config.hostname)) throw new Error('githubConfigConflict');
     }
-    const relative = `.cadrora/deployments/${config.instance}.json`;
-    writePublicJson(join(root, relative), config);
-    return { config, files: [relative, ...profileFiles(root, config.profile)] };
+    if (!existsSync(join(root, scope[0]))) writePublicJson(join(root, scope[0]), config);
+    const plan = review(config, scope, true);
+    return { config, files: plan.files, commit: plan.head, completed: state.completed ?? [] };
   }
   function desiredVariables(config) {
     const desired = { CADRORA_SITE: config.profile, CADRORA_INSTANCE: config.instance, CADRORA_HOSTNAME: config.hostname,
@@ -119,15 +125,29 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     const { signature } = credentialSettings(config);
     return { changed: signature !== state.secretSignature || Boolean(state.refreshRequired) };
   }
+  function checkPolicy(base, environmentPath, config, policy) {
+    if (policy === null) return; // GitHub explicitly allows all branches.
+    if (policy?.protected_branches === true && !policy.custom_branch_policies) {
+      const branch = api(base + '/branches/' + encodeURIComponent(config.branch));
+      if (branch?.protected === true) return;
+    } else if (policy?.custom_branch_policies === true && !policy.protected_branches) {
+      const policies = api(environmentPath + '/deployment-branch-policies?per_page=100').branch_policies;
+      if (Array.isArray(policies) && policies.some((item) => item.type === 'branch' && item.name === config.branch)) return;
+    }
+    // Do not expand an existing environment's branch/tag allow-list. Unknown
+    // patterns require review by its administrator, including empty policies.
+    throw new Error('githubBranchPolicy');
+  }
   function configure(config) {
     config = validateDeployment(config);
-    bind(config);
+    const scope = bind(config);
+    review(config, scope);
     const base = `repos/${config.repository}`;
     const environmentPath = `${base}/environments/${config.environment}`;
     const existing = api(environmentPath, 'GET', undefined, true);
-    if (!existing) api(environmentPath, 'PUT', { deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } });
-    const variables = api(`${environmentPath}/variables?per_page=100`).variables;
-    const secretList = api(`${environmentPath}/secrets?per_page=100`).secrets;
+    if (existing) checkPolicy(base, environmentPath, config, existing.deployment_branch_policy);
+    const variables = existing ? api(`${environmentPath}/variables?per_page=100`).variables : [];
+    const secretList = existing ? api(`${environmentPath}/secrets?per_page=100`).secrets : [];
     const oldVariables = Object.fromEntries(variables.map((item) => [item.name, item.value]));
     const desired = desiredVariables(config);
     for (const key of ['CADRORA_SITE', 'CADRORA_INSTANCE', 'CADRORA_HOSTNAME', 'CLOUDFLARE_ACCOUNT_ID']) {
@@ -144,13 +164,11 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     const secretDates = Object.fromEntries(secretList.filter((item) => Object.hasOwn(secrets, item.name)).sort((a, b) => a.name.localeCompare(b.name)).map((item) => [item.name, item.updated_at]));
     if (state.secretSignature === signature && state.configuringSignature !== signature && state.secretDates
       && JSON.stringify(state.secretDates) !== JSON.stringify(secretDates)) throw new Error('githubSecretsChanged');
-    const policy = existing?.deployment_branch_policy;
-    if (policy?.protected_branches) {
-      const branch = api(`${base}/branches/${encodeURIComponent(config.branch)}`);
-      if (!branch.protected) throw new Error('githubBranchPolicy');
-    } else if (!existing || policy?.custom_branch_policies) {
-      const policies = api(`${environmentPath}/deployment-branch-policies?per_page=100`).branch_policies;
-      if (!policies.some((item) => item.name === config.branch && item.type !== 'tag')) api(`${environmentPath}/deployment-branch-policies`, 'POST', { name: config.branch, type: 'branch' });
+    if (!existing) {
+      const policy = { protected_branches: false, custom_branch_policies: true };
+      api(environmentPath, 'PUT', { deployment_branch_policy: policy });
+      api(environmentPath + '/deployment-branch-policies', 'POST', { name: config.branch, type: 'branch' });
+      checkPolicy(base, environmentPath, config, policy);
     }
     // Persist intent before the first variable/secret write. A restart after
     // partial configuration still knows that a new publication is required.
@@ -180,35 +198,45 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     if (!/^[a-f0-9]{40}$/u.test(value)) throw new Error('githubRemoteChanged');
     return value;
   }
-  function publish(config) {
-    config = validateDeployment(config);
-    bind(config);
-    if (!state.secretSignature) throw new Error('githubSecretsMissing');
-    const scope = [`.cadrora/deployments/${config.instance}.json`, `sites/${config.profile}`];
-    const files = [scope[0], ...profileFiles(root, config.profile)];
-    const inScope = (file) => file === scope[0] || file.startsWith(`${scope[1]}/`);
-    if (files.some((file) => /(?:^|\/)\.|\.(?:env|pem|key)$/iu.test(file.replace(/^\.cadrora\//u, 'cadrora/')))) throw new Error('githubUnsafeFiles');
-    const changed = [...git('diff', '--name-only', 'HEAD', '-z').split('\0'), ...git('ls-files', '--others', '--exclude-standard', '-z').split('\0')].filter(Boolean);
-    if (changed.some((file) => !inScope(file))) throw new Error('githubUnrelatedChanges');
+  function review(config, scope, preparePlan = false) {
+    const descriptor = readDeployments(root).find((item) => item.instance === config.instance);
+    if (JSON.stringify(descriptor) !== JSON.stringify(config)) throw new Error('githubConfigConflict');
+    const { files, signature } = gitReview(root, git, scope);
     const head = git('rev-parse', 'HEAD');
     const remote = remoteHead(config);
-    const marker = `Cadrora-Setup: ${config.environment}`;
-    if (!state.baseCommit) {
+    if (state.pushedCommit) {
       if (head !== remote) throw new Error('githubRemoteChanged');
-      state.baseCommit = head; save();
-    }
-    if (!state.commit && head !== state.baseCommit) {
-      // Recover the small crash window between git commit and writing its checkpoint.
-      if (git('rev-parse', 'HEAD^') !== state.baseCommit || !git('log', '-1', '--format=%B').split('\n').includes(marker)
-        || git('diff-tree', '--no-commit-id', '--name-only', '--no-renames', '-z', '-r', 'HEAD').split('\0').filter(Boolean).some((file) => !inScope(file))) throw new Error('githubRemoteChanged');
+      if (files.length) throw new Error('githubFilesChanged');
+    } else if (state.commit || (state.reviewedTree && head !== state.baseCommit)) {
+      // The process may have stopped between committing and saving its SHA.
+      if ((state.commit && head !== state.commit) || (remote !== state.baseCommit && remote !== head)
+        || (head !== state.baseCommit && (git('rev-parse', 'HEAD^') !== state.baseCommit
+          || !git('log', '-1', '--format=%B').split('\n').includes('Cadrora-Setup: ' + config.environment)
+          || (state.reviewedTree && git('rev-parse', 'HEAD^{tree}') !== state.reviewedTree)))) throw new Error('githubRemoteChanged');
+      if (files.length) throw new Error('githubFilesChanged');
       state.commit = head; save();
+    } else {
+      if (head !== remote || (!preparePlan && head !== state.baseCommit)) throw new Error('githubRemoteChanged');
+      if (!preparePlan && state.review !== signature) throw new Error('githubFilesChanged');
+      if (preparePlan) {
+        state.baseCommit = head; state.review = signature; save();
+      }
     }
-    if (state.commit && head !== state.commit) throw new Error('githubRemoteChanged');
-    if (remote !== state.baseCommit && remote !== state.commit) throw new Error('githubRemoteChanged');
-    if (state.commit && changed.length) throw new Error('githubFilesChanged');
+    return { head, remote, files };
+  }
+  function publish(config) {
+    config = validateDeployment(config);
+    const scope = bind(config);
+    if (!state.secretSignature) throw new Error('githubSecretsMissing');
+    const { files, remote } = review(config, scope);
+    if (state.pushedCommit) return status(config);
     if (!state.commit) {
-      if (changed.length) {
+      if (files.length) {
         git('add', '-A', '--', ...scope);
+        state.reviewedTree = git('write-tree');
+        review(config, scope);
+        save();
+        const marker = 'Cadrora-Setup: ' + config.environment;
         const user = api('user');
         if (!/^[A-Za-z0-9-]+$/u.test(user.login) || !Number.isSafeInteger(user.id)) throw new Error('githubPermissions');
         git('-c', `user.name=${user.login}`, '-c', `user.email=${user.id}+${user.login}@users.noreply.github.com`,
@@ -216,6 +244,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
       }
       state.commit = git('rev-parse', 'HEAD'); save();
     }
+    review(config, scope);
     api(`repos/${config.repository}/actions/workflows/${workflowFile}/enable`, 'PUT');
     if (remote !== state.commit) {
       state.pushExpected = true; save();

@@ -53,6 +53,9 @@ export function assertManifestTarget(manifest, target) {
 export function assertSiteTarget(profile, target, showcaseEnabled = false, profiles = [profile]) {
   if (target.instance === 'preview') throw new Error('Instance preview is reserved.');
   if (showcaseEnabled) throw new Error('The public showcase must never be seeded by an isolated instance deployment.');
+  if (profile.deployment?.initialSettingsSql && profile.deployment.initialSettingsSql !== 'sites/' + profile.id + '/initial-settings.sql') {
+    throw new Error('Invalid site-specific initial settings path.');
+  }
   const pinnedInstance = profile.deployment?.instance;
   const pinnedHostname = profile.deployment?.hostname;
   if (Boolean(pinnedInstance) !== Boolean(pinnedHostname)) {
