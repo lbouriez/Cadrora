@@ -22,7 +22,7 @@ const same = (left: unknown, right: unknown) => Object.is(left, right) || JSON.s
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Compare individual localized fields. Ordered lists have no stable item IDs, so keep each list together. */
+/** Compare individual localized fields. A catalog with stable row IDs can reconcile its lists separately. */
 export function reconcileCatalog<T extends object>(saved: T, local: T, server: T) {
   const conflicts: string[] = [];
   function merge(base: unknown, edit: unknown, current: unknown, path: string): { fields: unknown; acceptServer: unknown } {
@@ -62,11 +62,12 @@ export function catalogChanges(base: Record<string, unknown>, next: Record<strin
 }
 
 export function useCatalogDraft<R, T extends object>(key: string, current: R, fieldsOf: (row: R) => T,
-  readOnly: boolean, busy: boolean, available: (fields: T, row: R) => T = fields => fields) {
+  readOnly: boolean, busy: boolean, available: (fields: T, row: R) => T = fields => fields,
+  reconcile: (saved: T, local: T, server: T) => ReturnType<typeof reconcileCatalog<T>> = reconcileCatalog) {
   const latest = fieldsOf(current);
   const draft = useAdminDraft(key, latest, !readOnly);
   const local = available(draft.value, current);
-  const { fields, conflicts, acceptServer } = reconcileCatalog(draft.saved, local, latest);
+  const { fields, conflicts, acceptServer } = reconcile(draft.saved, local, latest);
   const conflict = conflicts.length > 0;
   const dirty = !readOnly && !same(fields, latest);
   // Adopt a new baseline only after a clean merge. In particular, retire a deleted
@@ -99,7 +100,7 @@ export function useCatalogDraft<R, T extends object>(key: string, current: R, fi
         if (!draft.isCurrent()) return false;
         row = await read();
         if (!draft.isCurrent()) return false;
-        const merged = reconcileCatalog(latest, available(fields, row), fieldsOf(row));
+        const merged = reconcile(latest, available(fields, row), fieldsOf(row));
         // The read updates the query cache, so both conflict choices use that exact version.
         if (merged.conflicts.length) return false;
         if (attempt > 0) throw error;
