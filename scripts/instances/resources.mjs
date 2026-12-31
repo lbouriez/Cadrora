@@ -37,7 +37,12 @@ async function partitionIndexed(auth, name) {
   const fields = requireCompleteList(result?.metadataIndexes, info ?? undefined,
     'Vectorize metadata (fields=' + size + ', page/size/count/total/pages=' + counts + ')');
   const field = unique(fields, 'partition_id', 'propertyName');
-  if (field && field.indexType !== 'string') throw new Error('Vectorize partition_id must have type string.');
+  if (field) {
+    const types = ['indexType', 'type', 'index_type'].filter(key => Object.hasOwn(field, key));
+    if (!types.length || types.some(key => typeof field[key] !== 'string' || field[key].toLowerCase() !== 'string')) {
+      throw new Error('Vectorize partition_id must have type string. Type fields: ' + (types.join(', ') || 'none'));
+    }
+  }
   return Boolean(field);
 }
 

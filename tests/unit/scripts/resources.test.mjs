@@ -63,6 +63,10 @@ describe('isolation of Cloudflare resources', () => {
     const api = provider({ info: null });
     api.publish(await api.provision({ faceSearch: 'true' }));
     await expect(api.inspect()).resolves.toMatchObject({ faces: true });
+    api.state.fields = [{ propertyName: 'partition_id', type: 'String' }];
+    await expect(api.inspect()).resolves.toMatchObject({ faces: true });
+    api.state.fields = [{ ...metadata, type: 'number' }];
+    await expect(api.inspect()).rejects.toThrow('type string');
     api.state.info = { total_pages: 2 };
     await expect(api.inspect()).rejects.toThrow('incomplete list');
   });
