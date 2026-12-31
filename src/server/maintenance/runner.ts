@@ -18,6 +18,7 @@ import { CloudflareVectorDeleteService } from '../services/vectorize';
 import type { VectorDeleteService } from '../services/vectorize';
 import { purgePublicMediaCache } from '../services/publicMediaCache';
 import { reconcileCancelledImports } from '../repositories/importLifecycle';
+import { reconcileMediaUploads } from '../services/mediaCapacity';
 import { recordAppLog } from '../services/appLog';
 
 export interface MaintenanceRunnerDependencies {
@@ -170,6 +171,7 @@ export class MaintenanceRunner {
 
 export async function runMaintenance(bindings: CloudflareBindings, limit = 10, executionContext?: ExecutionContext): Promise<number> {
   await reconcileCancelledImports(bindings.DB);
+  await reconcileMediaUploads(bindings);
   const runner = new MaintenanceRunner({
     now: () => new Date(),
     repository: new D1MaintenanceRepository(bindings.DB),

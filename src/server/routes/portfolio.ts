@@ -16,8 +16,8 @@ import { PreviousCollection, PreviousCollections } from '../../shared/schemas/pr
 import { forReader } from '../http/responseFormat';
 import { catalogConflict, catalogUpdate, checkCatalogRevision } from '../repositories/catalogEdits';
 import { applyCachePolicy } from '../middleware/cacheHeaders';
-import { contentTypeWithoutParameters, putVerifiedImage } from '../services/imageUpload';
-import { effectiveQuotaLimits, storedMediaBytes } from '../services/quotas';
+import { contentTypeWithoutParameters } from '../services/imageUpload';
+import { writeCatalogVariant } from '../services/mediaCapacity';
 import type { AppEnv } from '../types';
 
 interface PhotoRow {
@@ -391,28 +391,17 @@ export function registerPortfolioRoutes(app: Hono<AppEnv>): void {
     }
     const photo = await photoRow(context.env.DB, id.data);
     if (!photo || photo.state !== 'pending') throw new ApiException('PORTFOLIO_ITEM_NOT_FOUND', 'errors.routeNotFound', 404);
-    const existing = await context.env.DB.prepare('SELECT * FROM portfolio_variants WHERE photo_id = ? AND variant = ?')
-      .bind(id.data, variant.data).first<VariantRow>();
-    if (existing && (existing.checksum_sha256 !== headers.data.checksumSha256 || existing.byte_size !== headers.data.byteSize ||
-      existing.content_type !== headers.data.contentType || existing.width !== headers.data.width || existing.height !== headers.data.height)) {
-      throw new ApiException('VARIANT_CONFLICT', 'errors.invalidVariantMedia', 409);
-    }
-    if ((await storedMediaBytes(context.env.DB)) + (existing ? 0 : headers.data.byteSize) > (await effectiveQuotaLimits(context.env)).storageLimitBytes) {
-      throw new ApiException('STORAGE_QUOTA_EXCEEDED', 'errors.storageQuotaExceeded', 413);
-    }
+    const existing = context.env.DB.prepare('SELECT * FROM portfolio_variants WHERE photo_id = ? AND variant = ?')
+      .bind(id.data, variant.data);
     const extension = headers.data.contentType === 'image/webp' ? 'webp' : 'jpg';
     const key = `site/portfolio/${id.data}/${variant.data}.${extension}`;
-    await putVerifiedImage(context.env.MEDIA_BUCKET, context.req.raw, key, headers.data);
-    const result = await context.env.DB.prepare(`INSERT INTO portfolio_variants
+    const insert = context.env.DB.prepare(`INSERT INTO portfolio_variants
       (photo_id, variant, storage_key, content_type, byte_size, width, height, checksum_sha256, created_at)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM portfolio_photos WHERE id = ? AND state = 'pending')
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1 AND EXISTS (SELECT 1 FROM portfolio_photos WHERE id = ? AND state = 'pending')
       ON CONFLICT(photo_id, variant) DO NOTHING`)
       .bind(id.data, variant.data, key, headers.data.contentType, headers.data.byteSize,
-        headers.data.width, headers.data.height, headers.data.checksumSha256, new Date().toISOString(), id.data).run();
-    if (!result.meta.changes && !existing) {
-      await context.env.MEDIA_BUCKET.delete(key);
-      throw new ApiException('PORTFOLIO_ITEM_NOT_FOUND', 'errors.routeNotFound', 409);
-    }
+        headers.data.width, headers.data.height, headers.data.checksumSha256, new Date().toISOString(), id.data);
+    await writeCatalogVariant(context.env, context.req.raw, key, headers.data, existing, insert, 'PORTFOLIO_ITEM_NOT_FOUND');
     return context.json(ServiceImageUploadResponseSchema.parse({ variant: variant.data }));
   });
 

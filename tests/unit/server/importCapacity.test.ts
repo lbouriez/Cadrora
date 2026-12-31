@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockAdmin } from '../../../src/server/auth/testContext';
 import { errorBoundary } from '../../../src/server/middleware/errorBoundary';
 import { requestId } from '../../../src/server/middleware/requestId';
+import { registerPortfolioRoutes } from '../../../src/server/routes/portfolio';
+import { registerServiceRoutes } from '../../../src/server/routes/services';
+import { runMaintenance } from '../../../src/server/maintenance/runner';
+import { reconcileMediaUploads } from '../../../src/server/services/mediaCapacity';
 import { registerAdminEventRoutes } from '../../../src/server/routes/admin/galleries';
 import { registerAdminImportRoutes } from '../../../src/server/routes/admin/imports';
 import { registerPublicationRoutes } from '../../../src/server/routes/admin/publication';
@@ -34,6 +38,8 @@ function fixture() {
   registerAdminImportRoutes(app);
   registerAdminEventRoutes(app);
   registerPublicationRoutes(app);
+  registerPortfolioRoutes(app);
+  registerServiceRoutes(app);
   const objects = new Map<string, { size: number; customMetadata: Record<string, string> | undefined; httpMetadata: R2HTTPMetadata }>();
   const bucket = {
     put: vi.fn(async (key: string, stream: ReadableStream, opts: R2PutOptions) => {
@@ -44,8 +50,11 @@ function fixture() {
       objects.set(key, entry);
       return entry;
     }),
-    head: async (key: string) => objects.get(key) ?? null,
-    delete: vi.fn(async (key: string) => { objects.delete(key); }),
+    head: (key: string) => Promise.resolve(objects.get(key) ?? null),
+    delete: vi.fn((keys: string | string[]) => {
+      for (const key of [keys].flat()) objects.delete(key);
+      return Promise.resolve();
+    }),
   };
   const env = { DB: db, MEDIA_BUCKET: bucket, MAX_PHOTOS_PER_EVENT: '2', MAX_TOTAL_FACES: '10', MAX_STORAGE_BYTES: '100000' };
   const send = (url: string, body?: object, method = body ? 'POST' : 'GET') =>
@@ -55,13 +64,15 @@ function fixture() {
   const create = (id: string, options = {}) => send('galleries/event-1/imports', { id, totalPhotos: 1, ...options });
   const declare = (id: string, ids: string[], chunkNumber = 0) =>
     send('imports/' + id + '/photos', { chunkNumber, photos: ids.map(photo) });
-  const upload = (id: string, name: string, data = new Uint8Array([255, 216, 255, 0])) =>
-    app.request('/api/v1/admin/photos/' + id + '/variants/' + name, {
+  const put = (path: string, data: Uint8Array<ArrayBuffer>) =>
+    app.request('/api/v1/admin/' + path, {
       method: 'PUT', body: data,
       headers: { 'Content-Type': 'image/jpeg', 'X-Cadrora-Byte-Size': String(data.length),
         'X-Cadrora-Checksum-Sha256': hash(data), 'X-Cadrora-Width': '640', 'X-Cadrora-Height': '360' },
     }, env);
-  return { db, sqlite, create, declare, env, send, upload, objects, bucket };
+  const upload = (id: string, name: string, data = new Uint8Array([255, 216, 255, 0])) =>
+    put('photos/' + id + '/variants/' + name, data);
+  return { db, sqlite, create, declare, env, send, upload, put, objects, bucket };
 }
 
 let f: ReturnType<typeof fixture>;
@@ -171,5 +182,137 @@ describe('resuming declared work at the exact storage quota', () => {
     expect((await send('photos/added/finalize', {})).status).toBe(count === 5 ? 200 : 409);
     expect(sqlite.prepare("SELECT value FROM usage_counters WHERE key='storage_bytes'").get()?.value)
       .toBe(data.length * count);
+  });
+});
+
+describe('shared upload reservations', () => {
+  const data = new Uint8Array(1_168);
+  data.set([255, 216, 255]);
+  const gallery = 'photos/photo-1/variants/small';
+  const thumb = 'photos/photo-1/variants/thumb';
+  const portfolio = 'portfolio/item/image/small';
+  const service = 'services/wedding/image/1/small';
+  const used = () => f.sqlite.prepare("SELECT value FROM usage_counters WHERE key='storage_bytes'").get()?.value;
+  const reservations = () => f.sqlite.prepare('SELECT byte_size, writers, cleaning FROM media_upload_reservations').all();
+  const sweep = () => reconcileMediaUploads(f.env as unknown as CloudflareBindings);
+  function holdPut() {
+    const gate = barrier();
+    const put = f.bucket.put.getMockImplementation()!;
+    f.bucket.put.mockImplementationOnce(async (...args) => { await gate.block(); return put(...args); });
+    return gate;
+  }
+
+  beforeEach(() => {
+    f.sqlite.exec(`DELETE FROM photo_variants;
+      UPDATE photos SET state='pending';
+      UPDATE imports SET state='processing', completed_photos=0;
+      UPDATE site_settings SET owner_storage_limit_bytes=1169;
+      UPDATE site_services SET pending_image_revision=1 WHERE id='wedding';
+      INSERT INTO portfolio_collections (id, slug, category_id, copy_json, sort_order, created_at, updated_at)
+        VALUES ('collection','album','wedding','{}',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+      INSERT INTO portfolio_photos (id,collection_id,alt_json,sort_order,state,created_at,updated_at)
+        VALUES ('item','collection','{}',0,'pending',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);`);
+  });
+
+  it.each([[gallery, thumb], [gallery, portfolio], [service, gallery], [portfolio, service]])(
+    'reserves the remaining bytes for %s before %s reaches R2', async (first, second) => {
+      const { put, bucket, objects } = f;
+      const gate = holdPut();
+      const writing = put(first, data);
+      await gate.waiting;
+      expect(used()).toBe(0);
+      expect(reservations()).toEqual([{ byte_size: 1168, writers: 1, cleaning: 0 }]);
+      const denied = await put(second, data);
+      expect(denied.status).toBe(413);
+      expect(await denied.json()).toMatchObject({ code: 'STORAGE_QUOTA_EXCEEDED' });
+      gate.release();
+      expect((await writing).status).toBe(200);
+      expect((await put(first, data)).status).toBe(200);
+      expect(used()).toBe(1168);
+      expect(bucket.put).toHaveBeenCalledOnce();
+      expect(objects.size).toBe(1);
+      expect(reservations()).toEqual([]);
+    },
+  );
+
+  it.each([gallery, portfolio, service])('shares a retry of %s at the exact ceiling and keeps the winner', async path => {
+    f.env.MAX_STORAGE_BYTES = String(data.length);
+    const gate = holdPut();
+    const delayed = f.put(path, data);
+    await gate.waiting;
+    expect((await f.put(path, data)).status).toBe(200);
+    gate.release();
+    expect((await delayed).status).toBe(200);
+    expect(used()).toBe(1168);
+    expect(f.objects.size).toBe(1);
+    expect(f.bucket.delete).not.toHaveBeenCalled();
+    expect(reservations()).toEqual([]);
+  });
+
+  it('fences a cancelled original in flight and retries provider cleanup through a durable claim', async () => {
+    f.sqlite.exec('UPDATE imports SET keep_originals=1');
+    const gate = holdPut();
+    const ongoing = f.upload('photo-1', 'original', data);
+    await gate.waiting;
+    f.sqlite.exec('UPDATE events SET keep_originals=0');
+    expect((await f.send('galleries/event-1/originals/abandon-imports', {})).status).toBe(200);
+    f.bucket.delete.mockRejectedValueOnce(new Error('temporary R2 outage'));
+    gate.release();
+    expect((await ongoing).status).toBe(409);
+    expect(used()).toBe(0);
+    expect(reservations()).toEqual([{ byte_size: 0, writers: 0, cleaning: 1 }]);
+    f.sqlite.exec('UPDATE media_upload_reservations SET expires_at=0');
+    await sweep();
+    expect(f.objects.size).toBe(1);
+    expect(f.sqlite.prepare("SELECT state FROM maintenance_jobs WHERE kind='delete_replaced_media'").get()?.state).toBe('pending');
+    await runMaintenance(f.env as unknown as CloudflareBindings);
+    expect(f.sqlite.prepare("SELECT state FROM maintenance_jobs WHERE kind='delete_replaced_media'").get()?.state).toBe('completed');
+    expect(f.objects.size).toBe(0);
+    expect(reservations()).toEqual([]);
+  });
+
+  it('checks a reduced owner limit again at commit and removes the unreferenced object', async () => {
+    const gate = holdPut();
+    const ongoing = f.put(gallery, data);
+    await gate.waiting;
+    f.sqlite.exec('UPDATE site_settings SET owner_storage_limit_bytes=100');
+    gate.release();
+    expect((await ongoing).status).toBe(413);
+    expect(used()).toBe(0);
+    expect(f.objects.size).toBe(0);
+    expect(reservations()).toEqual([]);
+  });
+
+  it('reclaims expired bytes without letting the late writer commit over the limit', async () => {
+    const gate = holdPut();
+    const late = f.put(gallery, data);
+    await gate.waiting;
+    f.sqlite.exec('UPDATE media_upload_reservations SET expires_at=0');
+    expect((await f.put(thumb, data)).status).toBe(200);
+    await sweep();
+    gate.release();
+    expect((await late).status).toBe(413);
+    expect(used()).toBe(1168);
+    expect([...f.objects.keys()]).toEqual(['events/event-1/photos/photo-1/1/thumb.jpg']);
+    expect(reservations()).toEqual([]);
+  });
+
+  it('reconciles a lost provider acknowledgement and never removes a referenced key on a later sweep', async () => {
+    const original = f.bucket.put.getMockImplementation()!;
+    f.bucket.put.mockImplementationOnce(async (...args) => {
+      await original(...args);
+      throw new Error('lost response');
+    });
+    expect((await f.put(gallery, data)).status).toBe(500);
+    expect(used()).toBe(0);
+    expect(f.objects.size).toBe(1);
+    expect((await f.put(gallery, data)).status).toBe(200);
+    f.sqlite.exec(`INSERT INTO media_upload_reservations
+      SELECT storage_key, 'expired', byte_size, 1, 0, 0 FROM photo_variants`);
+    await sweep();
+    expect(used()).toBe(1168);
+    expect(f.objects.size).toBe(1);
+    expect(reservations()).toEqual([]);
+    expect(f.bucket.delete).not.toHaveBeenCalled();
   });
 });
