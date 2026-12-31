@@ -2,6 +2,7 @@ import { galleryDeadline, isGalleryExpired } from '../../shared/galleryLifecycle
 import type { Event } from '../../shared/schemas';
 import type { AdminFaceIndex } from '../../shared/schemas/face';
 import { FACE_MODEL_ID } from '../../shared/schemas/face';
+import { optionalRead } from '../http/optionalRead';
 import { faceSearchProvider } from '../services/faceCapability';
 import { MANAGEABLE_PHOTO } from './publicationSummarySql';
 
@@ -40,7 +41,7 @@ export async function ownerFaceIndex(env: CloudflareBindings, event: Event, now:
     db.prepare(`SELECT state FROM maintenance_jobs WHERE kind = 'purge_event_faces'
         AND json_extract(payload_json, '$.eventId') = ?1
         ORDER BY created_at DESC, rowid DESC LIMIT 1`).bind(event.id).first<{ state: AdminFaceIndex['purge'] }>(),
-    event.faceSearchEnabled ? faceSearchProvider(env) : null,
+    event.faceSearchEnabled ? optionalRead(() => faceSearchProvider(env)) : null,
   ]);
   if (!counts || !references) throw new Error('FACE_PROGRESS_UNAVAILABLE');
   const expiresAt = references.expires_at;

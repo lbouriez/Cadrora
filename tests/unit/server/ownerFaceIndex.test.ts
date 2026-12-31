@@ -16,7 +16,7 @@ import { createPublicEventRoutes } from '../../../src/server/routes/public/galle
 import { CloudflareFaceVectorService } from '../../../src/server/services/faceVectorSearch';
 import type { AppEnv } from '../../../src/server/types';
 import { AdminFaceIndexSchema, FACE_MODEL_ID } from '../../../src/shared/schemas/face';
-import { galleryDatabase, seedGallery, startsAt } from './galleryD1';
+import { galleryDatabase, modelHead, seedGallery, startsAt } from './galleryD1';
 
 const gallery = '/api/v1/galleries/family';
 const owner = '/api/v1/admin/galleries/event-1';
@@ -40,7 +40,7 @@ function application(enabled = true, access: 'read-only' | 'manage' = 'manage', 
   const app = new Hono<AppEnv>();
   const ids = new Set<string>();
   const get = vi.fn().mockImplementation(() => Promise.resolve({ body: new Response('prepared').body }));
-  const head = vi.fn().mockResolvedValue({ size: 123 });
+  const head = vi.fn(modelHead);
   const persist = (items: { id: string }[]) => {
     for (const item of items) ids.add(item.id);
     return Promise.resolve({ mutationId: 'synthetic' });

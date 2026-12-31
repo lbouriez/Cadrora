@@ -1,6 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { SQLInputValue } from 'node:sqlite';
+import { FACE_MODEL_MANIFEST } from '../../../src/shared/faceModelManifest';
+
+export function modelHead(key: string) {
+  const model = FACE_MODEL_MANIFEST.models.find(({ url }) => url === '/' + key);
+  return Promise.resolve(model ? { size: model.byteSize } : null);
+}
 
 /** Real migrated SQLite for gallery route tests, including D1's bound-parameter limit. */
 export function migrateGallery(sqlite: DatabaseSync, after = 0, through = Infinity) {

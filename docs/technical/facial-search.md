@@ -4,6 +4,10 @@
 
 The owner fetches a maximum of twelve unprocessed photo IDs and revisions per pass, then fetches one authenticated medium copy per image. Empty detections mark the photo scanned without creating a vector. A stopped run resumes from D1. Stale indexing leases may be reclaimed after fifteen minutes. The pinned model identifier is `sface-2021dec`. New vector IDs are stable 32-character digests. Long namespaces exceeding 64 UTF-8 bytes are digested consistently for reads and writes. Result joins split at 98 IDs plus the gallery and clock parameters, then select the best score per photo across batches.
 
+An authorized gallery detail allows 250 ms in total for the optional D1 lookup and the subsequent parallel R2 and Vectorize metadata checks. An absent index or a late D1 result starts no provider calls. Failure or timeout leaves both search flags off and omits the search expiry in both response formats. A later request can try again. This deadline never applies to the gallery access or grant checks. The owner status also bounds its provider check and keeps D1 progress visible on failure.
+
+Both probes require the exact byte size of **each** model from the [shared browser and Worker manifest](../../src/shared/faceModelManifest.ts). A metadata check cannot detect replacement with a file of equal size. The browser still verifies the full SHA-256 digest before caching a download.
+
 Facial search is optional. A missing `FACE_INDEX`, model object, cursor-signing secret, expired generation, or model validation failure disables only search; event galleries continue to operate.
 
 ## Root integration

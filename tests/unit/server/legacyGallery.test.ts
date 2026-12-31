@@ -14,7 +14,7 @@ import { createPublicEventRoutes } from '../../../src/server/routes/public/galle
 import type { AppEnv } from '../../../src/server/types';
 import { PublicPhotoPageSchema } from '../../../src/shared/schemas/gallery';
 import { AdminFaceIndexSchema, FACE_MODEL_ID } from '../../../src/shared/schemas/face';
-import { galleryDatabase, migrateGallery, seedGallery } from './galleryD1';
+import { galleryDatabase, migrateGallery, modelHead, seedGallery } from './galleryD1';
 
 let data: ReturnType<typeof galleryDatabase>;
 const gallery = '/api/v1/admin/galleries/event-1';
@@ -43,7 +43,7 @@ function application(access: 'manage' | 'read-only' = 'manage', grant = true) {
   registerFaceSearchRoutes(app);
   const env = {
     DB: data.db, TURNSTILE_SECRET_KEY: 'synthetic', MEDIA_BUCKET: { get: vi.fn(() => Promise.resolve({ body: new Response('photo').body })) },
-    MODELS_BUCKET: { head: () => Promise.resolve({ size: 100 }) },
+    MODELS_BUCKET: { head: modelHead },
     FACE_INDEX: { describe: () => Promise.resolve({ dimensions: 128, vectorCount: 0 }) },
     MAX_TOTAL_FACES: '1000', MAX_STORAGE_BYTES: '9900000000', MAX_FACES_PER_EVENT: '1000',
   };
