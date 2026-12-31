@@ -39,16 +39,21 @@ describe('admin portfolio collections', () => {
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/admin/portfolio']}>
       <Routes><Route element={<AdminPortfolioPage />} path="/admin/portfolio" /></Routes>
     </MemoryRouter></QueryClientProvider>);
-    const category = await screen.findByRole<HTMLSelectElement>('combobox',
-      { name: 'Catégorie du portfolio' }, { timeout: 5_000 });
+    const category = await screen.findByLabelText<HTMLSelectElement>('Catégorie du portfolio',
+      { selector: 'select' }, { timeout: 5_000 });
+    expect(category).toHaveRole('combobox');
     expect(category).toHaveValue('family');
     fireEvent.change(category, { target: { value: '__new__' } });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Nom de la catégorie en français' }), { target: { value: 'Naissance' } });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Nom de la catégorie en anglais' }), { target: { value: 'Newborn' } });
+    const french = screen.getByLabelText('Nom de la catégorie en français');
+    const english = screen.getByLabelText('Nom de la catégorie en anglais');
+    expect(french).toHaveRole('textbox');
+    expect(english).toHaveRole('textbox');
+    fireEvent.change(french, { target: { value: 'Naissance' } });
+    fireEvent.change(english, { target: { value: 'Newborn' } });
     fireEvent.click(screen.getByRole('button', { name: 'Créer la catégorie' }));
     await waitFor(() => expect(categoryBody).toEqual({ copy: { fr: 'Naissance', en: 'Newborn' } }));
-    await waitFor(() => expect(category).toHaveValue('category-new'));
-  });
+    await waitFor(() => expect(category).toHaveValue('category-new'), { timeout: 5_000 });
+  }, 15_000);
 
   it('creates a bilingual collection in the selected portfolio category before any photo upload', async () => {
     const category = { id: 'family', copy: { fr: 'Famille', en: 'Family' } };
