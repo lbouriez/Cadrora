@@ -2,7 +2,7 @@
 
 This directory contains enduring implementation rules for humans and coding agents. It is not a product backlog and must not contain secrets or local credential values.
 
-Last reviewed: 2026-09-21.
+Release guidance reviewed on 2026-12-31.
 
 ## Source-of-truth order
 
@@ -24,7 +24,7 @@ The approved contracts cannot be changed merely because current code differs. Co
 | D1 schema or repository | [`../architecture.md`](../architecture.md), migration itself | local migration, tests, check, build |
 | React UI or design system | [`contracts.md`](contracts.md), token/component source | check, tests, build, keyboard/mobile review |
 | Public photographer website | [`public-website.md`](public-website.md), public i18n resources | check, tests, build, FR/EN desktop/mobile review |
-| Site profile or build pipeline | [`../decisions/ADR-013-site-profiles.md`](../decisions/ADR-013-site-profiles.md), [`../deployment.md`](../deployment.md) | check, tests, both profile builds, desktop/mobile review |
+| Site profile or build pipeline | [`../decisions/ADR-013-site-profiles.md`](../decisions/ADR-013-site-profiles.md), [`../deployment.md`](../deployment.md) | check, tests, all three profile builds, desktop/mobile review |
 | Browser image import | [`../implementation-plan.md`](../implementation-plan.md) package PC | check, tests, fixture-based metadata tests |
 | Facial search | [`security.md`](security.md), package PE | check, tests, real-device WASM validation before release |
 | Dependency | [`../decisions/ADR-001-stack.md`](../decisions/ADR-001-stack.md) | new/updated ADR, check, tests, build, audit |
@@ -32,12 +32,12 @@ The approved contracts cannot be changed merely because current code differs. Co
 
 Owner maintenance and structured logging: [`maintenance.md`](maintenance.md).
 
-Operational references include the [checked Worker route inventory](routes.md), [studio recovery procedure](../backup.md) and [Windows and Cloudflare qualification](../deployment-qualification.md).
+Use the [test matrix](testing.md#local-studio-delivery-and-recovery) to rehearse a complete delivery and the [pilot guide](../pilot.md) for independent user observations. Operational references include the [checked Worker route inventory](routes.md), [studio recovery procedure](../backup.md) and [Windows and Cloudflare qualification](../deployment-qualification.md).
 
 Package guides: [`browser-import.md`](browser-import.md), [`media-and-publication.md`](media-and-publication.md), [`public-website.md`](public-website.md), [`public-gallery.md`](public-gallery.md), and [`facial-search.md`](facial-search.md). Browser integration coverage and its provider-boundary limits are documented in [`e2e-testing.md`](e2e-testing.md). The optional fleet/operator concept is deferred in [`../future-operator-control-plane.md`](../future-operator-control-plane.md); it is not an active Cadrora runtime contract.
 
 The point-in-time UX and release-gate review is [`production-readiness-review-2026-09-23.md`](production-readiness-review-2026-09-23.md). It separates locally verified behavior from provider and device checks that remain mandatory before a production claim.
-The fresh preproduction stack review is [`production-readiness-review-2026-09-27.md`](production-readiness-review-2026-09-27.md), with current priorities for Cloudflare release evidence, D1/R2 cost, deletion, diagnostics, and shared UI/upload paths.
+The September preproduction review is [`production-readiness-review-2026-09-27.md`](production-readiness-review-2026-09-27.md), with the original priorities for Cloudflare release evidence, D1/R2 cost, deletion, diagnostics, and shared UI/upload paths.
 
 The fresh-account [Atelier Giulia deployment rehearsal](deployment-rehearsal-2026-09-25.md) records exactly which README/Cloudflare steps have been exercised, which remain unverified, and the screenshots still required.
 

@@ -1,5 +1,18 @@
 # Approved implementation plan
 
+## December 2026 release scope
+
+| Workstream | Implementation and evidence |
+| --- | --- |
+| Galleries and delivery | [Access deadline](decisions/ADR-058-gallery-access-deadline.md), [portrait indexing](decisions/ADR-059-owner-portrait-index.md), [locked previews and editing](decisions/ADR-060-gallery-editor-and-sharing.md) and [additional publications](decisions/ADR-065-publish-gallery-additions.md) |
+| Administration | [Resuming work and session continuity](decisions/ADR-062-owner-workflow-continuity.md) and [versioned client selections](decisions/ADR-063-shared-retouch-handoff.md) |
+| Website | [Product and Studio presentation](decisions/ADR-066-editorial-home.md) and [optional external booking](decisions/ADR-067-optional-session-booking.md) |
+| Deployment and recovery | [Publication controls](decisions/ADR-061-guarded-instance-publication.md), [local delivery rehearsal](decisions/ADR-064-local-delivery-rehearsal.md) and [studio recovery](decisions/ADR-068-local-studio-recovery.md) |
+
+Run the [local checks](technical/testing.md) against one revision. Record [new-account and Windows evidence](deployment-qualification.md) separately. The [five-studio pilot](pilot.md) measures comprehension and independent delivery with participants. Automated rehearsals cannot establish either outcome.
+
+## Earlier packages and extensions
+
 Approved extension (2026-11-03): ADR-057 spans setup/deployment and profile presentation. New fork installations use Git/GitHub CLI, create or select a studio profile, configure environment-scoped GitHub variables/secrets, commit only installation files and follow the shared GitHub Actions publication. Atelier Giulia retains its existing target and protections through a compatibility caller. Acceptance covers interrupted commits/pushes/runs, no private values in arguments or logs, PowerShell 5.1/7, default/profile builds and FR/EN desktop/mobile review. Live provider mutation remains manual QA.
 
 Approved 2026-11-03 QA/PERF extension: QA-001 updates PB mobile acceptance for short and long owner branding; QA-002 adds localized static Worker error documents across PB/PD; PERF-002 spans PB/PD and the profile build pipeline under ADR-056. Acceptance requires preserved admin authority, meaningful no-JavaScript errors, bounded optional Home data reads, shared responsive source selection, no owner/default double download, and both profile builds. Provider and physical-device release gates remain separate.
