@@ -200,6 +200,82 @@ describe('session drafts', () => {
     expect(screen.getByLabelText('Session description · French')).toHaveValue('Texte local');
   }, 15_000);
 
+  it.each(['fr', 'en'] as const)('retries a %s rename by package ID after a concurrent move', async language => {
+    await i18n.changeLanguage(language);
+    const packages = ['Mini', 'Signature'].map((name, i) => ({
+      id: String(i + 1).repeat(32), name, price: '250', summary: 'Details',
+    }));
+    const original = servicePatch(session, { expectedRevision: 1,
+      copy: { fr: { tariffs: packages }, en: { tariffs: packages } } });
+    const client = cache();
+    client.setQueryData(['admin-services'], [original]);
+    const reversed = { tariffs: [...packages].reverse() };
+    let row = servicePatch(original, { expectedRevision: 2, enabled: false, bookingUrl: url,
+      copy: { fr: reversed, en: reversed } });
+    const writes: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PATCH') return Promise.resolve(Response.json([row]));
+      const patch = JSON.parse(typeof init.body === 'string' ? init.body : '') as { expectedRevision: number };
+      writes.push(patch);
+      if (patch.expectedRevision !== row.revision) return Promise.resolve(conflict());
+      row = servicePatch(row, patch);
+      return Promise.resolve(Response.json(row));
+    }));
+    render(<QueryClientProvider client={client}>
+      <ServiceCatalogEditor enabledLanguages={['fr', 'en']} primaryLanguage={language} readOnly={false} />
+    </QueryClientProvider>);
+    fireEvent.click(screen.getByText(session.copy![language].title, { selector: 'summary' }));
+    const name = (number: number) => i18n.t('admin.serviceEditor.tariffName', { number })
+      + (language === 'fr' ? ' · Français' : ' · English');
+    fireEvent.change(screen.getByLabelText(name(1)), { target: { value: 'Mini 2' } });
+    fireEvent.click(screen.getByText(i18n.t('admin.serviceEditor.save'), { selector: 'button' }));
+    await screen.findByText(i18n.t('admin.serviceEditor.saved'));
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toEqual({ expectedRevision: 3, copy: { [language]: {
+      tariffs: [packages[1], { ...packages[0], name: 'Mini 2' }],
+    } } });
+    expect(row.copy?.[language === 'fr' ? 'en' : 'fr'].tariffs).toEqual(reversed.tariffs);
+    expect(row).toMatchObject({ enabled: false, bookingUrl: url });
+    expect(screen.getByLabelText(name(2))).toHaveValue('Mini 2');
+  }, 15_000);
+
+  it.each([true, false])('requires a choice before replacing a removed package (keep=%s)', async keep => {
+    const packages = ['Mini', 'Signature'].map((name, i) => ({
+      id: String(i + 1).repeat(32), name, price: '250', summary: 'Details',
+    }));
+    let row = servicePatch(session, { expectedRevision: 1,
+      copy: { fr: { tariffs: packages }, en: { tariffs: packages } } });
+    const client = cache();
+    client.setQueryData(['admin-services'], [row]);
+    const writes: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PATCH') return Promise.resolve(Response.json([row]));
+      const patch: unknown = JSON.parse(typeof init.body === 'string' ? init.body : '');
+      writes.push(patch);
+      row = servicePatch(row, patch);
+      return Promise.resolve(Response.json(row));
+    }));
+    mountSession(client);
+    fireEvent.click(screen.getByText('Familles', { selector: 'summary' }));
+    fireEvent.change(screen.getByLabelText('Nom du forfait 1 · Français'), { target: { value: 'Forfait local' } });
+    fireEvent.change(screen.getByLabelText('Description de la séance · Français'), { target: { value: 'Texte local' } });
+    const remaining = { tariffs: packages.slice(1) };
+    row = servicePatch(row, { expectedRevision: 2, copy: { fr: remaining, en: remaining } });
+    act(() => { client.setQueryData(['admin-services'], [row]); });
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('admin.serviceEditor.tariffRemoved'));
+    const save = screen.getByText('Enregistrer la séance', { selector: 'button' });
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByText(keep ? 'Garder ma version' : 'Utiliser les réglages récents'));
+    expect(writes).toHaveLength(0);
+    fireEvent.click(save);
+    await screen.findByText('Séance enregistrée.');
+    const replacement = { name: 'Mini', price: '250', summary: 'Details' };
+    expect(writes).toEqual([{ expectedRevision: 3, copy: {
+      fr: { description: 'Texte local', ...(keep ? { tariffs: [{ ...replacement, name: 'Forfait local' }, packages[1]] } : {}) },
+      ...(keep ? { en: { tariffs: [replacement, packages[1]] } } : {}),
+    } }]);
+  }, 15_000);
+
   it('sends only both revisions and the destination when swapping two sessions', async () => {
     const second = servicePatch({ ...session, id: 'wedding', sortOrder: 1, revision: 4 },
       { expectedRevision: 4, copy: { fr: { title: 'Couples' } } });

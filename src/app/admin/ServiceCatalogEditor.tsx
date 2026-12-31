@@ -19,6 +19,7 @@ import { uploadMarketingPhoto } from './uploadMarketingPhoto';
 import { PhotoCompressionField } from './PhotoCompressionField';
 import type { MarketingPhotoCompression } from '../../browser/images/marketingCompression';
 import { catalogChanges, catalogJson as apiJson, CatalogRevisionConflict, useCatalogDraft } from './useCatalogDraft';
+import { reconcileServiceDraft } from './reconcileServiceDraft';
 import { CatalogDraftConflict, CatalogReadError } from './CatalogDraftConflict';
 
 interface ServiceDraft {
@@ -84,7 +85,8 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
     enabled: row?.enabled ?? false, showOnHome: row?.showOnHome ?? false, photoAlignment: row?.photoAlignment ?? 'center',
     mobilePhotoAlignment: row?.mobilePhotoFocus ?? row?.mobilePhotoAlignment ?? null,
   });
-  const editor = useCatalogDraft(`session:${card?.id ?? 'new'}`, card, fieldsOf, readOnly, busy);
+  const editor = useCatalogDraft(`session:${card?.id ?? 'new'}`, card, fieldsOf, readOnly, busy,
+    undefined, reconcileServiceDraft);
   const { fields: draft, dirty } = editor;
   const { copy, enabled, showOnHome, photoAlignment } = draft;
   const { mobilePhotoAlignment, mobilePhotoFocus } = phoneCrop(draft.mobilePhotoAlignment);
