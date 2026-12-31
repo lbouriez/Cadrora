@@ -449,7 +449,7 @@ interface VariantDatabase extends D1Database {
 }
 
 function variantDatabase(sourceType: 'image/jpeg' | 'image/png' = 'image/jpeg', keepOriginals = false, usedBytes = 0): VariantDatabase {
-  const state = { cleanupQueued: false, importState: 'processing', insertedVariant: false, photoState: 'pending', values: [] as unknown[], variantValues: [] as unknown[] };
+  const state = { cleanupQueued: false, importState: 'processing', insertedVariant: false, photoState: 'pending', variantValues: [] as unknown[] };
   const database = {
     get cleanupQueued() {
       return state.cleanupQueued;
@@ -464,13 +464,17 @@ function variantDatabase(sourceType: 'image/jpeg' | 'image/png' = 'image/jpeg', 
       return Promise.all(statements.map((statement) => statement.run()));
     },
     prepare(query: string) {
+      let bound: unknown[] = [];
       const statement = {
         bind(...values: unknown[]) {
-          state.values = values;
+          bound = values;
           return statement;
         },
         async first() {
           await Promise.resolve();
+          if (query.includes('INSERT INTO media_upload_reservations')) {
+            return usedBytes + Number(bound[2]) <= Number(bound[3]) ? { token: bound[1] } : null;
+          }
           if (query.includes('FROM photos WHERE id')) {
             return {
               captured_at: null,
@@ -524,7 +528,7 @@ function variantDatabase(sourceType: 'image/jpeg' | 'image/png' = 'image/jpeg', 
           await Promise.resolve();
           if (query.includes('INSERT INTO photo_variants')) {
             state.insertedVariant = true;
-            state.variantValues = [...state.values];
+            state.variantValues = [...bound];
           }
           if (query.includes("UPDATE imports SET state = 'cancelled'")) state.importState = 'cancelled';
           if (query.includes("UPDATE photos SET state = 'deleting'")) state.photoState = 'deleting';

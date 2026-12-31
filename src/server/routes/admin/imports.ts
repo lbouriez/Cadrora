@@ -31,7 +31,8 @@ import {
 import { ApiException } from '../../../shared/errors/ApiError';
 import { requireAdmin } from '../../middleware';
 import { effectiveQuotaLimits, storedMediaBytes } from '../../services/quotas';
-import { contentTypeWithoutParameters, putVerifiedImage } from '../../services/imageUpload';
+import { contentTypeWithoutParameters } from '../../services/imageUpload';
+import { writeMediaVariant } from '../../services/mediaCapacity';
 import { cancelImports, declareImportChunk, finalizeImportPhoto, finishDeclaredBatch, recoverableBatches } from '../../repositories/importLifecycle';
 import type { AppEnv } from '../../types';
 
@@ -364,22 +365,18 @@ adminImportRoutes.put('/photos/:photoId/variants/:variant', async (context) => {
     checkVariant(existing, headers);
     return context.json(VariantUploadResponseSchema.parse({ variant: existing }));
   }
-  const usedBytes = await storedMediaBytes(context.env.DB);
-  const limit = (await effectiveQuotaLimits(context.env)).storageLimitBytes;
-  if (usedBytes + headers.byteSize > limit) {
-    throw new ApiException('STORAGE_QUOTA_EXCEEDED', 'errors.storageQuotaExceeded', 413);
-  }
-
   const extension = headers.contentType === 'image/webp' ? 'webp' : headers.contentType === 'image/png' ? 'png' : 'jpg';
   const storageKey = `events/${photo.eventId}/photos/${photo.id}/${photo.revision}/${variant}.${extension}`;
-  await putVerifiedImage(context.env.MEDIA_BUCKET, context.req.raw, storageKey, headers, 'create');
-
-  const now = new Date().toISOString();
-  const savedVariant = await context.env.DB
+  const insert = context.env.DB
     .prepare(
       `INSERT INTO photo_variants (photo_id, variant, storage_key, content_type, byte_size, width, height, checksum_sha256, created_at)
        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
-       WHERE EXISTS (SELECT 1 FROM imports WHERE id = ? AND state NOT IN ('cancelled', 'completed'))
+       WHERE changes() = 1 AND EXISTS (
+         SELECT 1 FROM imports i JOIN photos p ON p.import_id = i.id
+           JOIN events e ON e.id = p.event_id
+         WHERE i.id = ? AND i.state NOT IN ('cancelled', 'completed') AND e.deleting_at IS NULL
+           AND p.id = ? AND p.revision = ? AND p.state NOT IN ('deleting', 'deleted')
+       )
        ON CONFLICT(photo_id, variant) DO NOTHING`,
     )
     .bind(
@@ -391,16 +388,20 @@ adminImportRoutes.put('/photos/:photoId/variants/:variant', async (context) => {
       headers.width,
       headers.height,
       headers.checksumSha256,
-      now,
+      new Date().toISOString(),
       photo.importId,
-    )
-    .run();
+      photoId,
+      photo.revision,
+    );
+  const outcome = await writeMediaVariant(context.env, context.req.raw, storageKey, headers, insert);
   const saved = await getVariant(context.env.DB, photoId, variant);
-  if ((savedVariant.meta.changes ?? 0) === 0) {
+  if (outcome !== 'stored') {
     // An identical PUT can finish after the other tab has finalized the whole
     // batch. A replacement can even move the same key to another photo ID.
-    if (saved?.storageKey !== storageKey) await discardUnusedVariant(context.env, photo, storageKey, now);
     const currentImport = await getImport(context.env.DB, photo.importId);
+    if (!saved && outcome === 'full' && currentImport && currentImport.state !== 'cancelled' && currentImport.state !== 'completed') {
+      throw new ApiException('STORAGE_QUOTA_EXCEEDED', 'errors.storageQuotaExceeded', 413);
+    }
     if (!saved || !currentImport || currentImport.state === 'cancelled') {
       throw new ApiException('IMPORT_NOT_WRITABLE', 'errors.importNotWritable', 409);
     }
@@ -453,25 +454,6 @@ function checkVariant(saved: PhotoVariant, headers: VariantUploadHeaders) {
   if (saved.byteSize !== headers.byteSize || saved.checksumSha256 !== headers.checksumSha256 ||
     saved.contentType !== headers.contentType || saved.width !== headers.width || saved.height !== headers.height) {
     throw new ApiException('VARIANT_CONFLICT', 'errors.invalidVariantMedia', 409);
-  }
-}
-
-// Called only after a terminal fence or an immutable winner excludes this
-// candidate. A different encoding can leave a second, unreferenced extension.
-async function discardUnusedVariant(env: CloudflareBindings, photo: Photo, storageKey: string, now: string) {
-  const referenced = await env.DB.prepare('SELECT 1 FROM photo_variants WHERE storage_key = ? LIMIT 1')
-    .bind(storageKey).first();
-  if (referenced) return;
-  try {
-    await env.MEDIA_BUCKET.delete(storageKey);
-  } catch {
-    const payload = { eventId: photo.eventId, photoId: photo.id, revision: photo.revision, storageKeys: [storageKey] };
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO maintenance_jobs
-         (id, kind, state, payload_json, idempotency_key, attempts, available_at, created_at, updated_at)
-       SELECT ?1, 'delete_replaced_media', 'pending', ?2, ?3, 0, ?4, ?4, ?4
-       WHERE NOT EXISTS (SELECT 1 FROM photo_variants WHERE storage_key = ?5)`,
-    ).bind(crypto.randomUUID(), JSON.stringify(payload), 'unused-variant:' + storageKey, now, storageKey).run();
   }
 }
 

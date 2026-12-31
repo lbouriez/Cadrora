@@ -10,6 +10,10 @@ The Home introduction photo uses the reserved `home-hero` media owner in the sam
 
 The About page photo uses the reserved `about-hero` owner and the same four-variant marketing preparation, verified upload, D1 revision, cache, and retryable cleanup. It is excluded from the service catalog. New About source photos must be at least 2560 px wide. `/about-hero-image/:variant` serves the published photo when the page and image are enabled, or the compiled static fallback. Direct `/service-media/about-hero/*` reads are fenced when the page or its image is disabled. The public settings response carries the published medium and large widths for responsive rendering.
 
+## Upload reservations
+
+Apply migration 063 before the Worker update and pause transfers until all writers use the new guard. Gallery, service, Home, About and portfolio uploads reserve space in D1 before R2 accepts bytes. A matching replay costs no extra space. The transaction that records a variant consumes its reservation. The existing counters report committed usage. An interrupted writer can hold space for up to 15 minutes. Scheduled maintenance checks up to five expired reservations per run and retries failed conditional cleanup. [ADR-079](../decisions/ADR-079-import-capacity.md) describes the checks for late writes and moved replacement keys.
+
 ## Visitor access deadline
 
 Use `isGalleryAvailable` and the matching D1 predicate `galleryOpenSql` from [ADR-058](../decisions/ADR-058-gallery-access-deadline.md). The D1 media lookup checks the Worker clock before any cache or R2 read, including original and fallback downloads. Publication state can remain published after expiry. Extending the period restores access unless the gallery is offline or deleting. Only explicit owner deletion starts removing gallery files.

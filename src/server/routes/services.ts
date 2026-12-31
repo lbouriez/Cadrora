@@ -14,8 +14,8 @@ import { PreviousCard, PreviousCards } from '../../shared/schemas/previous';
 import { forReader } from '../http/responseFormat';
 import { catalogConflict, catalogUpdate, checkCatalogRevision } from '../repositories/catalogEdits';
 import { applyCachePolicy } from '../middleware/cacheHeaders';
-import { contentTypeWithoutParameters, putVerifiedImage } from '../services/imageUpload';
-import { effectiveQuotaLimits, storedMediaBytes } from '../services/quotas';
+import { contentTypeWithoutParameters } from '../services/imageUpload';
+import { writeCatalogVariant } from '../services/mediaCapacity';
 import { readServiceMediaCache } from '../services/publicMediaCache';
 import dimensions from '../../shared/brand-photo-dimensions.json';
 import type { AppEnv } from '../types';
@@ -399,32 +399,20 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
     }
     const row = await serviceRow(context.env.DB, id.data);
     if (!row || row.pending_image_revision !== revision) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 404);
-    const existing = await context.env.DB.prepare('SELECT * FROM site_service_variants WHERE service_id = ? AND revision = ? AND variant = ?')
-      .bind(id.data, revision, variant.data).first<VariantRow>();
-    if (existing && (existing.checksum_sha256 !== headers.data.checksumSha256 || existing.byte_size !== headers.data.byteSize ||
-      existing.content_type !== headers.data.contentType || existing.width !== headers.data.width ||
-      existing.height !== headers.data.height)) {
-      throw new ApiException('VARIANT_CONFLICT', 'errors.invalidVariantMedia', 409);
-    }
-    if ((await storedMediaBytes(context.env.DB)) + (existing ? 0 : headers.data.byteSize) > (await effectiveQuotaLimits(context.env)).storageLimitBytes) {
-      throw new ApiException('STORAGE_QUOTA_EXCEEDED', 'errors.storageQuotaExceeded', 413);
-    }
+    const existing = context.env.DB.prepare('SELECT * FROM site_service_variants WHERE service_id = ? AND revision = ? AND variant = ?')
+      .bind(id.data, revision, variant.data);
     const extension = headers.data.contentType === 'image/webp' ? 'webp' : 'jpg';
     const key = `site/services/${id.data}/${revision}/${variant.data}.${extension}`;
-    await putVerifiedImage(context.env.MEDIA_BUCKET, context.req.raw, key, headers.data);
     const now = new Date().toISOString();
-    const inserted = await context.env.DB.prepare(
+    const insert = context.env.DB.prepare(
       `INSERT INTO site_service_variants
        (service_id, revision, variant, storage_key, content_type, byte_size, width, height, checksum_sha256, created_at)
        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-       WHERE EXISTS (SELECT 1 FROM site_services WHERE id = ? AND pending_image_revision = ?)
+       WHERE changes() = 1 AND EXISTS (SELECT 1 FROM site_services WHERE id = ? AND pending_image_revision = ?)
        ON CONFLICT(service_id, revision, variant) DO NOTHING`,
     ).bind(id.data, revision, variant.data, key, headers.data.contentType, headers.data.byteSize,
-      headers.data.width, headers.data.height, headers.data.checksumSha256, now, id.data, revision).run();
-    if (!inserted.meta.changes && !existing) {
-      await context.env.MEDIA_BUCKET.delete(key);
-      throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 409);
-    }
+      headers.data.width, headers.data.height, headers.data.checksumSha256, now, id.data, revision);
+    await writeCatalogVariant(context.env, context.req.raw, key, headers.data, existing, insert, 'SERVICE_NOT_FOUND');
     return context.json(ServiceImageUploadResponseSchema.parse({ variant: variant.data }));
   });
 
