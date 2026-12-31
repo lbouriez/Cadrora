@@ -23,6 +23,7 @@ interface CloudflareBindings {
   MAX_TOTAL_FACES: string;
   SITE_DEFAULT_LANG: 'fr' | 'en';
   SITE_NAME: string;
+  CADRORA_LOCAL_PREVIEW?: string;
   SITE_DESCRIPTION: string;
   SITE_HERO_IMAGE_URL: string;
   SITE_ORIGIN?: string;
