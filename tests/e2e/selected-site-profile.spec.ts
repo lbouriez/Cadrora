@@ -46,8 +46,12 @@ for (const language of ['fr', 'en']) {
       await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', origin + path);
       await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', expected);
       await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute('content', expected);
-      await expect(page.locator('#site-organization')).toContainText(`"image":"${expected}"`);
+      await expect.poll(async () => {
+        const data = await page.locator('#site-organization').textContent();
+        return data && (JSON.parse(data) as { image?: string }).image;
+      }).toBe(expected);
     };
+    await page.addInitScript(() => localStorage.setItem('cadrora-privacy-consent-v1', 'necessary'));
     await page.goto(path);
     await check();
     await page.locator('.public-footer a[href*="/privacy"]').first().click();

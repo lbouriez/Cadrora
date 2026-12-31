@@ -25,7 +25,7 @@ if (import.meta.main) {
 // Prune only local pictures in the two managed output directories, after
 // verification. Never modify the source directories or follow links.
 export async function removeUnusedImages(output, required) {
-  for (const path of [output, join(output, 'brand'), join(output, 'demo'), join(output, 'demo/face-search')]) {
+  for (const path of [output, join(output, 'brand')]) {
     if (!(await lstat(path)).isDirectory()) throw new Error('Invalid compiled site image directory.');
   }
   async function visit(directory) {
@@ -40,6 +40,14 @@ export async function removeUnusedImages(output, required) {
     }
   }
   await visit('brand');
+  // A non-demo fork may have removed all sample portraits from its source.
+  for (const path of [join(output, 'demo'), join(output, 'demo/face-search')]) {
+    const directory = await lstat(path).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (!directory) return;
+    if (!directory.isDirectory()) throw new Error('Invalid compiled site image directory.');
+  }
   await visit('demo/face-search');
 }
 
