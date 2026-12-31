@@ -15,3 +15,7 @@ Use new Chromium contexts for each language, viewport and pixel density. The opt
 ## Captions and phone framing
 
 The editable caption in the split layouts is normal text following the image, with the same wrapping and proportions in the Studio editor and on the public page. A blank caption leaves no empty row. The editor renders the active draft and allows reviewing each translation independently. The demonstration link on the product cover stays a separate, keyboard-accessible action controlled by the configured destination.
+
+## Short screens
+
+A short landscape viewport at least 38 rem wide puts copy beside a bounded photograph. The Studio photograph stays on the left and the product photograph on the right. The description retains its body text size. Owner-edited text and additional actions can still extend below the viewport.
