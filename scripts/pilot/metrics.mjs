@@ -26,7 +26,14 @@ export function pilotModel() {
   const valid = (range, value) => typeof range[0] === 'number'
     ? /^(0|[1-9]\d{0,4})$/u.test(value) && Number(value) >= range[0] && Number(value) <= range[1]
     : range.includes(value);
-  const complete = (row) => Object.entries(fields).every(([key, range]) => valid(range, row[key]));
+  const observed = (row, section) => Object.entries(sections[section]).every(([key, range]) => valid(range, row[key]));
+  const deliveryRecorded = (row) => observed(row, 'setup') && observed(row, 'delivery') && observed(row, 'observation');
+  const recallRecorded = (row) => observed(row, 'setup') && observed(row, 'recall');
+  const demoRecorded = (row) => observed(row, 'setup') && observed(row, 'demo');
+  // Three blanks are the protocol's interrupted exposure. A partial answer
+  // still needs attention, but cannot change the recorded delivery.
+  const complete = (row) => deliveryRecorded(row) && demoRecorded(row)
+    && (recallRecorded(row) || Object.keys(sections.recall).every(key => row[key] === ''));
   const sectionsByName = Object.entries(sections);
   const accept = (rows) => {
     if (!Array.isArray(rows) || rows.length !== 5) return false;
@@ -55,7 +62,9 @@ export function pilotModel() {
     return accept(rows) ? rows : null;
   };
   const count = (rows) => {
-    const finished = rows.filter(complete);
+    const finished = rows.filter(deliveryRecorded);
+    const exposures = rows.filter(recallRecorded);
+    const demos = rows.filter(demoRecorded);
     const recalls = (row) => row.site === 'yes' && row.gallery === 'yes' && row.host === 'yes';
     const delivered = (row) => row.configured === 'yes' && row.verified === 'yes'
       && row.help !== 'technical' && row.privacyStop === 'no'
@@ -66,8 +75,9 @@ export function pilotModel() {
     const sum = (key) => finished.reduce((total, row) => total + Number(row[key]), 0);
     const summary = {
       completed: finished.length,
-      recall: finished.filter(recalls).length,
-      guide: finished.filter((row) => row.guide === 'yes').length,
+      exposures: exposures.length, demos: demos.length,
+      recall: exposures.filter(recalls).length,
+      guide: demos.filter((row) => row.guide === 'yes').length,
       verified: finished.filter(delivered).length,
       helped: finished.filter((row) => row.help === 'technical').length,
       helpedAfter: finished.filter((row) => row.followupHelp === 'technical').length,
@@ -78,10 +88,11 @@ export function pilotModel() {
       waiting: finished.length === 5 ? finished.map((row) => Number(row.waiting)).sort((a, b) => a - b)[2] : null,
     };
     for (const key of ['openedGallery', 'photographer', 'prerequisites']) {
-      summary[key] = finished.filter((row) => row[key] === 'yes').length;
+      summary[key] = demos.filter((row) => row[key] === 'yes').length;
     }
-    const threshold = (n) => finished.length < 5 ? 'pending' : n >= 4 ? 'met' : 'review';
-    return { ...summary, comprehension: threshold(summary.recall), autonomy: summary.privacyStops > 0 ? 'review' : threshold(summary.verified) };
+    const threshold = (group, n) => group.length < 5 ? 'pending' : n >= 4 ? 'met' : 'review';
+    return { ...summary, comprehension: threshold(exposures, summary.recall),
+      autonomy: summary.privacyStops > 0 ? 'review' : threshold(finished, summary.verified) };
   };
   return { format, sectionsByName, blank, accept, restore, complete, count };
 }

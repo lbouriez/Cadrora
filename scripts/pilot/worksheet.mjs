@@ -113,8 +113,10 @@ export function worksheet(model, translations) {
         create(group, 'dt', name);
         const time = ['median', 'waiting'].includes(metric);
         const number = value[metric] === null ? '—' : value[metric] + (time ? ' s' : '');
-        const display = create(group, 'dd', metric === 'completed' ? number + ' / 5' :
-          value.completed === 0 ? '—' : number);
+        const denominator = metric === 'recall' ? value.exposures
+          : ['guide', 'openedGallery', 'photographer', 'prerequisites'].includes(metric) ? value.demos : value.completed;
+        const sampleSize = ['completed', 'exposures', 'demos'].includes(metric);
+        const display = create(group, 'dd', sampleSize ? number + ' / 5' : denominator ? number : '—');
         if (metric === 'privacyStops' && value.privacyStops) display.textContent = String(value.privacyStops);
         display.dataset.metric = metric;
         if (metric === 'recall' || metric === 'verified') {

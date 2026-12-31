@@ -47,6 +47,27 @@ describe('independent studio pilot scoring', () => {
     expect(model.count(rows)).toMatchObject({ recall: 3, comprehension: 'review' });
   });
 
+  it('separates interrupted or partial recall, demo and delivery observations without scoring missing answers as no', () => {
+    const rows = observations();
+    Object.assign(rows[1], { site: '', gallery: '', host: '' });
+    expect(model.complete(rows[1])).toBe(true);
+    expect(model.restore({ format: model.format, rows })).toEqual(rows);
+    expect(model.count(rows)).toMatchObject({ completed: 5, exposures: 4, demos: 5, verified: 5, recall: 4,
+      guide: 5, comprehension: 'pending', autonomy: 'met', median: 90, waiting: 42 });
+    rows[1].site = 'no';
+    expect(model.complete(rows[1])).toBe(false);
+    rows[2].guide = '';
+    expect(model.count(rows)).toMatchObject({ completed: 5, exposures: 4, demos: 4, guide: 4, autonomy: 'met' });
+    Object.assign(rows[1], { gallery: 'no', host: 'no' });
+    rows[3].active = '';
+    expect(model.count(rows)).toMatchObject({ completed: 4, verified: 4, exposures: 5, recall: 4,
+      comprehension: 'met', autonomy: 'pending', median: null });
+    Object.assign(rows[3], { privacyStop: 'yes', verified: 'no', host: '' });
+    expect(model.count(rows)).toMatchObject({ privacyStops: 1, comprehension: 'pending', autonomy: 'review' });
+    rows[2].consent = '';
+    expect(model.count(rows)).toMatchObject({ completed: 3, exposures: 3, demos: 4 });
+  });
+
   it('keeps later help separate and never counts an unverified setup or an early stop', () => {
     const rows = observations();
     rows[0].help = 'technical';

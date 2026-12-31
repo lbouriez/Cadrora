@@ -47,6 +47,13 @@ try {
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.primary').click()]);
   const raw = await readFile(await download.path());
   assert.deepEqual(JSON.parse(raw.toString()), { format: 'cadrora-pilot-3', rows: data });
+  for (const key of ['site', 'gallery', 'host']) await page.locator('[name=' + key + ']').selectOption('');
+  assert.equal(await page.locator('[data-metric=exposures]').textContent(), '4 / 5');
+  assert.equal(await page.locator('[data-metric=recall]').textContent(), '3');
+  assert.equal(await page.locator('[data-metric=recall] + span').textContent(), 'Decision after five trials');
+  assert.equal(await page.locator('[data-metric=completed]').textContent(), '5 / 5');
+  assert.equal(await page.locator('[data-metric=verified]').textContent(), '4');
+  assert.equal(await page.locator('[data-metric=median]').textContent(), '180 s');
   await page.locator('[name=privacyStop]').selectOption('yes');
   assert.equal(await page.locator('[name=verified]').isDisabled(), true);
   assert.equal(await page.locator('[name=verified]').inputValue(), 'no');
