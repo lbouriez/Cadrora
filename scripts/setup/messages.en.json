@@ -31,7 +31,7 @@
   "invalid": "Please enter a value in the format shown.",
   "summary": "PUBLISH FROM THIS PC\nWebsite https://{0}\nAccount {1}\nInstallation {2}\nSource folder {3}\nThis folder will be built and deployed to Cloudflare without pushing to GitHub.",
   "confirm": "To publish, type {0} exactly, without https://. Enter saves the plan and pauses publication.",
-  "reserved": "This installation name belongs to a maintained site profile. Use that site's deployment instructions.",
+  "reserved": "This installation name or hostname is reserved. Check the profile, name and hostname before resuming with -EditAnswers.",
   "targetChanged": "This installation is already pinned to another hostname or account. Use its original target or a new installation name.",
   "testKeys": "Local Turnstile test keys cannot be used for a real deployment.",
   "emptySecret": "That value was empty. Paste the requested token or key. Input is hidden.",

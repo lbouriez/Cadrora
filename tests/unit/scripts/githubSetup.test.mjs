@@ -123,6 +123,16 @@ function legacySetup() {
 }
 
 describe('profile and GitHub deployment setup', () => {
+  it('checks a reserved hostname before running any Git or GitHub command for the proposed target', () => {
+    const f = fixture();
+    const pinned = createStudioProfile(f.root, { id: 'pinned', name: 'Pinned', language: 'fr' });
+    writePublicJson(join(f.root, 'sites/pinned/profile.json'), {
+      ...pinned, deployment: { instance: 'pinned', hostname: f.config.hostname },
+    });
+    expect(() => f.service().prepare(f.config)).toThrow('reserved');
+    expect(f.calls).toHaveLength(0);
+  });
+
   it('recognizes a checkout alias but still rejects a different directory', () => {
     const f = fixture();
     const alias = join(f.root, 'checkout-alias');
@@ -189,7 +199,7 @@ describe('profile and GitHub deployment setup', () => {
     if (problem === 'missing') rmSync(path);
     else writeFileSync(path, '  \n');
     expect(() => f.service().prepare(f.config)).toThrow('profileSettingsInvalid');
-    expect(f.calls.filter(({ executable }) => executable === 'fake-gh').map(({ args }) => args[0])).toEqual(['repo']);
+    expect(f.calls).toHaveLength(0);
     expect(existsSync(join(f.root, '.cadrora/deployments/my-studio.json'))).toBe(false);
   });
   it('does not generate a mismatched identity from a modified Studio SQL template', () => {

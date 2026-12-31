@@ -7,6 +7,7 @@ $fixture = Join-Path ([IO.Path]::GetTempPath()) ('cadrora-legacy-' + [guid]::New
 $directory = Join-Path $fixture '.artifacts/instances/luna'
 $script:calls = New-Object 'System.Collections.Generic.List[string]'
 function Protect-SetupDirectory { param($Path) New-Item -ItemType Directory -Path $Path -Force | Out-Null }
+function Test-SetupProfileTarget { return $true }
 function Find-SetupNode { return 'offline-node' }
 function Confirm-SetupGitHubProfile { return $true }
 function Read-SetupValue { return 'luna' }

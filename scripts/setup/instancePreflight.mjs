@@ -4,8 +4,8 @@ import { resolve } from 'node:path';
 import { inspectResources } from '../instances/resources.mjs';
 import { inspectHostname } from '../instances/domain.mjs';
 import { checkInstanceUpgrade } from '../release/migrationSafety.mjs';
-import { loadSiteProfile } from '../sites/loadProfile.mjs';
-import { assertManifestTarget, instanceResourceNames, parseInstanceArguments, pendingIdentity, readInitialSettings } from '../instances/instanceConfig.mjs';
+import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
+import { assertManifestTarget, assertSiteTarget, instanceResourceNames, parseInstanceArguments, pendingIdentity, readInitialSettings, validateInstanceTarget } from '../instances/instanceConfig.mjs';
 
 // Keep the wire format in sync with src/server/auth/password.ts. Existing
 // credentials may have a longer salt than the default 32 bytes.
@@ -42,6 +42,12 @@ export function validateTurnstileKeys(environment) {
   }
 }
 
+function checkTarget(profile, target, workspace) {
+  const site = loadSiteProfile(profile, workspace);
+  assertSiteTarget(site, target, false, listSiteProfiles(workspace));
+  return site;
+}
+
 export async function checkInstallation({ target, environment = process.env, workspace = process.cwd(), fetcher = fetch }) {
   const accountId = environment.CLOUDFLARE_ACCOUNT_ID;
   const token = environment.CLOUDFLARE_API_TOKEN;
@@ -53,10 +59,10 @@ export async function checkInstallation({ target, environment = process.env, wor
   const path = resolve(directory, 'manifest.json');
   const manifest = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined;
   const selected = { ...target, profile: environment.CADRORA_SITE?.trim() || 'studio' };
+  const site = checkTarget(selected.profile, selected, workspace);
   let identity;
   if (manifest) {
     if (manifest.pending && credentials) {
-      const site = loadSiteProfile(selected.profile, workspace);
       identity = pendingIdentity(credentials, site, readInitialSettings(site, workspace), manifest.resourceId);
     }
     assertManifestTarget(manifest, selected, identity);
@@ -71,7 +77,16 @@ export async function checkInstallation({ target, environment = process.env, wor
   return { host, plan };
 }
 
-if (import.meta.main) {
+if (import.meta.main && process.argv[2] === '--check-target') {
+  try {
+    if (process.argv.length !== 6) throw new Error('Expected profile, instance and hostname.');
+    checkTarget(process.argv[3], validateInstanceTarget(process.argv[4], process.argv[5]), process.cwd());
+    process.stdout.write('target-ok\n');
+  } catch {
+    // The wizard explains the refusal in the chosen language.
+    process.exitCode = 1;
+  }
+} else if (import.meta.main) {
   try {
     const { host, plan } = await checkInstallation({ target: parseInstanceArguments(process.argv.slice(2)) });
     process.stdout.write('CADRORA_PROGRESS:target:' + (host.domainId ? 'attached' : 'free') + ':' + (plan.fresh ? 'create' : 'reuse') + ':' + String(plan.faces) + '\n');

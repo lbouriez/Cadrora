@@ -31,7 +31,7 @@
   "invalid": "Veuillez respecter le format indiqué.",
   "summary": "PUBLIER DEPUIS CE PC\nSite https://{0}\nCompte {1}\nInstallation {2}\nDossier source {3}\nCe dossier sera compilé et publié sur Cloudflare sans envoi à GitHub.",
   "confirm": "Pour publier, retapez exactement {0} sans https://. Entrée conserve le plan et suspend la publication.",
-  "reserved": "Ce nom d'installation appartient à un profil maintenu. Utilisez ses instructions de déploiement.",
+  "reserved": "Ce nom d’installation ou ce domaine est réservé. Vérifiez le profil, le nom et le domaine avant de reprendre avec -EditAnswers.",
   "targetChanged": "Cette installation est déjà associée à un autre domaine ou compte. Utilisez sa cible d'origine ou un nouveau nom d'installation.",
   "testKeys": "Les clés Turnstile de test local ne peuvent pas servir à un déploiement réel.",
   "emptySecret": "La valeur est vide. Collez le jeton ou la clé demandée. La saisie est masquée.",
