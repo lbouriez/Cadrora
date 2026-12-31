@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createArchive, objectPath, verifyArchive } from '../../scripts/backup/archive.mjs';
 import { localReader, readSnapshot } from '../../scripts/backup/data.mjs';
 import { persistence, restoreArchive, restoreLocal } from '../../scripts/backup/restore.mjs';
-import { editHome, editPortfolio, verifyHome, verifyPortfolio } from './branding.mjs';
+import { editHome, editPortfolio, verifyConcurrentCatalog, verifyHome, verifyPortfolio } from './branding.mjs';
 import { buildStudio, createGallery, importBatch, openStudio, publish, request, testIdentity, visit } from './studio.mjs';
 
 async function board(page, root, prior, action) {
@@ -53,6 +53,7 @@ async function recoverEmptyBatches(studio, owner, gallery, photo) {
 async function sourceGallery(studio, password) {
   const owner = await studio.login('fr');
   const collectionId = await editPortfolio(owner);
+  await verifyConcurrentCatalog(studio, owner, collectionId);
   await editHome(owner);
   const session = await request(owner, '/api/v1/admin/services', 'POST', {
     fr: { title: 'Séance privée', description: 'En studio.', shortDescription: 'Duo', points: [] },
