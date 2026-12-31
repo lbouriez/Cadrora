@@ -1,5 +1,7 @@
 # Install your photography website
 
+[Guide de démarrage en français](demarrer-fr.md)
+
 The Windows assistant guides you from your own copy of Cadrora to a website on your domain. It explains each step and saves your progress.
 
 **[View the installation script: setup.ps1](../setup.ps1)** · [Back to the README](../README.md)

@@ -11,7 +11,8 @@ function publish(scenario) {
   const root = mkdtempSync(join(tmpdir(), 'cadrora-cli-test-'));
   folders.push(root);
   for (const path of ['scripts/instances', 'scripts/config', 'scripts/release', 'scripts/models/manifest.json',
-    'scripts/sites', 'scripts/setup/instancePreflight.mjs', 'sites/studio', 'wrangler.jsonc']) cpSync(path, join(root, path), { recursive: true });
+    'scripts/sites', 'scripts/setup/instancePreflight.mjs', 'src/shared/i18n/studioMetadata.json',
+    'sites/studio', 'wrangler.jsonc']) cpSync(path, join(root, path), { recursive: true });
   for (const path of ['dist/client', 'dist/cadrora', 'node_modules/wrangler/bin']) mkdirSync(join(root, path), { recursive: true });
   const write = (path, value) => writeFileSync(join(root, path), value);
   write('node_modules/wrangler/bin/wrangler.js', 'throw new Error("offline only")');

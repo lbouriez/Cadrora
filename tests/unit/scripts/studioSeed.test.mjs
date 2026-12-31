@@ -1,6 +1,9 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
+import { createStudioProfile } from '../../../scripts/setup/siteProfile.mjs';
 
 const seed = readFileSync('sites/studio/initial-settings.sql', 'utf8');
 
@@ -13,6 +16,26 @@ function createDatabase() {
 }
 
 describe('new Studio session placement', () => {
+  it('seeds the exact wizard name and language and preserves owner changes on update', () => {
+    const root = mkdtempSync(join(tmpdir(), 'cadrora-generated-seed-'));
+    const db = createDatabase();
+    try {
+      cpSync('sites/studio', join(root, 'sites/studio'), { recursive: true });
+      const name = "L'atelier $& $` $' $$";
+      const profile = createStudioProfile(root, { id: 'lumen', language: 'en', name });
+      const generated = readFileSync(join(root, profile.deployment.initialSettingsSql), 'utf8');
+      db.exec(generated);
+      const settings = db.prepare('SELECT site_name, default_language FROM site_settings WHERE id = 1');
+      expect(settings.get()).toEqual({ site_name: name, default_language: 'en' });
+      db.exec("UPDATE site_settings SET site_name='Owner', default_language='fr' WHERE id = 1");
+      db.exec(generated);
+      expect(settings.get()).toEqual({ site_name: 'Owner', default_language: 'fr' });
+    } finally {
+      db.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('selects three examples, keeps the full catalog and never overwrites owner changes', () => {
     const db = createDatabase();
     try {

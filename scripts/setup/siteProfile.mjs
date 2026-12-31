@@ -34,7 +34,7 @@ export function createStudioProfile(root, { id, name, language }) {
   writeFileSync(join(temporary, 'profile.json'), `${JSON.stringify(profile, null, 2)}\n`, 'utf8');
   const sqlName = name.replaceAll("'", "''");
   const seed = readFileSync(join(template, 'initial-settings.sql'), 'utf8')
-    .replace("site_name = 'Studio photo'", `site_name = '${sqlName}'`)
+    .replace("site_name = 'Studio photo'", () => `site_name = '${sqlName}'`)
     .replace("default_language = 'fr'", `default_language = '${language}'`);
   writeFileSync(join(temporary, 'initial-settings.sql'), seed, 'utf8');
   renameSync(temporary, destination);
