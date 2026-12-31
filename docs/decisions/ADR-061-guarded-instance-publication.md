@@ -73,6 +73,10 @@ fingerprint and the intended replacement before writing to GitHub. During
 recovery, accept only the confirmed value or the exact pending replacement.
 A missing or contradictory key blocks token rotation before any GitHub write.
 For older checkpoints, first reconcile the original local and remote values.
+Use the original Windows credentials to verify the aggregate signature and
+all four GitHub timestamps before allowing the first replacement prompt.
+The original token may be expired. This step reads GitHub metadata and saves
+only local fingerprints. Rotation cannot re-enable repository publication.
 
 Use a fresh dispatch for an approved key update on the current synchronized
 commit. Persist a unique request ID before posting. Correlate the run,

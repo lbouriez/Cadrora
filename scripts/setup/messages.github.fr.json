@@ -54,7 +54,8 @@
   "githubGitConflict": "La branche contient un conflit ou GitHub a avancé. Synchronisez votre copie sans perdre vos modifications, puis reprenez. Aucun push forcé n'a été effectué.",
   "githubRequestInvalid": "GitHub a refusé les paramètres de cette opération. Consultez le journal indiqué et vérifiez les règles de votre dépôt avant de reprendre.",
   "githubToolMissing": "Un outil nécessaire est introuvable. Relancez l'assistant pour vérifier Git, GitHub CLI et Node.js.",
-  "githubLegacyKeys": "Ancien fichier de suivi. Relancez l’assistant une fois avec les valeurs d’origine pour enregistrer les empreintes de chaque clé, puis remplacez le jeton. Si ces valeurs manquent, faites contrôler les clés GitHub séparément.",
+  "githubLegacyKeys": "Impossible de vérifier les clés d’origine. Restaurez les fichiers privés de l’installation initiale avec le même compte Windows, même si l’ancien jeton a expiré. Si ces fichiers manquent, demandez au propriétaire du dépôt de vérifier les clés GitHub.",
+  "githubDeploymentDisabled": "La publication automatique est désactivée. Demandez au propriétaire du dépôt de vérifier GitHub Actions et CADRORA_DEPLOY_ENABLED avant de remplacer une clé.",
   "githubAdminChanged": "Les identifiants d’administration locaux ont changé. Restaurez le fichier d’origine. La rotation des clés de publication ne remplace jamais le mot de passe ni la clé de vérification.",
   "githubCompleted": "Opérations déjà enregistrées dans GitHub"
 }

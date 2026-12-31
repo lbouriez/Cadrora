@@ -54,7 +54,8 @@
   "githubGitConflict": "The branch has a conflict or GitHub has advanced. Synchronize your checkout without losing your changes, then resume. No force push was performed.",
   "githubRequestInvalid": "GitHub rejected the parameters for this operation. Check the indicated log and your repository rules before resuming.",
   "githubToolMissing": "A required tool could not be found. Restart the assistant to check Git, GitHub CLI and Node.js.",
-  "githubLegacyKeys": "Legacy checkpoint. Run the assistant once with the original settings to record individual fingerprints before replacing a token. If the old values are unavailable, review the keys in GitHub separately.",
+  "githubLegacyKeys": "The original keys could not be verified. Restore the original private setup files under the same Windows account, even if the old token has expired. If the files are unavailable, ask the repository owner to review the GitHub keys.",
+  "githubDeploymentDisabled": "Automatic publication is disabled. Ask the repository owner to review GitHub Actions and CADRORA_DEPLOY_ENABLED before replacing any keys.",
   "githubAdminChanged": "Local administrator credentials changed. Restore the original file. Publication key updates cannot replace the administrator password or its verifier.",
   "githubCompleted": "Operations already recorded in GitHub"
 }

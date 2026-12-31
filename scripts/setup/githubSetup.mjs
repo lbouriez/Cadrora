@@ -199,6 +199,12 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     planSiteKey(state, credentials, variables);
     const permissions = api(base + '/actions/permissions');
     if (typeof permissions?.enabled !== 'boolean') throw new Error('githubPermissions');
+    // A token update must not enable Actions or reopen a disabled release
+    // gate, including on old checkpoints without the deployEnabled field.
+    if (state.pushedCommit && (!permissions.enabled ||
+      api(base + '/actions/variables/CADRORA_DEPLOY_ENABLED', 'GET', undefined, true)?.value !== 'true')) {
+      throw new Error('githubDeploymentDisabled');
+    }
     if (!existing) {
       const policy = { protected_branches: false, custom_branch_policies: true };
       api(environmentPath, 'PUT', { deployment_branch_policy: policy });
@@ -238,7 +244,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
       api(base + '/actions/permissions', 'PUT', { enabled: true });
       complete('actions');
     }
-    if (!state.deployEnabled) {
+    if (!state.pushedCommit && !state.deployEnabled) {
       gh('variable', 'set', 'CADRORA_DEPLOY_ENABLED', '--repo', config.repository, '--body', 'true');
       state.deployEnabled = true;
       complete('variable/CADRORA_DEPLOY_ENABLED');
