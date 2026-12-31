@@ -223,9 +223,13 @@ function Invoke-SetupGitHubPublication {
             $run = Invoke-SetupGitHubHelper $Root $Node 'publish' $config
         }
         Write-SetupBlock (Get-SetupText 'githubWatching')
-        Write-SetupText $run.url -Color Blue
+        $displayedUrl = ''
         $polls = 0
         while ($true) {
+            if ($run.url -ne $displayedUrl) {
+                Write-SetupText $run.url -Color Blue
+                $displayedUrl = $run.url
+            }
             if ($run.status -eq 'completed') {
                 if ($run.conclusion -eq 'rerun-unconfirmed') { Write-SetupNotice (Get-SetupText 'githubRerunUnconfirmed') 'Warning' }
                 $settings = Invoke-SetupGitHubHelper $Root $Node 'settings' $config

@@ -91,8 +91,10 @@ credentials for an already-configured environment must be restored from backup.
 `.github/workflows/publish-sites.yml` selects configurations belonging to this exact
 repository and branch. `.github/workflows/publish-site.yml` owns the shared checks,
 builds, browser smoke tests, deployment and HTTPS verification. There is no separate
-generated workflow copy per customer. A branch push publishes all sites configured
-for that branch; manual dispatch can select one environment. Only branch pushes and
+generated workflow copy per customer. The assistant's installation commit carries
+a `Cadrora-Setup` trailer and publishes only the confirmed studio. An ordinary
+branch push publishes all sites configured for that branch. A manual dispatch
+can select one environment. Only branch pushes and
 explicit dispatch can publish, not pull requests or tag pushes. Concurrent releases
 for the same environment are serialized, and outdated commits are refused.
 

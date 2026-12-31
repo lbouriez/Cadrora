@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createStudioProfile } from '../../../scripts/setup/siteProfile.mjs';
 import { createGitHubSetup, githubRepository, writePublicJson } from '../../../scripts/setup/githubSetup.mjs';
-import { deploymentMatrix, validateDeployment, validateWorkflowEnvironment } from '../../../scripts/setup/deploymentConfig.mjs';
+import { deploymentMatrix, setupCommitMessage, validateDeployment, validateWorkflowEnvironment } from '../../../scripts/setup/deploymentConfig.mjs';
 
 const temporary = [];
 afterEach(() => { for (const root of temporary.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -40,7 +40,10 @@ function fixture() {
       if (args[0] === 'branch') return ok('main');
       if (args[0] === 'check-ref-format') return ok();
       if (args[0] === 'ls-remote') return ok(`${remote.head}\trefs/heads/main`);
-      if (args[0] === 'diff') return ok(remote.changed.flatMap((path) => ['M', path]).join('\0'));
+      if (args[0] === 'diff') {
+        const paths = args.includes('--cached') ? remote.stagedPaths ?? remote.changed : remote.changed;
+        return ok(paths.flatMap((path) => ['M', path]).join('\0'));
+      }
       if (args[0] === 'write-tree') return ok('t'.repeat(40));
       if (args[0] === 'rev-parse' && args[1] === 'HEAD^{tree}') return ok('t'.repeat(40));
       if (args[0] === 'ls-files') return ok();
@@ -152,6 +155,28 @@ describe('profile and GitHub deployment setup', () => {
     delete environment.CADRORA_FACE_SEARCH;
     expect(() => validateWorkflowEnvironment(f.root, environment)).toThrow('githubConfigConflict');
   });
+  it('selects only the confirmed studio on setup pushes while ordinary updates still publish the branch', () => {
+    const f = fixture();
+    f.service().prepare(f.config);
+    const other = { ...f.config, hostname: 'other.example.com', instance: 'other', environment: 'other-production' };
+    writePublicJson(join(f.root, '.cadrora/deployments/other.json'), other);
+    const plan = (message) => deploymentMatrix(f.root, f.config.repository, 'main', '', message);
+    expect(plan('Ordinary profile release')).toHaveLength(2);
+    expect(plan(setupCommitMessage(f.config))).toEqual([{ environment: f.config.environment }]);
+    expect(plan(setupCommitMessage(other) + '\n')).toEqual([{ environment: other.environment }]);
+    expect(() => plan(setupCommitMessage({ ...f.config, environment: other.environment }))).toThrow('githubConfigConflict');
+    expect(() => plan('Set up other\n\nCadrora-Setup: unknown')).toThrow('githubConfigConflict');
+    expect(deploymentMatrix(f.root, f.config.repository, 'main', other.environment)).toEqual([{ environment: other.environment }]);
+    const event = join(f.directory, 'push.json');
+    const output = join(f.directory, 'outputs.txt');
+    writePublicJson(event, { head_commit: { message: setupCommitMessage(other) } });
+    const result = spawnSync(process.execPath, [resolve('scripts/setup/deploymentConfig.mjs'), 'matrix'], {
+      cwd: f.root, encoding: 'utf8', env: { GITHUB_REPOSITORY: f.config.repository,
+        GITHUB_REF_NAME: 'main', GITHUB_EVENT_NAME: 'push', GITHUB_EVENT_PATH: event, GITHUB_OUTPUT: output },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(readFileSync(output, 'utf8')).toBe('matrix={"include":[{"environment":"other-production"}]}\ncount=1\n');
+  });
   it('stores private values only through stdin and rechecks before reusing remote configuration', () => {
     const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);
     expect(f.secrets.map((item) => item.name).sort()).toEqual(['ADMIN_SECRET_HASH', 'AUTH_PEPPER', 'CLOUDFLARE_API_TOKEN', 'TURNSTILE_SECRET_KEY']);
@@ -217,10 +242,11 @@ describe('profile and GitHub deployment setup', () => {
     expect(f.remote.events).not.toContain('dispatch');
     expect(JSON.parse(readFileSync(join(f.directory, 'github-state.json'), 'utf8')).pushedCommit).toBe(f.remote.head);
   });
-  it.each(['unrelated', 'advanced', 'profile', 'edited'])('prevents every remote write on a changed plan (%s)', (reason) => {
+  it.each(['unrelated', 'staged', 'advanced', 'profile', 'edited'])('prevents every remote write on a changed plan (%s)', (reason) => {
     const f = fixture();
     f.service().prepare(f.config);
     if (reason === 'unrelated') f.remote.changed.push('README.md');
+    if (reason === 'staged') f.remote.stagedPaths = ['README.md'];
     if (reason === 'advanced') f.remote.head = 'd'.repeat(40);
     if (reason === 'profile') writeFileSync(join(f.root, 'sites/my-studio/profile.json'), '{}');
     if (reason === 'edited') {
