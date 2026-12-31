@@ -319,3 +319,9 @@ The build keeps only the selected site's pictures under `/brand/` and `/demo/fac
 ### Profile copy at build time
 
 Each selected profile is checked before development and production photo generation. Keep FR and EN overrides in matching pairs. Omit both to use the shared defaults. `scripts/build/profileCopy.mjs` lists the keys required for each Home section, layout, navigation and button destination. Extend that list alongside new components so that a label missing from **both** dictionaries fails the build. Keep custom short and full action labels in the same two dictionaries. Run `npm run build` with the intended `CADRORA_SITE` to verify a fork, then test both languages with and without available contact details and collections. See [ADR-084](../decisions/ADR-084-profile-previews-and-upgrades.md).
+
+### Checking older Home photos
+
+[ADR-087](../decisions/ADR-087-editorial-home-and-navigation.md) keeps the original `95vw` source size for a full-width editorial Home. Only a Home that selects a split layout uses the narrower desktop size. Keep the existing preload switch in the manifest. The localized document generator reads the layout from `site.ts`.
+
+To verify an upgrade, retain the old profile’s five files, including its original Home layout. Set `CADRORA_SITE` and `CADRORA_HOSTNAME` for that copy. Run `npm run build`, then `CADRORA_E2E_BUILD=true npx playwright test tests/e2e/home-preload-build.spec.ts --project=desktop-chromium --workers=1`. The `cover.json` attachments report the selected URL, frame, actual file dimensions and bytes. With the original 3∶2 sample image, a 1000 × 768 CSS pixel frame should receive at least 960 × 640 pixels at density 1. Repeat with a newly generated profile to check the separate split layout.

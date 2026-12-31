@@ -24,7 +24,7 @@ import { BrandPhoto } from './BrandPhoto';
 import { localizedMarketingPath } from './localizedMarketingPath';
 import { ProductFaq, ProductHosting, ProductInstallation, ProductWorkflow } from './ProductSections';
 import type { HomeSection, SiteAction } from '../site/types';
-import { HOME_HERO_RESPONSIVE_SIZES, homeHeroSources, homePhoneFocus } from '../../shared/homeHeroPhoto';
+import { homeHeroSizes, homeHeroSources, homePhoneFocus } from '../../shared/homeHeroPhoto';
 
 export function HomePage() {
   const Override = siteProfile.pages?.home;
@@ -154,7 +154,7 @@ export function DefaultHomePage() {
               ? homePhoneFocus(hero?.mobilePhotoAlignment, settings.data?.homeHeroImageRevision) : undefined}>
               <ProgressivePhoto alt={heroText?.imageAlt ?? t('gallery.heroImageAlt')} enabled={!settings.isPending}
                 height={853} immediate onVisualReady={markHeroPhotoReady} visualReadyAt="display" priority sizes={editorial ? '100vw' : '(max-width: 48rem) 100vw, 42vw'} width={1280}
-                responsiveSizes={editorial ? HOME_HERO_RESPONSIVE_SIZES : undefined}
+                responsiveSizes={editorial ? homeHeroSizes(Boolean(siteProfile.home.layout)) : undefined}
                 sources={homeHeroSources(settings.data)} />
               {defaultCaption && demoGallery && heroActions.some(action => action.href === demoGallery) ? <figcaption>
                 <Link data-marketing-action="demo_public" to={demoGallery}>

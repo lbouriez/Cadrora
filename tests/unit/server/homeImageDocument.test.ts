@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HOME_IMAGE_MARKER, homeImageDocument, readHomeImageDocument } from '../../../src/server/http/homeImageDocument';
+import { homeImageDocument, readHomeImageDocument } from '../../../src/server/http/homeImageDocument';
 import { registerHomeDocumentRoutes } from '../../../src/server/routes/homeDocument';
 import type { AppEnv } from '../../../src/server/types';
 
@@ -10,7 +10,7 @@ const settings = {
   map: { centerLatitude: null, centerLongitude: null, radiusKm: null }, enabledServices: ['wedding'],
   homeGalleries: { enabled: false, limit: 6 }, analyticsMeasurementId: null, themeMode: 'both', updatedAt: '2026-11-03T00:00:00.000Z',
 };
-const template = `<html><head>${HOME_IMAGE_MARKER}</head><body>Static fallback</body></html>`;
+const template = `<html><head><meta name="cadrora-home-image" content="split"></head><body>Static fallback</body></html>`;
 afterEach(() => vi.useRealTimers());
 
 describe('optional owner-resolved Home document', () => {
@@ -20,6 +20,14 @@ describe('optional owner-resolved Home document', () => {
     expect(html).toContain('imagesizes="(max-width: 54rem) 95vw, (min-width: 82rem) 840px, 62vw"');
     expect(html).not.toContain('/home-hero-image/');
     expect(html.match(/data-home-photo-preload/gu)).toHaveLength(1);
+  });
+  it('keeps the historic full-width hint even on large screens', () => {
+    const wide = template.replace('content="split"', 'content="full-width"');
+    expect(homeImageDocument(wide, settings)).toContain('imagesizes="95vw"');
+    expect(homeImageDocument(wide, { ...settings, homeHeroImageRevision: 2,
+      homeHeroImageMediumWidth: 1280, homeHeroImageLargeWidth: 2560 })).toContain('imagesizes="95vw"');
+    const unknown = template.replace('content="split"', 'content="custom"');
+    expect(homeImageDocument(unknown, settings)).toBe(unknown);
   });
   it('hints the compiled image only after a valid settings read confirms no owner revision', () => {
     expect(homeImageDocument(template, settings)).toContain('/home-hero-image/small 640w');
