@@ -51,8 +51,7 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
   const [recoverable, setRecoverable] = useState<RecoverablePhoto[]>([]);
   const [batches, setBatches] = useState<RecoverableBatch[]>();
   const [recoveryBusy, setRecoveryBusy] = useState(false);
-  const [recoveryProgress, setRecoveryProgress] = useState(0);
-  const [recoveryNotice, setRecoveryNotice] = useState<string>();
+  const [recoveryStatus, setRecoveryStatus] = useState<string | { completed: number; total: number }>();
   const [setupError, setSetupError] = useState<string>();
   const [replacementDone, setReplacementDone] = useState(false);
   const [replacementError, setReplacementError] = useState(false);
@@ -148,11 +147,11 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
   const resolveBatch = async (batch: RecoverableBatch, action: 'finish' | 'cancel') => {
     if (!api.current || recoveryBusy) return;
     setSetupError(undefined);
-    setRecoveryNotice(undefined);
+    setRecoveryStatus(undefined);
     setRecoveryBusy(true);
     try {
       const result = await api.current.resolveBatch(batch, action);
-      setRecoveryNotice(t(action === 'finish' ? 'adminImport.batchClosed'
+      setRecoveryStatus(t(action === 'finish' ? 'adminImport.batchClosed'
         : batch.declaredPhotos ? 'adminImport.batchCancelled' : 'adminImport.emptyCancelled'));
       if (action === 'cancel' && localJournal) {
         await localJournal.clearCancelled(eventId, [result.id]).catch(() => setSetupError(t('adminImport.localCleanupFailed')));
@@ -169,18 +168,18 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
   const recover = (files: File[]) => {
     if (!api.current || recoveryBusy) return;
     setSetupError(undefined);
-    setRecoveryNotice(undefined);
-    setRecoveryProgress(0);
+    setRecoveryStatus({ completed: 0, total: recoverable.length });
     setRecoveryBusy(true);
     void recoverPendingPhotos(api.current, eventId, files, {
-      onProgress: (completed) => setRecoveryProgress(completed),
+      onProgress: (completed, total) => setRecoveryStatus({ completed, total }),
     }).then((result) => {
       setRecoverable(result.remaining);
-      setRecoveryNotice(t(result.remaining.length === 0 ? 'adminImport.recoveryComplete' :
+      setRecoveryStatus(t(result.remaining.length === 0 ? 'adminImport.recoveryComplete' :
         result.recovered === 0 ? 'adminImport.recoveryNoMatch' : 'adminImport.recoveryPartial', {
         count: result.remaining.length,
       }));
     }).catch((error: unknown) => {
+      setRecoveryStatus(undefined);
       setSetupError(t(error instanceof ImportRequestError ? importErrorKey(error) : 'adminImport.recoveryFailed'));
     }).finally(async () => {
       await refreshRecovery().catch(() => setSetupError(t('adminImport.refreshFailed')));
@@ -226,12 +225,12 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
           <p className="admin-card__description">{t('adminImport.recoveryDescription')}</p>
           <ul>{recoverable.map((photo) => <li key={photo.id}>{photo.filename}</li>)}</ul>
           {!recoveryNeedsFiles ? <Button disabled={recoveryBusy} onClick={() => recover([])}>{t('adminImport.recoveryFinalize')}</Button> : null}
-          {recoveryBusy ? <p role="status">{t('adminImport.recoveryProgress', { completed: recoveryProgress, total: recoverable.length })}</p> : null}
         </div>
       ) : null}
       {!resumableJob && !isRunning && !canResume && localJournal !== undefined && openBatches.length > 0 ?
         <RecoverableBatches batches={openBatches} busy={active} localAvailable={!!localJournal} resolve={resolveBatch} /> : null}
-      {recoveryNotice ? <p role="status">{recoveryNotice}</p> : null}
+      {recoveryStatus ? <p role="status">{typeof recoveryStatus === 'string'
+        ? recoveryStatus : t('adminImport.recoveryProgress', recoveryStatus)}</p> : null}
       {!recoveryMode || recoveryNeedsFiles ? (
         <Dropzone
           accept="image/jpeg,image/png,image/webp"

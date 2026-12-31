@@ -227,7 +227,11 @@ test('reprend au troisieme lot un journal local de 200 photos et rejette un form
   await expect(page.getByRole('button', { name: /reprendre l'importation|resume import/i })).toHaveCount(0);
   expect(cancelRequests).toBe(1);
 
+  let holdRefresh = false;
+  let releaseRefresh = () => {};
+  const refreshReady = new Promise<void>((resolve) => { releaseRefresh = resolve; });
   await page.route(`**/api/v1/admin/galleries/${eventId}/import-recovery*`, async (route) => {
+    if (holdRefresh && route.request().url().endsWith('?batches=all')) await refreshReady;
     await route.fulfill({
       body: JSON.stringify({ photos: [{
         id: 'pending-photo', filename: 'original.jpg', sourceSha256: 'a'.repeat(64),
@@ -242,8 +246,17 @@ test('reprend au troisieme lot un journal local de 200 photos et rejette un form
   await expect(page.getByText('original.jpg')).toBeVisible();
   await expect(page.locator('input[type="file"]')).toHaveCount(1);
   await expect(page.getByText(/déposez des photos ici|drop photos here/i)).toHaveCount(0);
-  await page.locator('input[type="file"]').setInputFiles({
-    buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]), mimeType: 'image/jpeg', name: 'original.jpg',
-  });
-  await expect(page.getByRole('status')).toContainText(/aucun fichier sélectionné|none of the selected files/i);
+  const picker = page.locator('input[type="file"]');
+  holdRefresh = true;
+  try {
+    const refreshing = page.waitForRequest('**/import-recovery?batches=all');
+    await picker.setInputFiles({
+      buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]), mimeType: 'image/jpeg', name: 'original.jpg',
+    });
+    await refreshing;
+    await expect(picker).toBeDisabled();
+    await expect(page.getByRole('status')).toHaveCount(1);
+    await expect(page.getByRole('status')).toContainText(/aucun fichier sélectionné|none of the selected files/i);
+  } finally { releaseRefresh(); }
+  await expect(picker).toBeEnabled();
 });
