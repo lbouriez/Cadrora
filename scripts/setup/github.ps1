@@ -69,17 +69,20 @@ function Confirm-SetupGitHubTools {
         Write-SetupBlock (Get-SetupText 'githubLogin')
         $answer = Read-SetupPrompt (Get-SetupText 'stepAction') -Default 'done' -DefaultLabel (Get-SetupText 'continueDefault')
         if ($answer -eq 'stop') { return $false }
-        # The device code and browser instructions are intentionally visible.
+        # Keep any login-time Git helper change out of the user's global file.
+        $temporaryConfig = Join-Path (Split-Path $script:SetupSession.Path) ([guid]::NewGuid().ToString('N') + '.gitconfig')
+        $previousConfig = $env:GIT_CONFIG_GLOBAL
+        $env:GIT_CONFIG_GLOBAL = $temporaryConfig
         $previousPreference = $ErrorActionPreference
         try {
             $ErrorActionPreference = 'Continue'
             & $env:CADRORA_GH_EXE auth login --hostname github.com --git-protocol https --web --scopes repo,workflow 2>&1 | ForEach-Object { Write-Host $_.ToString() }
-        } finally { $ErrorActionPreference = $previousPreference }
+        } finally {
+            $ErrorActionPreference = $previousPreference
+            $env:GIT_CONFIG_GLOBAL = $previousConfig
+            if (Test-Path -LiteralPath $temporaryConfig) { Remove-Item -LiteralPath $temporaryConfig -Force }
+        }
     }
-    $previousPreference = $ErrorActionPreference
-    try { $ErrorActionPreference = 'Continue'; & $env:CADRORA_GH_EXE auth setup-git --hostname github.com *> $null; $gitAuthStatus = $LASTEXITCODE }
-    finally { $ErrorActionPreference = $previousPreference }
-    if ($gitAuthStatus -ne 0) { throw (Get-SetupText 'githubPermissions') }
     return $true
 }
 
@@ -169,6 +172,7 @@ function Open-SetupGitHubRun {
 
 function Test-SetupInstanceTarget {
     param([string]$Root, [string]$Node, [string]$Instance, [string]$Hostname)
+    $script:SetupResourcePlan = ''
     Push-Location $Root
     try { Invoke-SetupCommand $Node @('scripts/setup/instancePreflight.mjs', '--instance', $Instance, '--hostname', $Hostname, '--confirm') }
     finally { Pop-Location }
@@ -199,14 +203,14 @@ function Invoke-SetupGitHubPublication {
         }
         if (-not $run) {
             $prepared = Invoke-SetupGitHubHelper $Root $Node 'prepare' $config
+            Test-SetupInstanceTarget $Root $Node $Instance $Hostname
             Write-SetupBlock ((Get-SetupText 'githubSummary') -f $config.repository, $config.branch, $config.profile, $Hostname, $config.environment)
             if ($prepared.ContainsKey('completed') -and @($prepared.completed).Count -gt 0) {
                 Write-SetupText (Get-SetupText 'githubCompleted')
                 foreach ($step in $prepared.completed) { Write-SetupText $step }
             }
             foreach ($file in $prepared.files) { Write-SetupText $file }
-            $approval = Read-SetupPrompt (Get-SetupText 'githubConfirm') -Default 'PUBLISH' -DefaultLabel (Get-SetupText 'githubPublishDefault')
-            if ($approval -ne 'PUBLISH') { Write-SetupText (Get-SetupText 'paused'); return $false }
+            if (-not (Confirm-SetupPublication $Hostname $Cloud.Account $Instance)) { return $false }
             Add-SetupEvent 'decision' 'github-publication' 'approved'
             Test-SetupInstanceTarget $Root $Node $Instance $Hostname
             Write-SetupBlock (Get-SetupText 'githubConfiguring')
@@ -227,8 +231,9 @@ function Invoke-SetupGitHubPublication {
                 $settings = Invoke-SetupGitHubHelper $Root $Node 'settings' $config
                 if ($settings.changed) {
                     Write-SetupBlock (Get-SetupText 'githubKeysChanged') -Accent Yellow
-                    $answer = Read-SetupPrompt (Get-SetupText 'githubKeysConfirm') -Default 'PUBLISH' -DefaultLabel (Get-SetupText 'githubPublishDefault')
-                    if ($answer -ne 'PUBLISH') { Write-SetupText (Get-SetupText 'paused'); return $false }
+                    Test-SetupInstanceTarget $Root $Node $Instance $Hostname
+                    Write-SetupBlock ((Get-SetupText 'githubRepositoryReady') -f $config.repository, $config.branch)
+                    if (-not (Confirm-SetupPublication $Hostname $Cloud.Account $Instance)) { return $false }
                     Add-SetupEvent 'decision' 'github-key-refresh' 'approved'
                     Test-SetupInstanceTarget $Root $Node $Instance $Hostname
                     $run = Invoke-SetupGitHubHelper $Root $Node 'refresh' $config
@@ -244,6 +249,8 @@ function Invoke-SetupGitHubPublication {
                 if ($answer -eq '2') { Open-SetupGitHubRun $run.url; continue }
                 if ($answer -eq '3') {
                     Test-SetupInstanceTarget $Root $Node $Instance $Hostname
+                    Write-SetupBlock ((Get-SetupText 'githubRepositoryReady') -f $config.repository, $config.branch)
+                    if (-not (Confirm-SetupPublication $Hostname $Cloud.Account $Instance)) { return $false }
                     Invoke-SetupGitHubHelper $Root $Node 'configure' $config | Out-Null
                     $run = Invoke-SetupGitHubHelper $Root $Node 'retry' $config; $polls = 0; continue
                 }

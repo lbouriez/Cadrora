@@ -17,7 +17,7 @@ function Assert-Test([bool]$Condition, [string]$Message) { if (-not $Condition) 
 function Write-Host { param($Object, $ForegroundColor) $script:screen.Add([string]$Object) }
 function Read-Host { param($Prompt) if (-not $script:answers.Count) { throw "Unexpected prompt: $Prompt" }; return $script:answers.Dequeue() }
 function Confirm-SetupGitHubTools { param($Node) return $true }
-function Invoke-SetupCommand { param($Command, $Arguments) $script:calls.Add('native:' + ($Arguments -join ' ')) }
+function Invoke-SetupCommand { param($Command, $Arguments) $script:SetupResourcePlan = 'target:free:create:false'; $script:calls.Add('native:' + ($Arguments -join ' ')) }
 function Invoke-SetupGitHubHelper {
     param($Root, $Node, $Action, $Request)
     $script:calls.Add($Action)
@@ -67,8 +67,11 @@ try {
     Assert-Test (-not (Invoke-SetupGitHubPublication $temporary $env:CADRORA_TEST_NODE $cloud 'my-studio' 'photos.example.com')) 'STOP published the site.'
     Assert-Test (-not $script:calls.Contains('configure') -and -not $script:calls.Contains('publish')) 'STOP mutated GitHub.'
     $script:answers.Enqueue('')
+    Assert-Test (-not (Invoke-SetupGitHubPublication $temporary $env:CADRORA_TEST_NODE $cloud 'my-studio' 'photos.example.com')) 'Enter published.'
+    Assert-Test (-not $script:calls.Contains('configure') -and -not $script:calls.Contains('publish')) 'Enter mutated GitHub.'
+    $script:answers.Enqueue('photos.example.com')
     Assert-Test (-not (Invoke-SetupGitHubPublication $temporary $env:CADRORA_TEST_NODE $cloud 'my-studio' 'photos.example.com')) 'Missing HTTPS was marked ready.'
-    Assert-Test ($script:calls.Contains('configure') -and $script:calls.Contains('publish')) 'Enter did not configure and publish.'
+    Assert-Test ($script:calls.Contains('configure') -and $script:calls.Contains('publish')) 'Hostname confirmation did not publish.'
     $script:calls.Clear()
     Stop-SetupSession
     Start-SetupSession $directory 'my-studio'
@@ -90,7 +93,7 @@ try {
     $script:answers.Enqueue('STOP')
     Assert-Test (-not (Invoke-SetupGitHubPublication $temporary $env:CADRORA_TEST_NODE $cloud 'my-studio' 'photos.example.com')) 'Key refresh ignored STOP.'
     Assert-Test (-not $script:calls.Contains('refresh')) 'STOP wrote new keys.'
-    $script:answers.Enqueue('')
+    $script:answers.Enqueue('photos.example.com')
     Assert-Test (Invoke-SetupGitHubPublication $temporary $env:CADRORA_TEST_NODE $cloud 'my-studio' 'photos.example.com') 'Approved key refresh did not finish.'
     Assert-Test ($script:calls.Contains('refresh')) 'New keys were ignored after the first push.'
     Assert-Test ($script:SetupSession.State.publication.proof -eq 'refreshed-deployment|domain') 'Approved new attempt did not update deployment proof.'

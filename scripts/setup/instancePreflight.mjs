@@ -52,7 +52,7 @@ export async function checkInstallation({ target, environment = process.env, wor
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     const { host, plan } = await checkInstallation({ target: parseInstanceArguments(process.argv.slice(2)) });
-    process.stdout.write('CADRORA_TARGET:' + (host.domainId ? 'attached' : 'free') + ':' + (plan.fresh ? 'create' : 'reuse') + ':' + String(plan.faces) + '\n');
+    process.stdout.write('CADRORA_PROGRESS:target:' + (host.domainId ? 'attached' : 'free') + ':' + (plan.fresh ? 'create' : 'reuse') + ':' + String(plan.faces) + '\n');
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : 'Installation preflight failed.'}\n`);
     process.exitCode = 1;

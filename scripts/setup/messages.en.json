@@ -29,8 +29,8 @@
   "token": "Paste your Cloudflare API key (hidden input).\nOther choices: open for the page, stop to resume later.",
   "turnstile": "Paste the Turnstile Secret key (hidden input).",
   "invalid": "Please enter a value in the format shown.",
-  "summary": "READY TO INSTALL\n\nWebsite       : https://{0}\nAccount       : {1}\nInstallation  : {2}\n\nThe installer will set up the tools, prepare storage, publish this website and create your administrator password.\n\nNext: check that the website opens and guide you through your first sign-in.\n\nCloudflare usage can incur charges. Only the address above will be installed.",
-  "confirm": "Start installation now?\nPress Enter to begin, or type STOP to resume later.",
+  "summary": "PUBLISH FROM THIS PC\nWebsite https://{0}\nAccount {1}\nInstallation {2}\nSource folder {3}\nThis folder will be built and deployed to Cloudflare without pushing to GitHub.",
+  "confirm": "To publish, type {0} exactly, without https://. Enter saves the plan and pauses publication.",
   "reserved": "This installation name belongs to a maintained site profile. Use that site's deployment instructions.",
   "targetChanged": "This installation is already pinned to another hostname or account. Use its original target or a new installation name.",
   "testKeys": "Local Turnstile test keys cannot be used for a real deployment.",
@@ -111,5 +111,13 @@
   "rotateAfterSetup": "If the initial token grants Workers Admin, replace it with -ReplaceToken. After a successful release with reduced permissions, revoke the initial token.",
   "widgetTokenHelp": "VERIFY TURNSTILE\nCloudflare does not accept account tokens for this check. Create a short-lived user token with only Turnstile Read on this account. It is used once, never saved or sent to GitHub. Revoke it after verification.",
   "widgetToken": "Paste the temporary user token to verify Turnstile.",
-  "widgetTokenInvalid": "The temporary user token needs Turnstile Read on this account. Retry with a valid user token."
+  "widgetTokenInvalid": "The temporary user token needs Turnstile Read on this account. Retry with a valid user token.",
+  "pcWarning": "PUBLISH FROM THIS PC\nThis path deploys a live site on Cloudflare. It does not configure GitHub. To try Cadrora on this computer only, use npm run setup:local.",
+  "plan_free": "free, first attachment",
+  "plan_attached": "already attached to this installation",
+  "plan_create": "create",
+  "plan_reuse": "verified reuse",
+  "plan_faces_false": "off, no models or index",
+  "plan_faces_true": "on, private model storage and Vectorize index",
+  "publicationPlan": "BEFORE PUBLISHING\nHost {0}\nCloudflare account {1}\nWorker and D1 cadrora-{2}\nPrivate media cadrora-{2}-media\nDomain {3}\nResources {4}\nFace search {5}\n\nCloudflare will apply migrations and publish the Worker and its secrets. Storage, requests and optional services above included usage may incur charges. Access remains valid until expiry or revocation."
 }

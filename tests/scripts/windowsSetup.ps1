@@ -102,6 +102,7 @@ function Invoke-SetupCommand {
     param([string]$Command, [string[]]$Arguments)
     $line = $Arguments -join ' '
     $script:commands.Add($line)
+    if ($line -like 'scripts/setup/instancePreflight.mjs*') { $script:SetupResourcePlan = 'target:free:create:false' }
     if ($line -eq 'ci') {
         Assert-SetupTest (-not $env:CLOUDFLARE_API_TOKEN) 'Private token reached npm installation.'
         if ($script:installFailures -gt 0) {
@@ -132,7 +133,7 @@ $oldDemo = $env:CADRORA_SEED_DEMO
 $oldPath = $env:PATH
 $oldLocation = (Get-Location).Path
 try {
-    Invoke-CadroraSetup -Local -Root $fixture -Language en -Diagnose
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en -Diagnose
     Assert-SetupTest (-not (Test-Path (Join-Path $fixture '.artifacts'))) 'Diagnostic wrote state.'
     Assert-SetupTest ($script:pages.Count -eq 0 -and $script:requests.Count -eq 0) 'Diagnostic contacted provider.'
     # Real Windows locks; only the waiting is shortened for offline tests.
@@ -188,7 +189,7 @@ try {
         Remove-Item Function:\Start-Sleep
     }
     Queue-Answers @('test-studio', 'photos.example.com', 'stop')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     $progress = Read-Progress
     Assert-SetupTest ($progress.answers.hostname -eq 'photos.example.com' -and $progress.steps.account.status -eq 'stopped') 'Stop did not save answers/checkpoint.'
     Assert-SetupTest ($script:commands.Count -eq 0) 'Stop ran a command.'
@@ -199,13 +200,13 @@ try {
     $env:CADRORA_SEED_DEMO = 'true'
     $initialFingerprint = Get-SetupSourceFingerprint $fixture
     $script:failCommand = 'run test -- --maxWorkers=2'
-    Queue-Answers @('test-studio', '', 'ouvrir', 'https://dash.cloudflare.com/', ('https://dash.cloudflare.com/' + ('a' * 32) + '/domains/overview?view=list'), '', '', 'private-token', '', '', 'public-site-key', 'private-turnstile', '')
-    try { Invoke-CadroraSetup -Local -Root $fixture -Language en; throw 'Expected command failure' }
+    Queue-Answers @('test-studio', '', 'ouvrir', 'https://dash.cloudflare.com/', ('https://dash.cloudflare.com/' + ('a' * 32) + '/domains/overview?view=list'), '', '', 'private-token', '', '', 'public-site-key', 'private-turnstile')
+    try { Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en; throw 'Expected command failure' }
     catch { Assert-SetupTest ($_.Exception.Message -eq 'Simulated command failure') $_.Exception.Message }
     $progress = Read-Progress
     Assert-SetupTest ($progress.steps.tests.status -eq 'failed' -and $progress.steps.check.status -eq 'completed') 'Failure lost successful previous steps.'
     Assert-SetupTest ($progress.answers.accountId -eq ('a' * 32)) 'Account answer not recorded.'
-    Assert-SetupTest (@($progress.history | Where-Object { $_.name -eq 'deploy-confirmation' -and $_.value -eq 'DEPLOY' }).Count -eq 1) 'Enter did not approve the displayed deployment default.'
+    Assert-SetupTest (@($progress.history | Where-Object { $_.name -eq 'deploy-confirmation' }).Count -eq 0) 'A failed local check recorded publication approval.'
     Assert-SetupTest ($progress.history.Count -gt 10) 'Decision/status history missing.'
     $instanceDirectory = Join-Path $fixture '.artifacts/instances/test-studio'
     $directoryAcl = Get-Acl -LiteralPath $instanceDirectory
@@ -227,80 +228,84 @@ try {
     Reset-Observations
 
     $script:failCommand = ''
-    Queue-Answers @('test-studio', 'stop')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Queue-Answers @('test-studio', '')
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
+    Assert-SetupTest (-not ($script:commands -like 'scripts/instances/*')) 'Enter published from the PC.'
+    Reset-Observations
+    Queue-Answers @('test-studio', 'photos.example.com', 'stop')
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     Assert-SetupTest ($script:pages.Count -eq 1 -and $script:pages[0] -eq 'https://photos.example.com/admin/login') 'First sign-in did not open.'
-    Assert-SetupTest (($script:commands -join '|') -eq 'run test -- --maxWorkers=2|scripts/setup/instancePreflight.mjs --instance test-studio --hostname photos.example.com --confirm|scripts/instances/deploy.mjs --instance test-studio --hostname photos.example.com --confirm') 'Resume replayed successful work or skipped failed work.'
+    Assert-SetupTest (($script:commands -join '|') -eq 'scripts/setup/instancePreflight.mjs --instance test-studio --hostname photos.example.com --confirm|scripts/instances/deploy.mjs --instance test-studio --hostname photos.example.com --confirm') 'Resume replayed successful work or skipped failed work.'
     Assert-SetupTest ((Read-Progress).steps.deployment.status -eq 'completed') 'Deployment not marked complete after verification.'
     Assert-SetupTest ((Read-Progress).steps.'first-login'.status -eq 'stopped') 'Stopping at sign-in falsely completed setup.'
     Reset-Observations
     Queue-Answers @('test-studio', 'password', '')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     Assert-SetupTest ($script:commands.Count -eq 1) 'Resuming first sign-in republished the website.'
     Assert-SetupTest ($script:pages.Contains('notepad.exe')) 'Password-file helper did not open Notepad.'
     Assert-SetupTest ((Read-Progress).steps.'first-login'.status -eq 'completed') 'User-confirmed first sign-in was not saved.'
     Reset-Observations
     Queue-Answers @('test-studio')
-    Invoke-CadroraSetup -Local -Root $fixture -Language fr
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language fr
     Assert-SetupTest ($script:commands.Count -eq 1 -and $script:commands[0] -like 'scripts/setup/instancePreflight*') 'Completed deployment was repeated.'
     Assert-SetupTest ($script:requests.Count -ge 5) 'Resume trusted completed flags without remote reads.'
     Reset-Observations
 
     $script:r2Ready = $false
     Queue-Answers @('test-studio', '')
-    Invoke-CadroraSetup -Local -Root $fixture -Language fr
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language fr
     Assert-SetupTest ($script:pages.Count -eq 1 -and $script:pages[0] -like '*/r2/overview') 'Missing R2 access was skipped.'
     Reset-Observations
     $script:zoneStates.Enqueue('pending'); $script:zoneStates.Enqueue('active')
     Queue-Answers @('test-studio', '2', '1')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     Assert-SetupTest (@((Read-Progress).history | Where-Object { $_.name -eq 'domain' -and $_.value -eq 'failed' }).Count -gt 0) 'Domain failure not recorded.'
     Reset-Observations
     $script:providerFails = $true
     Queue-Answers @('test-studio', 'stop')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     Assert-SetupTest ($script:commands.Count -eq 0) 'Provider outage proceeded to deployment.'
     $script:providerFails = $false
     Reset-Observations
 
     $script:deploymentId = '22222222-2222-2222-2222-222222222222'
     Queue-Answers @('test-studio', 'STOP')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     Assert-SetupTest ($script:commands.Count -eq 1) 'External deployment overwritten without confirmation.'
     Reset-Observations
-    Queue-Answers @('test-studio', 'DEPLOY', 'done')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Queue-Answers @('test-studio', 'photos.example.com', 'done')
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     Assert-SetupTest ($script:commands.Count -eq 2) 'Explicit redeployment did not repair changed provider state.'
     Reset-Observations
     $script:dependenciesReady = $false
     $script:installFailures = 1
     Queue-Answers @('test-studio', '0')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     Assert-SetupTest (($script:commands -join '|') -eq 'ci') 'Stopped dependency repair continued to deployment.'
     Assert-SetupTest ((Read-Progress).steps.dependencies.evidence -eq 'dependenciesLocked') 'Locked tools did not get specific recovery instructions.'
     Reset-Observations
     $script:installFailures = 1; $script:installFailureCode = -4048
     Queue-Answers @('test-studio', '')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     Assert-SetupTest (@($script:commands | Where-Object { $_ -eq 'ci' }).Count -eq 2) 'Enter did not retry a blocked install in place.'
     Assert-SetupTest (-not $script:commands.Contains('run check')) 'Dependency retry replayed unrelated successful work.'
     Reset-Observations
     $script:dependenciesReady = $false
     $script:installFailures = 1; $script:installFailureCode = 1
     Queue-Answers @('test-studio', '0')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     Assert-SetupTest ((Read-Progress).steps.dependencies.evidence -eq 'dependenciesFailed') 'An unrelated npm error was mislabeled as a file lock.'
     Reset-Observations
     $script:dependenciesReady = $false
     Queue-Answers @('test-studio')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     Assert-SetupTest ($script:commands.Contains('ci')) 'Missing dependencies were skipped from stale status.'
     Reset-Observations
 
     Set-Content -LiteralPath (Join-Path $fixture 'src/change.ts') 'export const changed = true;'
     $script:deployProofFails = $true
-    Queue-Answers @('test-studio', 'DEPLOY')
-    try { Invoke-CadroraSetup -Local -Root $fixture -Language en; throw 'Expected verification failure' }
+    Queue-Answers @('test-studio', 'photos.example.com')
+    try { Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en; throw 'Expected verification failure' }
     catch { Assert-SetupTest ($_.Exception.Message -like '*could not be verified*') $_.Exception.Message }
     Assert-SetupTest ($script:commands.Contains('run check') -and $script:commands.Contains('run test -- --maxWorkers=2')) 'Changed source reused stale validation.'
     Assert-SetupTest ((Read-Progress).steps.deployment.status -eq 'failed') 'Verification failure not checkpointed.'
@@ -310,13 +315,13 @@ try {
     $script:deployProofFails = $false
     $script:websiteReady = $false
     Queue-Answers @('test-studio', 'stop')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     Assert-SetupTest ($script:commands.Count -eq 0) 'Pending proof recovery republished changed local files.'
     Assert-SetupTest (-not (Read-Progress).publication.proof) 'Stopping HTTPS checks lost verification-only resume.'
     Reset-Observations
     $script:websiteReady = $true
     Queue-Answers @('test-studio', '')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     Assert-SetupTest ($script:commands.Count -eq 0) 'Verification retry republished completed work.'
     Assert-SetupTest ((Read-Progress).publication.proof.EndsWith(('d' * 38))) 'Opaque Cloudflare domain ID was rejected.'
     # The recovered release is the previously published source, not the local edit.
@@ -328,16 +333,16 @@ try {
     $encrypted.token = 'invalid-ciphertext'
     Write-SetupJson $secretsPath $encrypted
     Queue-Answers @('test-studio', 'private-token')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
-    Assert-SetupTest ($script:pages.Count -eq 1 -and $script:pages[0] -like '*/api-tokens?*') 'Lost key restarted unrelated steps.'
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
+    Assert-SetupTest ($script:pages.Count -eq 1 -and $script:pages[0] -like '*/settings/api-tokens') 'Lost key restarted unrelated steps.'
     Reset-Observations
     $script:turnstileSecret = 'rotated-private-key'
-    Queue-Answers @('test-studio', '5', 'done', '', 'rotated-private-key', 'DEPLOY', 'done')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en
+    Queue-Answers @('test-studio', '5', 'done', '', 'rotated-private-key', 'photos.example.com', 'done')
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en
     Assert-SetupTest ($script:pages.Count -eq 2 -and $script:pages[0] -like '*/turnstile') 'Rotated widget not repaired.'
     Reset-Observations
     Queue-Answers @('test-studio', 'private-token')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en -ReplaceToken
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en -ReplaceToken
     Assert-SetupTest ($script:pages.Count -eq 1 -and $script:commands.Count -eq 1) 'ReplaceToken restarted completed work.'
     Reset-Observations
 
@@ -384,7 +389,7 @@ try {
                 Queue-Answers @('', 'private-token')
                 Assert-SetupTest (Confirm-SetupCloudflareStep $step $testCloud 'photos.example.com' 'https://dash.cloudflare.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/turnstile') 'Enter did not recover the API key rejection.'
                 Assert-SetupTest ($script:prompts[$promptCount] -eq '  >') 'API rejection did not offer a clear default action.'
-                Assert-SetupTest ($script:pages.Count -eq $pageCount + 1 -and $script:pages[$pageCount] -like '*/api-tokens?*') 'API rejection opened the widget instead of the token form.'
+                Assert-SetupTest ($script:pages.Count -eq $pageCount + 1 -and $script:pages[$pageCount] -like '*/settings/api-tokens') 'API rejection opened the widget instead of the token form.'
                 Assert-SetupTest ([object]::ReferenceEquals($widgetSecret, $testCloud.Turnstile) -and $testCloud.SiteKey -eq 'public-site-key') 'API-key recovery changed the widget keys.'
             }
             $script:tokenRejections = 1
@@ -402,7 +407,8 @@ try {
             Assert-SetupTest ([object]::ReferenceEquals($savedToken, $testCloud.Token)) 'Stopping replaced the active token.'
             Assert-SetupTest ((Get-Content $secretsPath -Raw) -eq $savedSecrets) 'Navigation was saved as a private key.'
             $script:failCommand = 'provider-write'; $script:failOnce = $true
-            Queue-Answers @('token', 'ouvrir', 'replacement-token')
+            $script:SetupResourcePlan = 'target:attached:reuse:false'
+            Queue-Answers @('token', 'ouvrir', 'replacement-token', 'photos.example.com')
             Assert-SetupTest (Invoke-SetupCloudCommand 'deployment' $env:CADRORA_TEST_NODE @('provider-write') $testCloud 'photos.example.com') 'Token replacement did not recover a write failure.'
             Assert-SetupTest ($env:CLOUDFLARE_API_TOKEN -eq 'replacement-token') 'Replacement API key did not reach the retry.'
             Assert-SetupTest ($script:SetupSession.State.deploymentStarted) 'Write attempt did not fence target editing.'
@@ -445,7 +451,7 @@ try {
     Stop-SetupSession
 
     Queue-Answers @('legacy-site', 'photos.example.com', 'stop')
-    Invoke-CadroraSetup -Local -Root $fixture -Language en -EditAnswers
+    Invoke-CadroraSetup -PublishFromPC -Root $fixture -Language en -EditAnswers
     $corrected = Get-Content (Join-Path $legacyDirectory 'progress.json') -Raw | ConvertFrom-Json
     Assert-SetupTest ($corrected.answers.hostname -eq 'photos.example.com' -and $corrected.steps.account.status -eq 'stopped') 'EditAnswers did not reenter target setup.'
 

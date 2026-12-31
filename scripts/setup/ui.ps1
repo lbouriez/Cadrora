@@ -88,5 +88,7 @@ function Show-SetupPreview {
     Write-SetupBlock (Get-SetupText 'tokenRecoveryAction')
     Write-SetupQuestion (Get-SetupText 'recoveryChoice') '1'
     Write-SetupBlock ((Get-SetupText 'githubSummary') -f 'photographe/Cadrora', 'main', 'mon-studio', 'photos.exemple.fr', 'mon-studio-production')
-    Write-SetupQuestion (Get-SetupText 'githubConfirm') (Get-SetupText 'githubPublishDefault')
+    Write-SetupBlock ((Get-SetupText 'publicationPlan') -f 'photos.exemple.fr', ('a' * 32), 'mon-studio',
+        (Get-SetupText 'plan_free'), (Get-SetupText 'plan_create'), (Get-SetupText 'plan_faces_false')) -Accent Yellow
+    Write-SetupQuestion ((Get-SetupText 'confirm') -f 'photos.exemple.fr') (Get-SetupText 'githubPublishDefault')
 }

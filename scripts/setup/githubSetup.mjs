@@ -26,9 +26,18 @@ export function githubRepository(remote) {
 }
 
 export function nativeRunner(command, args, options) {
+  const environment = { ...process.env, GH_PROMPT_DISABLED: '1', GH_DEBUG: '', GIT_TERMINAL_PROMPT: '0' };
+  for (const name of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY', 'ADMIN_SECRET_HASH', 'AUTH_PEPPER', 'TURNSTILE_SECRET_KEY']) delete environment[name];
+  if (['ls-remote', 'push'].includes(args[0])) {
+    // Reset inherited helpers for this command and github.com only. Nothing
+    // is written to the user's Git configuration.
+    Object.assign(environment, { GIT_CONFIG_COUNT: '2',
+      GIT_CONFIG_KEY_0: 'credential.https://github.com.helper', GIT_CONFIG_VALUE_0: '',
+      GIT_CONFIG_KEY_1: 'credential.https://github.com.helper', GIT_CONFIG_VALUE_1: '!gh auth git-credential' });
+  }
   const result = spawnSync(command, args, { cwd: options.root, encoding: 'utf8', windowsHide: true,
     input: options.input, timeout: 120_000, maxBuffer: 4 * 1024 * 1024,
-    env: { ...process.env, GH_PROMPT_DISABLED: '1', GH_DEBUG: '', GIT_TERMINAL_PROMPT: '0' } });
+    env: environment });
   return { code: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '', errorCode: result.error?.code };
 }
 

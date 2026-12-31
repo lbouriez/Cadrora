@@ -29,8 +29,8 @@
   "token": "Collez votre clé API Cloudflare (saisie masquée).\nAutres choix : ouvrir pour la page, stop pour reprendre plus tard.",
   "turnstile": "Collez la Secret key de Turnstile (saisie masquée).",
   "invalid": "Veuillez respecter le format indiqué.",
-  "summary": "PRÊT À INSTALLER\n\nSite          : https://{0}\nCompte        : {1}\nInstallation  : {2}\n\nL'assistant va installer les outils, préparer le stockage, publier ce site et créer votre mot de passe administrateur.\n\nEnsuite : vérifier l'ouverture du site et vous guider pour la première connexion.\n\nL'utilisation de Cloudflare peut entraîner des frais. Seule l'adresse ci-dessus sera installée.",
-  "confirm": "Lancer l'installation maintenant ?\nAppuyez sur Entrée pour commencer, ou tapez STOP pour reprendre plus tard.",
+  "summary": "PUBLIER DEPUIS CE PC\nSite https://{0}\nCompte {1}\nInstallation {2}\nDossier source {3}\nCe dossier sera compilé et publié sur Cloudflare sans envoi à GitHub.",
+  "confirm": "Pour publier, retapez exactement {0} sans https://. Entrée conserve le plan et suspend la publication.",
   "reserved": "Ce nom d'installation appartient à un profil maintenu. Utilisez ses instructions de déploiement.",
   "targetChanged": "Cette installation est déjà associée à un autre domaine ou compte. Utilisez sa cible d'origine ou un nouveau nom d'installation.",
   "testKeys": "Les clés Turnstile de test local ne peuvent pas servir à un déploiement réel.",
@@ -111,5 +111,13 @@
   "rotateAfterSetup": "Si votre premier jeton accorde Workers Admin, remplacez-le avec -ReplaceToken. Après une publication réussie avec les droits réduits, révoquez le jeton initial.",
   "widgetTokenHelp": "VÉRIFIER LE WIDGET TURNSTILE\nCloudflare ne prend pas en charge les jetons de compte pour ce contrôle. Créez un jeton utilisateur temporaire avec uniquement Turnstile Read sur ce compte. Il servira une seule fois, sans sauvegarde ni envoi à GitHub. Révoquez-le après le contrôle.",
   "widgetToken": "Collez le jeton utilisateur temporaire pour vérifier Turnstile.",
-  "widgetTokenInvalid": "Le jeton temporaire doit autoriser Turnstile Read sur ce compte. Réessayez avec un jeton utilisateur valide."
+  "widgetTokenInvalid": "Le jeton temporaire doit autoriser Turnstile Read sur ce compte. Réessayez avec un jeton utilisateur valide.",
+  "pcWarning": "PUBLIER DEPUIS CE PC\nCe parcours publie réellement sur Cloudflare. Il ne configure pas GitHub. Pour essayer Cadrora sur cet ordinateur uniquement, utilisez npm run setup:local.",
+  "plan_free": "libre, rattachement initial",
+  "plan_attached": "déjà rattaché à cette installation",
+  "plan_create": "création",
+  "plan_reuse": "réutilisation vérifiée",
+  "plan_faces_false": "désactivée, sans modèles ni index",
+  "plan_faces_true": "activée, stockage privé des modèles et index Vectorize",
+  "publicationPlan": "AVANT DE PUBLIER\nHôte {0}\nCompte Cloudflare {1}\nWorker et D1 cadrora-{2}\nMédias privés cadrora-{2}-media\nDomaine {3}\nRessources {4}\nRecherche faciale {5}\n\nCloudflare appliquera les migrations puis publiera le Worker et ses secrets. L’utilisation du stockage, des requêtes et des options au-delà des franchises peut être facturée. Les accès restent valables jusqu’à leur expiration ou révocation."
 }
