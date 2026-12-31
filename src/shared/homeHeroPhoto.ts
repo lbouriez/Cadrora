@@ -1,8 +1,10 @@
 import type { HomeHeroCopy, SiteSettings } from './schemas/site';
 
-/** Full-width on phones. A 3:2 desktop photo cropped into a 560px tall frame needs 840 source pixels.
- * The preload and renderer must use identical candidates AND sizes for cache reuse. */
-export const HOME_HERO_RESPONSIVE_SIZES = '(max-width: 54rem) 95vw, (min-width: 82rem) 840px, 62vw';
+/** Shared by the document hint and the rendered photo. Preserve the 5% tolerance
+ * for full-width covers. Only split covers shrink to a column on wide screens. */
+export function homeHeroSizes(split: boolean) {
+  return split ? '(max-width: 54rem) 95vw, (min-width: 82rem) 840px, 62vw' : '95vw';
+}
 
 export function homeHeroSources(settings?: Pick<SiteSettings,
   'homeHeroImageRevision' | 'homeHeroImageMediumWidth' | 'homeHeroImageLargeWidth'>) {

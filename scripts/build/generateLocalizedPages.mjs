@@ -1,10 +1,14 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { buildMetadata, loadSiteProfile } from '../sites/loadProfile.mjs';
+import { buildMetadata } from '../sites/loadProfile.mjs';
+import { selectedSite } from './siteDefinition.mjs';
 import startupCopy from '../../src/shared/i18n/publicStartup.json' with { type: 'json' };
 
-const site = loadSiteProfile(process.env.CADRORA_SITE?.trim() || 'cadrora');
+const { profile: site, site: definition } = await selectedSite();
+// The legacy manifest value enables the hint. The rendered layout determines its size.
+const homeImageMarker = site.homeImagePreload === 'full-width'
+  ? `<meta name="cadrora-home-image" content="${definition.home.layout ? 'split' : 'full-width'}">` : '';
 const hasExplicitPages = Boolean(site.document.pages);
 Object.assign(site.document, buildMetadata(site, process.env.CADRORA_HOSTNAME));
 const output = 'dist/client';
@@ -72,7 +76,7 @@ function documentFor(language, page, path) {
   return shell.replace(/(<html\b[^>]*\blang=")[^"]*(")/u, `$1${language}$2`)
     .replace(/<title>[^<]*<\/title>/u, () => `<title>${title}</title>`)
     .replace(/(<meta\s+name="description"\s+content=")[^"]*("\s*\/>)/u, (_, start, end) => start + description + end)
-    .replace('</head>', () => `${metadata}${page === 'home' && site.homeImagePreload === 'full-width' ? '<meta name="cadrora-home-image" content="full-width">' : ''}\n  </head>`)
+    .replace('</head>', () => `${metadata}${page === 'home' ? homeImageMarker : ''}\n  </head>`)
     .replace('<div id="root"></div>', () => `<div id="root">${fallback}</div>`);
 }
 
