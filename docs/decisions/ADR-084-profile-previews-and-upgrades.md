@@ -4,7 +4,7 @@ Implemented locally for maintainer review. Extends [ADR-013](ADR-013-site-profil
 
 ## Pinned targets
 
-An explicit deployment pin reserves the exact instance and hostname independently for its profile. That profile requires the complete pair. Every other profile must leave both identifiers free. The Windows wizard runs the same local validator after collecting the destination and before requesting Cloudflare account details. The GitHub preparation, installation preflight and deploy command check the target again before contacting providers about it. Live domain, ownership, release and credential checks remain mandatory.
+An explicit deployment pin reserves the exact instance and hostname independently for its profile. That profile requires the complete pair. Every other profile must leave both identifiers free. The Windows wizard reads the local profile inventory and runs the same validator after collecting the destination, before GitHub login or Cloudflare account details. The GitHub preparation, installation preflight and deploy command check the target again before contacting providers about it. Live domain, ownership, release and credential checks remain mandatory.
 
 ## Raw Worker identity
 

@@ -75,10 +75,10 @@ function Read-SetupPrompt {
 
 function Show-SetupPreview {
     Write-SetupBlock ((Get-SetupText 'previewTitle') + "`n" + (Get-SetupText 'previewHelp'))
-    Write-SetupBlock (Get-SetupText 'githubTools')
-    Write-SetupBlock ((Get-SetupText 'githubRepositoryReady') -f 'photographe/Cadrora', 'main')
     Write-SetupBlock (Get-SetupText 'profileChoose')
     Write-SetupQuestion (Get-SetupText 'recoveryChoice') '1'
+    Write-SetupBlock (Get-SetupText 'githubTools')
+    Write-SetupBlock ((Get-SetupText 'githubRepositoryReady') -f 'photographe/Cadrora', 'main')
     Write-SetupBlock (Get-SetupText 'accountStep')
     Write-SetupQuestion (Get-SetupText 'account')
     Write-SetupBlock ((Get-SetupText 'turnstileStep') -f 'photos.exemple.fr', 'mon-studio')

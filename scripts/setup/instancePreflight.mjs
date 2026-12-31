@@ -5,7 +5,7 @@ import { inspectResources } from '../instances/resources.mjs';
 import { inspectHostname } from '../instances/domain.mjs';
 import { checkInstanceUpgrade } from '../release/migrationSafety.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
-import { assertManifestTarget, assertSiteTarget, instanceResourceNames, parseInstanceArguments, pendingIdentity, readInitialSettings, validateInstanceTarget } from '../instances/instanceConfig.mjs';
+import { assertManifestTarget, assertSiteTarget, instanceResourceNames, parseInstanceArguments, pendingIdentity, readInitialSettings } from '../instances/instanceConfig.mjs';
 
 // Keep the wire format in sync with src/server/auth/password.ts. Existing
 // credentials may have a longer salt than the default 32 bytes.
@@ -52,14 +52,14 @@ export async function checkInstallation({ target, environment = process.env, wor
   const accountId = environment.CLOUDFLARE_ACCOUNT_ID;
   const token = environment.CLOUDFLARE_API_TOKEN;
   validateTurnstileKeys(environment);
+  const selected = { ...target, profile: environment.CADRORA_SITE?.trim() || 'studio' };
+  const site = checkTarget(selected.profile, selected, workspace);
   const directory = resolve(workspace, '.artifacts', 'instances', target.instance);
   const credentialPath = resolve(directory, 'admin-credentials.env');
   const hasCredentials = existsSync(credentialPath);
   const credentials = hasCredentials && validateSavedCredentials(readFileSync(credentialPath, 'utf8'));
   const path = resolve(directory, 'manifest.json');
   const manifest = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined;
-  const selected = { ...target, profile: environment.CADRORA_SITE?.trim() || 'studio' };
-  const site = checkTarget(selected.profile, selected, workspace);
   let identity;
   if (manifest) {
     if (manifest.pending && credentials) {
@@ -80,7 +80,7 @@ export async function checkInstallation({ target, environment = process.env, wor
 if (import.meta.main && process.argv[2] === '--check-target') {
   try {
     if (process.argv.length !== 6) throw new Error('Expected profile, instance and hostname.');
-    checkTarget(process.argv[3], validateInstanceTarget(process.argv[4], process.argv[5]), process.cwd());
+    checkTarget(process.argv[3], { instance: process.argv[4], hostname: process.argv[5] }, process.cwd());
     process.stdout.write('target-ok\n');
   } catch {
     // The wizard explains the refusal in the chosen language.

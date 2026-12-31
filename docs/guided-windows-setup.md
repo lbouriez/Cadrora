@@ -29,18 +29,20 @@ The assistant guides you through creating the Cloudflare API token and Turnstile
 
 ## What the assistant does
 
-1. Checks Node.js, Git and GitHub CLI. Installs missing tools, or opens the official
-   download guidance when winget is unavailable. GitHub CLI handles browser login.
-   This leaves a signed-in CLI session. Only the assistant's own GitHub Git
-   operations use its credential helper. Global Git helpers remain unchanged.
-2. Verifies that this is your fork, that the checked-out branch is selected, and
-   that your GitHub account can administer its variables, secrets and environments.
-3. Offers a new profile copied from `studio`, or an existing personal profile.
+1. Checks Node.js and offers a new profile copied from `studio`, or an existing personal profile.
    The upstream `cadrora` and `atelier-giulia` examples are not adopted as customer
    targets. New profiles have bilingual copy, a shared editorial layout, semantic
    theme tokens, a guarded settings seed and a customization README. Keep the
    name in `profile.json` on one line. The installer checks this even for
-   hand-edited profiles before writing to GitHub.
+   hand-edited profiles before writing to GitHub. Once you enter the hostname,
+   the assistant checks your profile, installation name and exact hostname
+   against the pinned profiles in this checkout before signing in to GitHub.
+2. Checks Git and GitHub CLI. Installs missing tools, or opens the official
+   download guidance when winget is unavailable. GitHub CLI handles browser login.
+   This leaves a signed-in CLI session. Only the assistant's own GitHub Git
+   operations use its credential helper. Global Git helpers remain unchanged.
+3. Verifies that this is your fork, that the checked-out branch is selected, and
+   that your GitHub account can administer its variables, secrets and environments.
 4. Opens the Cloudflare account/domain, API-token, R2 and Turnstile pages with
    instructions. It checks the active zone, permissions and widget before continuing.
    Use the [Cloudflare permissions table](deployment-advanced.md#cloudflare-permissions).
