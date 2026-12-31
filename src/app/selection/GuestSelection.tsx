@@ -13,9 +13,9 @@ interface Props {
 function Review({ controls, galleryId, board }: Props & { board: SharedSelection }) {
   const { t } = useTranslation();
   const [confirm, setConfirm] = useState(false);
-  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState<Record<string, { base: string; draft: string }>>({});
   const locked = !!board.submittedAt;
-  const pending = board.photos.some((photo) => notes[photo.id] !== undefined && notes[photo.id] !== photo.note);
+  const pending = !locked && board.photos.some((photo) => notes[photo.id] && notes[photo.id]?.draft !== photo.note);
   const full = board.photos.length === board.quota;
   const disabled = controls.busy || controls.conflict;
   const discard = (id: string) => setNotes((previous) => {
@@ -32,8 +32,10 @@ function Review({ controls, galleryId, board }: Props & { board: SharedSelection
       <p>{t('selection.privacy')}</p>
       <ul className="selection-board__list">
         {board.photos.map((photo) => {
-          const value = notes[photo.id] ?? photo.note;
+          const local = notes[photo.id];
+          const value = local?.draft ?? photo.note;
           const dirty = value !== photo.note;
+          const changedElsewhere = dirty && local?.base !== photo.note;
           return <li className="selection-board__item" key={photo.id}>
             {!locked ? <ProgressivePhoto
               alt="" className="selection-board__preview" lazyPreview sizes="80px"
@@ -43,13 +45,21 @@ function Review({ controls, galleryId, board }: Props & { board: SharedSelection
               {locked ? <><strong>{photo.filename}</strong>{photo.note ? <p>{photo.note}</p> : null}</> :
                 <Textarea rows={2} disabled={disabled} maxLength={MAX_SELECTION_NOTE} value={value}
                   label={t('selection.addNote', { filename: photo.filename })}
-                  onChange={(event) => setNotes({ ...notes, [photo.id]: event.target.value })} />}
+                  onChange={(event) => {
+                    const draft = event.target.value;
+                    if (draft === photo.note) discard(photo.id);
+                    else setNotes({ ...notes, [photo.id]: { base: local?.base ?? photo.note, draft } });
+                  }} />}
+              {!locked && changedElsewhere ? <div className="selection-board__conflict" role="alert">
+                <strong>{t('selection.noteChanged')}</strong>
+                <p>{photo.note || t('selection.noteCleared')}</p>
+              </div> : null}
               {!locked ? <div className="selection-board__actions">
                 {dirty ? <>
                   <Button disabled={disabled} onClick={() => controls.change({
                     ...fence, action: 'note', note: value, photoId: photo.id,
-                  }, { onSuccess: () => discard(photo.id) })}>{t('selection.saveNote')}</Button>
-                  <Button disabled={disabled} variant="secondary" onClick={() => discard(photo.id)}>{t('selection.cancel')}</Button>
+                  }, { onSuccess: () => discard(photo.id) })}>{t(changedElsewhere ? 'selection.replaceNote' : 'selection.saveNote')}</Button>
+                  <Button disabled={disabled} variant="secondary" onClick={() => discard(photo.id)}>{t(changedElsewhere ? 'selection.keepReceived' : 'selection.cancel')}</Button>
                 </> : null}
                 <Button disabled={disabled || dirty} variant="secondary" onClick={() => controls.change({
                   ...fence, action: 'choose', selected: false, photoId: photo.id,
@@ -86,7 +96,7 @@ export function GuestSelection({ controls, galleryId }: Props) {
     </div>
     <p>{t('selection.help')}</p>
     {controls.failed ? <p role="alert">{t(controls.conflict ? 'selection.conflict' : 'selection.error')}</p> : null}
-    {controls.board ? <Review controls={controls} galleryId={galleryId} board={controls.board} />
+    {controls.board ? <Review key={galleryId + ':' + controls.board.version} controls={controls} galleryId={galleryId} board={controls.board} />
       : !controls.failed ? <p role="status">{t('selection.loading')}</p> : null}
   </section>;
 }
