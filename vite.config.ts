@@ -45,10 +45,14 @@ export default defineConfig(({ command, isPreview }) => ({
         })) };
       } },
     },
-    cloudflare(command === 'serve' && !isPreview ? {
-      // Localized documents and 404 files are generated only after a build.
-      config: { assets: { not_found_handling: 'single-page-application' } },
-    } : {}),
+    cloudflare({
+      ...(command === 'serve' && process.env.CADRORA_E2E_STATE
+        ? { persistState: { path: process.env.CADRORA_E2E_STATE }, remoteBindings: false } : {}),
+      ...(command === 'serve' && !isPreview ? {
+        // Localized documents and 404 files are generated only after a build.
+        config: { assets: { not_found_handling: 'single-page-application' } },
+      } : {}),
+    }),
   ],
   server: {
     cors: false,

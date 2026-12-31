@@ -158,7 +158,9 @@ test.describe('site vitrine statique', () => {
     await expect(page).toHaveURL(/\/fr\/portfolio\/mariages\/?$/u);
     await expect(page.getByRole('heading', { level: 1, name: 'Mariages' })).toBeVisible();
     await expect(page).toHaveTitle(/Mariages/u);
-    await page.reload();
+    const document = await page.reload();
+    expect(document?.status()).toBe(200);
+    expect(await document?.text()).toContain('<title>Mariages |');
     await expect(page.getByRole('heading', { level: 1, name: 'Mariages' })).toBeVisible();
     await expect(page.locator('link[rel="canonical"]'))
       .toHaveAttribute('href', 'https://cadrora.com/fr/portfolio/mariages/');

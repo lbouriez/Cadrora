@@ -1,3 +1,4 @@
+import { simulateMissingHomeSnapshot } from './homeDocument';
 import { expect, test } from './fixtures';
 
 const settings = {
@@ -36,8 +37,11 @@ test('English-only policy overrides a French URL too', async ({ page }) => {
 });
 
 test('Home waits for owner metadata and falls back only after the request deadline', async ({ page }) => {
+  await simulateMissingHomeSnapshot(page);
   await page.clock.install({ time: 0 });
-  await page.clock.pauseAt(0);
+  // install() starts a running clock. Pause in the future before page.goto
+  // so elapsed process startup never asks Playwright to move time backwards.
+  await page.clock.pauseAt(60_000);
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
   const requestedPhotos: string[] = [];

@@ -1,4 +1,7 @@
+import { simulateMissingHomeSnapshot } from './homeDocument';
 import { assertNoHorizontalOverflow, expect, test } from './fixtures';
+
+test.beforeEach(async ({ page }) => { await simulateMissingHomeSnapshot(page); });
 
 const siteSettings = {
   siteName: 'Photo studio', defaultLanguage: 'fr', enabledLanguages: ['fr', 'en'],
@@ -138,7 +141,8 @@ for (const path of ['/', '/about']) {
       }
       await expect(frame.locator('img[srcset]')).toHaveAttribute('srcset', /small 640w/u);
       const size = await frame.evaluate((element) => Math.ceil(element.clientWidth));
-      await expect(frame.locator('img[srcset]')).toHaveAttribute('sizes', `${size}px`);
+      const sizes = path === '/' ? '95vw' : `${size}px`;
+      await expect(frame.locator('img[srcset]')).toHaveAttribute('sizes', sizes);
       expect(requests.every((url) => url.startsWith(`/service-media/${owner}/2/`))).toBe(true);
       await assertNoHorizontalOverflow(page);
       await page.screenshot({ path: testInfo.outputPath('site-photo-resolved.png') });

@@ -4,12 +4,12 @@
   --public-privacy-inset: 0px;
 }
 
-.public-shell:has(.privacy-consent) {
+.public-shell:not(.public-shell--editorial):has(.privacy-consent) {
   --public-privacy-inset: calc(var(--story-privacy-height, 0px) + var(--space-4));
 }
 
 /* Immersive slides already reserve their measured consent/footer space. */
-.public-shell:not(.public-shell--immersive):has(.privacy-consent) {
+.public-shell:not(.public-shell--immersive, .public-shell--editorial):has(.privacy-consent) {
   padding-bottom: var(--public-privacy-inset);
 }
 
@@ -145,6 +145,8 @@
   text-decoration: none;
 }
 
+.public-notice-space { visibility: hidden; pointer-events: none; }
+.public-notice-space,
 .public-construction-notice {
   min-height: 2.25rem;
   padding: var(--space-2) var(--space-4);
@@ -155,6 +157,7 @@
   font-weight: 700;
 }
 
+.public-notice-space p,
 .public-construction-notice p {
   margin: 0;
 }
