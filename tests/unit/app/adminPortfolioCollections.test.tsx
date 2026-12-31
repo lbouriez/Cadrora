@@ -57,7 +57,7 @@ describe('admin portfolio collections', () => {
 
   it('creates a bilingual collection in the selected portfolio category before any photo upload', async () => {
     const category = { id: 'family', copy: { fr: 'Famille', en: 'Family' } };
-    const created = { id: 'collection-1', slug: 'familles', categoryId: 'family', sortOrder: 0,
+    const created = { id: 'collection-1', revision: 1, slug: 'familles', categoryId: 'family', sortOrder: 0,
       copy: { fr: { title: 'Familles', description: 'Des instants partagés.' },
         en: { title: 'Families', description: 'Shared moments.' } },
       published: false, coverPhotoId: null, coverSources: [], photoCount: 0, photos: [] };
@@ -101,7 +101,7 @@ describe('admin portfolio collections', () => {
       if (url.endsWith('/categories')) return Promise.resolve(Response.json([{ id: 'family', copy: { fr: 'Famille', en: 'Family' } }]));
       if (url.endsWith('/portfolio')) { uploaded = true; return Promise.resolve(Response.json(photo)); }
       if (url.endsWith('/collection-1')) return Promise.resolve(Response.json({
-        id: 'collection-1', slug: 'familles', categoryId: 'family', sortOrder: 0,
+        id: 'collection-1', revision: 1, slug: 'familles', categoryId: 'family', sortOrder: 0,
         copy: { fr: { title: 'Familles', description: '' }, en: { title: 'Families', description: '' } },
         published: false, coverPhotoId: null, coverSources: [], photoCount: Number(uploaded), photos: uploaded ? [photo] : [],
       }));
@@ -128,7 +128,7 @@ describe('admin portfolio collections', () => {
     const key = ['admin-portfolio-collection', 'family'];
     const photo = { id: 'photo', collectionId: 'family', alt: { fr: 'Photo', en: 'Photo' },
       sortOrder: 0, state: 'published', imageSources: [] };
-    const collection = { id: 'family', slug: 'familles', categoryId: 'family', sortOrder: 0,
+    const collection = { id: 'family', revision: 1, slug: 'familles', categoryId: 'family', sortOrder: 0,
       copy: { fr: { title: 'Familles', description: '' }, en: { title: 'Families', description: '' } },
       published: false, coverPhotoId: null, coverSources: [], photoCount: 0, photos: [] };
     client.setQueryData(['admin-portfolio-categories'], [{ id: 'family', copy: { fr: 'Famille', en: 'Family' } }]);
@@ -152,7 +152,7 @@ describe('admin portfolio collections', () => {
   it('selects a published photo as the collection card cover', async () => {
     const category = { id: 'family', copy: { fr: 'Famille', en: 'Family' } };
     const source = (id: string) => ({ url: `/portfolio-media/${id}/small`, width: 640, height: 426 });
-    const collection = { id: 'collection-1', slug: 'familles', categoryId: 'family', sortOrder: 0,
+    const collection = { id: 'collection-1', revision: 1, slug: 'familles', categoryId: 'family', sortOrder: 0,
       copy: { fr: { title: 'Familles', description: '' }, en: { title: 'Families', description: '' } },
       published: true, coverPhotoId: 'photo-1', coverSources: [source('photo-1')], photoCount: 2,
       photos: ['photo-1', 'photo-2'].map((id) => ({ id, collectionId: 'collection-1',
@@ -182,6 +182,6 @@ describe('admin portfolio collections', () => {
     expect(submit).not.toBeNull();
     if (!submit) throw new Error('Missing collection form submit button');
     fireEvent.click(submit);
-    await waitFor(() => expect(requestBody).toMatchObject({ coverPhotoId: 'photo-2' }));
+    await waitFor(() => expect(requestBody).toEqual({ expectedRevision: 1, coverPhotoId: 'photo-2' }));
   });
 });

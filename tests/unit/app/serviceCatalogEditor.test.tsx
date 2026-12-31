@@ -3,12 +3,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { clearAdminDrafts } from '../../../src/app/admin/useAdminDraft';
 import { ServiceCatalogEditor } from '../../../src/app/admin/ServiceCatalogEditor';
 import { adminResourceFragment } from '../../../src/app/admin/resources';
 import { serviceEditorResources } from '../../../src/app/admin/serviceEditorResources';
+import { servicePatch } from './servicePatch';
 import { i18n } from '../../../src/app/i18n';
 import { installPublicResources } from '../../../src/app/public/i18n';
-import { ServiceCardSchema, ServiceCopyLanguageSchema } from '../../../src/shared/schemas';
+import { AdminServiceCardSchema, ServiceCopyLanguageSchema } from '../../../src/shared/schemas';
 
 beforeAll(() => {
   installPublicResources(i18n);
@@ -17,7 +19,7 @@ beforeAll(() => {
     i18n.addResourceBundle(language, 'translation', serviceEditorResources[language], true, true);
   }
 });
-afterEach(async () => { cleanup(); vi.unstubAllGlobals(); await i18n.changeLanguage('fr'); });
+afterEach(async () => { cleanup(); clearAdminDrafts(); vi.unstubAllGlobals(); await i18n.changeLanguage('fr'); });
 
 // These journeys edit the real bilingual form, save, unmount and open it
 // again. Keep the longer jsdom budget local to these multi-step checks.
@@ -26,7 +28,7 @@ const editorJourneyTimeout = 30_000;
 describe('service catalog editor', () => {
   it.each(['fr', 'en'] as const)('adds, translates, saves, reloads and removes pricing packages in %s', async (language) => {
     await i18n.changeLanguage(language);
-    let card = ServiceCardSchema.parse({ id: 'portrait', isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
+    let card = AdminServiceCardSchema.parse({ revision: 1, id: 'portrait', isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
       copy: { fr: { title: 'Portraits', shortDescription: 'Court', description: 'Long', points: [], priceRange: '250 $–450 $' },
         en: { title: 'Portraits', shortDescription: 'Short', description: 'Long', points: [], priceRange: '$250–$450' } },
       imageRevision: null, imageSources: [],
@@ -35,7 +37,7 @@ describe('service catalog editor', () => {
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       if (url === '/api/v1/admin/services/portrait' && init?.method === 'PATCH') {
         const body = JSON.parse(typeof init.body === 'string' ? init.body : '') as Record<string, unknown>;
-        card = ServiceCardSchema.parse({ ...card, ...body });
+        card = servicePatch(card, body);
         saves += 1;
         return Promise.resolve(new Response(JSON.stringify(card)));
       }
@@ -88,6 +90,7 @@ describe('service catalog editor', () => {
     fireEvent.click(screen.getByText(label('removeTariff', 1), { selector: 'button' }));
     fireEvent.click(screen.getByText(label('save'), { selector: 'button' }));
     await waitFor(() => expect(saves).toBe(2));
+    await screen.findByText(label('saved'));
     for (const locale of ['fr', 'en'] as const) expect(card.copy?.[locale].tariffs).toEqual([
       { name: `${locale} Name 2`, price: `${locale} Price 2`, summary: `${locale} Summary 2` },
     ]);
@@ -110,7 +113,7 @@ describe('service catalog editor', () => {
 
   it.each(['fr', 'en'] as const)('edits and reloads eight inclusions and a 1000-character description in %s', async (language) => {
     await i18n.changeLanguage(language);
-    let card = ServiceCardSchema.parse({ id: 'maternity', isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
+    let card = AdminServiceCardSchema.parse({ revision: 1, id: 'maternity', isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
       copy: { fr: { title: 'Maternité', shortDescription: 'Court', description: 'Long', points: ['Inclus'] },
         en: { title: 'Maternity', shortDescription: 'Short', description: 'Long', points: ['Included'] } },
       imageRevision: null, imageSources: [],
@@ -119,7 +122,7 @@ describe('service catalog editor', () => {
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       if (url === '/api/v1/admin/services/maternity' && init?.method === 'PATCH') {
         const body = JSON.parse(typeof init.body === 'string' ? init.body : '') as Record<string, unknown>;
-        card = ServiceCardSchema.parse({ ...card, ...body });
+        card = servicePatch(card, body);
         saves += 1;
         return Promise.resolve(new Response(JSON.stringify(card)));
       }
@@ -162,7 +165,7 @@ describe('service catalog editor', () => {
 
   it.each(['fr', 'en'] as const)('previews, saves, and reloads the phone override in %s without uploading again', async (language) => {
     await i18n.changeLanguage(language);
-    let card = ServiceCardSchema.parse({ id: 'maternity', isBuiltin: true, sortOrder: 0, enabled: false, showOnHome: true,
+    let card = AdminServiceCardSchema.parse({ revision: 1, id: 'maternity', isBuiltin: true, sortOrder: 0, enabled: false, showOnHome: true,
       copy: { fr: { title: 'Maternité', shortDescription: 'Court', description: 'Long', points: [] },
         en: { title: 'Maternity', shortDescription: 'Short', description: 'Long', points: [] } },
       imageRevision: null, imageSources: [],
@@ -172,7 +175,7 @@ describe('service catalog editor', () => {
       if (init?.method === 'PATCH') {
         const body = JSON.parse(typeof init.body === 'string' ? init.body : '') as Record<string, unknown>;
         writes.push(body);
-        card = ServiceCardSchema.parse({ ...card, ...body });
+        card = servicePatch(card, body);
         return Promise.resolve(new Response(JSON.stringify(card)));
       }
       if (url === '/api/v1/admin/services') return Promise.resolve(new Response(JSON.stringify([card])));
@@ -212,12 +215,13 @@ describe('service catalog editor', () => {
     expect(document.querySelector('.session-story--preview .service-photo')?.classList.contains('service-photo--left')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: label('save') }));
     await waitFor(() => expect(writes).toHaveLength(2));
-    expect(writes[1]).toMatchObject({ bookingUrl: null, copy: { fr: { title: 'Maternité' }, en: { title: 'Maternity' } }, photoAlignment: 'left', mobilePhotoAlignment: null });
+    expect(writes[1]).toEqual({ expectedRevision: 2, bookingUrl: null, mobilePhotoAlignment: null });
+    expect(card).toMatchObject({ copy: { fr: { title: 'Maternité' }, en: { title: 'Maternity' } }, photoAlignment: 'left' });
   }, editorJourneyTimeout);
 
   it('saves the new bilingual duration, pricing, and detail fields with an existing service', async () => {
-    const card = ServiceCardSchema.parse({
-      id: 'wedding', isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
+    const card = AdminServiceCardSchema.parse({
+      revision: 1, id: 'wedding', isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
       copy: {
         fr: { title: 'Mariages personnalisés', shortDescription: 'Court', description: 'Long', points: [],
           duration: '6 heures', priceRange: '2 000 $ à 3 000 $', details: 'Rencontre incluse.' },
@@ -244,15 +248,15 @@ describe('service catalog editor', () => {
       { target: { value: '8 heures' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la séance' }));
     await waitFor(() => expect(savedBody).toBeDefined());
-    expect(savedBody).toMatchObject({ copy: {
-      fr: { duration: '8 heures', priceRange: '2 000 $ à 3 000 $', details: 'Rencontre incluse.' },
-      en: { duration: '6 hours', priceRange: '$2,000 to $3,000', details: 'Consultation included.' },
-    } });
+    expect(savedBody).toEqual({ expectedRevision: 1, copy: { fr: { duration: '8 heures' } } });
+    expect(servicePatch(card, savedBody).copy).toMatchObject({
+      fr: { duration: '8 heures', priceRange: '2 000 $ à 3 000 $', details: 'Rencontre incluse.' }, en: card.copy?.en,
+    });
   });
 
   it('restores a built-in service’s example text and photo together', async () => {
-    let card = ServiceCardSchema.parse({
-      id: 'wedding', isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
+    let card = AdminServiceCardSchema.parse({
+      revision: 1, id: 'wedding', isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
       copy: { fr: { title: 'Mariages personnalisés', shortDescription: 'Court', description: 'Long', points: [] },
         en: { title: 'Custom weddings', shortDescription: 'Short', description: 'Long', points: [] } },
       imageRevision: 3,
@@ -260,7 +264,7 @@ describe('service catalog editor', () => {
     });
     const fetchMock = vi.fn((url: string, init?: RequestInit) => {
       if (url === '/api/v1/admin/services/wedding/reset' && init?.method === 'POST') {
-        card = ServiceCardSchema.parse({ ...card, copy: null, imageRevision: null, imageSources: [] });
+        card = AdminServiceCardSchema.parse({ ...card, copy: null, imageRevision: null, imageSources: [] });
         return Promise.resolve(new Response(JSON.stringify(card)));
       }
       if (url === '/api/v1/admin/services') return Promise.resolve(new Response(JSON.stringify([card])));
@@ -277,7 +281,7 @@ describe('service catalog editor', () => {
       .toBe('/service-media/wedding/3/preview');
     fireEvent.click(screen.getByRole('button', { name: 'Rétablir l’exemple' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/v1/admin/services/wedding/reset',
-      expect.objectContaining({ method: 'POST' })));
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ expectedRevision: 1 }) })));
     await waitFor(() => expect(document.querySelector('.admin-service-editor__preview img')?.getAttribute('src'))
       .toMatch(/^\/brand\//u));
     expect(screen.getByRole('textbox', { name: 'Titre · Français' }).getAttribute('value')).not.toBe('Mariages personnalisés');

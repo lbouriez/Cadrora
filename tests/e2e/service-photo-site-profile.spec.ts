@@ -74,7 +74,7 @@ test('session framing follows the phone override and uses the same crop for both
 test('owner can preview and save a phone focal point without another image upload', async ({ page }, testInfo) => {
   const english = testInfo.project.name === 'mobile-chromium';
   if (english) await page.addInitScript(() => localStorage.setItem('cadrora-language', 'en'));
-  let card = session();
+  let card = { ...session(), revision: 1 };
   const writes: string[] = [];
   await page.route('**/api/v1/site', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(siteSettings) }));
   await page.route('**/api/v1/admin/**', async (route) => {
@@ -91,8 +91,9 @@ test('owner can preview and save a phone focal point without another image uploa
     };
     if (path.endsWith('/services')) body = [card];
     if (path.endsWith('/services/maternity')) {
-      const update = route.request().postDataJSON() as ReturnType<typeof session>;
-      card = { ...card, ...update }; body = card;
+      const { expectedRevision, ...update } = route.request().postDataJSON() as { expectedRevision: number } & Partial<typeof card>;
+      expect(expectedRevision).toBe(card.revision);
+      card = { ...card, ...update, revision: card.revision + 1 }; body = card;
     }
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
   });

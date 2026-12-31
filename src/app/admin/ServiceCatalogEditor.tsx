@@ -4,11 +4,12 @@ import type { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
-  LanguageSchema, ServiceBookingUrlSchema, ServiceCardSchema, ServiceCardsSchema, ServiceCopySchema, ServicePhotoAlignmentSchema,
+  AdminServiceCardSchema, AdminServiceCardsSchema, LanguageSchema, ServiceBookingUrlSchema, ServiceCardUpdateSchema,
+  ServiceCopySchema, ServiceCreateSchema, ServicePhotoAlignmentSchema, ServiceResetSchema,
   MAX_SERVICE_DESCRIPTION_LENGTH, MAX_SERVICE_INCLUSIONS, MAX_SERVICE_TARIFFS,
 } from '../../shared/schemas';
 import { MAX_SITE_SERVICES } from '../../shared/constants';
-import type { Language, ServiceCard, ServiceCopy, ServicePhotoAlignment } from '../../shared/schemas';
+import type { AdminServiceCard, Language, ServiceCard, ServiceCopy, ServicePhotoAlignment } from '../../shared/schemas';
 import { Button, Input, Select, Spinner } from '../components';
 import { siteProfile } from '../public/siteProfile';
 import { ServicePhoto } from '../public/ServicePhoto';
@@ -17,7 +18,8 @@ import { LocalizedTextField } from './LocalizedTextField';
 import { uploadMarketingPhoto } from './uploadMarketingPhoto';
 import { PhotoCompressionField } from './PhotoCompressionField';
 import type { MarketingPhotoCompression } from '../../browser/images/marketingCompression';
-import { useAdminDraft } from './useAdminDraft';
+import { catalogChanges, catalogJson as apiJson, CatalogRevisionConflict, useCatalogDraft } from './useCatalogDraft';
+import { CatalogDraftConflict, CatalogReadError } from './CatalogDraftConflict';
 
 interface ServiceDraft {
   copy: ServiceCopy;
@@ -26,12 +28,6 @@ interface ServiceDraft {
   showOnHome: boolean;
   photoAlignment: ServicePhotoAlignment;
   mobilePhotoAlignment: ServicePhotoAlignment | null;
-}
-
-async function apiJson<T>(url: string, schema: { parse(value: unknown): T }, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { credentials: 'same-origin', ...init });
-  if (!response.ok) throw new Error(`Service request returned ${response.status}`);
-  return schema.parse(await response.json());
 }
 
 function defaultCopy(card: ServiceCard | null, translate: (language: Language, key: string) => string): ServiceCopy {
@@ -48,32 +44,58 @@ function defaultCopy(card: ServiceCard | null, translate: (language: Language, k
   return { fr: languageCopy('fr'), en: languageCopy('en') };
 }
 
-function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, onChanged }: {
-  card: ServiceCard | null;
+function serviceValues(draft: ServiceDraft) {
+  const { copy } = draft;
+  const languageValues = (language: Language) => ({
+    title: copy[language].title.trim(),
+    shortDescription: copy[language].shortDescription.trim(),
+    description: copy[language].description.trim(),
+    points: copy[language].points.map(point => point.trim()).filter(Boolean),
+    duration: copy[language].duration?.trim() ?? '',
+    priceRange: copy[language].priceRange?.trim() ?? '',
+    details: copy[language].details?.trim() ?? '',
+    tariffs: copy[language].tariffs ?? [],
+    goodToKnow: copy[language].goodToKnow?.trim() ?? '',
+  });
+  return { ...draft, bookingUrl: draft.bookingUrl.trim() || null,
+    copy: { fr: languageValues('fr'), en: languageValues('en') } };
+}
+
+function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, onChanged, read }: {
+  card: AdminServiceCard | null;
   enabledLanguages: readonly Language[];
   primaryLanguage: Language;
   readOnly: boolean;
   onChanged: () => Promise<void>;
+  read?: () => Promise<AdminServiceCard>;
 }) {
   const { i18n, t } = useTranslation();
+  const [busy, setBusy] = useState(false);
   const translate = (language: Language, key: string) => i18n.getFixedT(language)(key);
-  const { value: draft, setValue: setDraft, markSaved, dirty } = useAdminDraft<ServiceDraft>(`session:${card?.id ?? 'new'}`, {
-    bookingUrl: card?.bookingUrl ?? '',
-    copy: card?.copy ?? defaultCopy(card, translate), enabled: card?.enabled ?? false,
-    showOnHome: card?.showOnHome ?? false, photoAlignment: card?.photoAlignment ?? 'center',
-    mobilePhotoAlignment: card?.mobilePhotoAlignment ?? null,
-  }, !readOnly);
+  const fieldsOf = (row: AdminServiceCard | null): ServiceDraft => ({
+    bookingUrl: row?.bookingUrl ?? '', copy: row?.copy ?? defaultCopy(row, translate),
+    enabled: row?.enabled ?? false, showOnHome: row?.showOnHome ?? false, photoAlignment: row?.photoAlignment ?? 'center',
+    mobilePhotoAlignment: row?.mobilePhotoAlignment ?? null,
+  });
+  const editor = useCatalogDraft(`session:${card?.id ?? 'new'}`, card, fieldsOf, readOnly, busy);
+  const { fields: draft, dirty } = editor;
   const { copy, enabled, showOnHome, photoAlignment, mobilePhotoAlignment } = draft;
+  const conflictLabel = (path: string) => {
+    const [group, language, field] = path.split('.');
+    if (group === 'copy') return t(`admin.serviceEditor.${field === 'points' ? 'inclusions' : field}`) + ' · ' + language?.toUpperCase();
+    const key = group === 'photoAlignment' ? 'desktopAlignment' : group === 'mobilePhotoAlignment' ? 'mobileAlignment' : group;
+    return t(`admin.serviceEditor.${key}`);
+  };
   // A catalog can contain 40 services. Mount the inputs and photo previews
   // on the first expansion, then retain them through collapse and upload.
   const [opened, setOpened] = useState(!card);
   const setField = <Field extends keyof ServiceDraft>(field: Field, value: ServiceDraft[Field]) => {
-    setDraft((previous) => ({ ...previous, [field]: value }));
+    editor.change({ ...draft, [field]: value });
+    setSuccess(false);
   };
   const bookingUrl = draft.bookingUrl.trim() || null;
   const bookingInvalid = bookingUrl !== null && !ServiceBookingUrlSchema.safeParse(bookingUrl).success;
   const previewCard = card ? { ...card, copy, photoAlignment, mobilePhotoAlignment } : null;
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [success, setSuccess] = useState(false);
   const [photoSaved, setPhotoSaved] = useState(false);
@@ -87,7 +109,6 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
       nextLanguage.points = points;
     } else nextLanguage[field] = value;
     setField('copy', { ...copy, [language]: nextLanguage });
-    setSuccess(false);
   };
 
   const tariffCount = Math.max(copy.fr.tariffs?.length ?? 0, copy.en.tariffs?.length ?? 0);
@@ -96,7 +117,6 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
       copy[language].tariffs?.[position] ?? { name: '', price: '', summary: '' });
     tariffs[index] = { ...(tariffs[index] ?? { name: '', price: '', summary: '' }), [field]: value };
     setField('copy', { ...copy, [language]: { ...copy[language], tariffs } });
-    setSuccess(false);
   };
   const resizeTariffs = (removeIndex?: number) => {
     if (removeIndex === undefined && tariffCount >= MAX_SERVICE_TARIFFS) return;
@@ -108,57 +128,54 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
       return { ...copy[language], tariffs };
     };
     setField('copy', { fr: updateLanguage('fr'), en: updateLanguage('en') });
-    setSuccess(false);
+  };
+
+  const write = async (row: AdminServiceCard | null, value: ServiceDraft) => {
+    const normalized = serviceValues(value);
+    const headers = { 'Content-Type': 'application/json' };
+    if (!row) {
+      const create = ServiceCreateSchema.parse({ ...normalized.copy, bookingUrl: normalized.bookingUrl });
+      return apiJson('/api/v1/admin/services', AdminServiceCardSchema, {
+        method: 'POST', headers, body: JSON.stringify(create),
+      });
+    }
+    const changes = catalogChanges(serviceValues(fieldsOf(row)), normalized);
+    if (!Object.keys(changes).length) return row;
+    // Materialize the bilingual fallback only when the first text field is actually edited.
+    if (!row.copy && changes.copy) changes.copy = ServiceCopySchema.parse(normalized.copy);
+    const patch = ServiceCardUpdateSchema.parse({ ...changes, expectedRevision: row.revision });
+    return apiJson(`/api/v1/admin/services/${row.id}`, AdminServiceCardSchema, {
+      method: 'PATCH', headers, body: JSON.stringify(patch),
+    });
   };
 
   const save = async () => {
-    if (readOnly || busy || bookingInvalid) return;
-    setError(false);
-    setSuccess(false);
-    const normalized = Object.fromEntries(LanguageSchema.options.map((language) => [language, {
-      title: copy[language].title.trim(),
-      shortDescription: copy[language].shortDescription.trim(),
-      description: copy[language].description.trim(),
-      points: copy[language].points.map((point) => point.trim()).filter(Boolean),
-      duration: copy[language].duration?.trim() ?? '',
-      priceRange: copy[language].priceRange?.trim() ?? '',
-      details: copy[language].details?.trim() ?? '',
-      tariffs: copy[language].tariffs ?? [],
-      goodToKnow: copy[language].goodToKnow?.trim() ?? '',
-    }]));
-    const parsed = ServiceCopySchema.safeParse(normalized);
-    if (!parsed.success) { setError(true); return; }
-    setBusy(true);
+    if (readOnly || busy || bookingInvalid || editor.conflict) return;
+    setBusy(true); setError(false); setSuccess(false);
     try {
-      if (card) {
-        await apiJson(`/api/v1/admin/services/${card.id}`, ServiceCardSchema, {
-          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ bookingUrl, enabled, showOnHome, sortOrder: card.sortOrder, copy: parsed.data, photoAlignment, mobilePhotoAlignment }),
-        });
-      } else {
-        await apiJson('/api/v1/admin/services', ServiceCardSchema, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...parsed.data, bookingUrl }),
-        });
+      if (await editor.save(write, read)) {
+        await onChanged();
+        setSuccess(true);
       }
-      markSaved(draft);
-      await onChanged();
-      setSuccess(true);
     } catch { setError(true); } finally { setBusy(false); }
   };
 
   const reset = async () => {
-    if (!card?.isBuiltin || readOnly || busy) return;
+    if (!card?.isBuiltin || readOnly || busy || editor.conflict || !editor.isCurrent()) return;
     setBusy(true); setError(false); setSuccess(false);
     try {
-      const restored = await apiJson(`/api/v1/admin/services/${card.id}/reset`, ServiceCardSchema, { method: 'POST' });
-      const restoredDraft = { bookingUrl: restored.bookingUrl ?? '', copy: defaultCopy(card, translate), enabled: restored.enabled,
-        showOnHome: restored.showOnHome, photoAlignment: restored.photoAlignment,
-        mobilePhotoAlignment: restored.mobilePhotoAlignment };
-      setDraft(restoredDraft);
-      markSaved(restoredDraft);
+      await apiJson(`/api/v1/admin/services/${card.id}/reset`, AdminServiceCardSchema, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ServiceResetSchema.parse({ expectedRevision: card.revision })),
+      });
+      if (!editor.isCurrent()) return;
+      editor.clear();
       await onChanged();
       setSuccess(true);
-    } catch { setError(true); } finally { setBusy(false); }
+    } catch (error) {
+      setError(true);
+      if (error instanceof CatalogRevisionConflict && editor.isCurrent()) await onChanged();
+    } finally { setBusy(false); }
   };
 
   const upload = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -189,6 +206,8 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
       </> : null}
       {card && !card.enabled && !card.showOnHome ? ` · ${t('admin.serviceEditor.hidden')}` : ''}</summary>
     {opened ? <div className="admin-service-editor__fields">
+      <CatalogDraftConflict busy={busy} labels={editor.conflicts.map(conflictLabel)} resolve={editor.resolve} />
+      <fieldset className="admin-event-form__fields" disabled={busy || readOnly || editor.conflict}>
       {(['title', 'shortDescription', 'description'] as const).map((field) => <LocalizedTextField saveLabel={saveLabel}
         enabledLanguages={enabledLanguages} key={field} label={t(`admin.serviceEditor.${field}`)}
         languages={LanguageSchema.options} maxLength={field === 'title' ? 120 : field === 'shortDescription' ? 180 : MAX_SERVICE_DESCRIPTION_LENGTH}
@@ -206,7 +225,7 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
       <Input type="url" autoComplete="off" maxLength={2048} disabled={busy || readOnly}
         label={t('admin.serviceEditor.bookingUrl')} hint={t('admin.serviceEditor.bookingHint')}
         {...(bookingInvalid ? { error: t('admin.serviceEditor.bookingInvalid') } : {})}
-        value={draft.bookingUrl} onChange={(event) => { setField('bookingUrl', event.target.value); setSuccess(false); }} />
+        value={draft.bookingUrl} onChange={(event) => { setField('bookingUrl', event.target.value); }} />
       <fieldset className="admin-service-framing" disabled={busy || readOnly}>
         <legend>{t('admin.serviceEditor.tariffs')}</legend>
         <p className="field__hint">{t('admin.serviceEditor.tariffsHint')}</p>
@@ -237,12 +256,12 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
           <legend>{t('admin.serviceEditor.framing')}</legend>
           <p className="field__hint">{t('admin.serviceEditor.framingHint')}</p>
           <Select label={t('admin.serviceEditor.desktopAlignment')} value={photoAlignment} onChange={(event) => {
-            setField('photoAlignment', ServicePhotoAlignmentSchema.parse(event.target.value)); setSuccess(false);
+            setField('photoAlignment', ServicePhotoAlignmentSchema.parse(event.target.value));
           }}>
             {ServicePhotoAlignmentSchema.options.map((alignment) => <option key={alignment} value={alignment}>{t(`admin.serviceEditor.alignment.${alignment}`)}</option>)}
           </Select>
           <Select label={t('admin.serviceEditor.mobileAlignment')} value={mobilePhotoAlignment ?? ''} onChange={(event) => {
-            setField('mobilePhotoAlignment', event.target.value === '' ? null : ServicePhotoAlignmentSchema.parse(event.target.value)); setSuccess(false);
+            setField('mobilePhotoAlignment', event.target.value === '' ? null : ServicePhotoAlignmentSchema.parse(event.target.value));
           }}>
             <option value="">{t('admin.serviceEditor.sameAlignment')}</option>
             {ServicePhotoAlignmentSchema.options.map((alignment) => <option key={alignment} value={alignment}>{t(`admin.serviceEditor.alignment.${alignment}`)}</option>)}
@@ -260,9 +279,10 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
         </fieldset>
         {!card.isBuiltin && !card.imageRevision ? <p className="field__hint">{t('admin.serviceEditor.photoRequired')}</p> : null}
       </> : null}
+      </fieldset>
       <div className="admin-service-editor__actions">
-        <Button disabled={busy || readOnly} onClick={() => { void save(); }}>{saveLabel}</Button>
-        {card?.isBuiltin ? <Button disabled={busy || readOnly} onClick={() => { void reset(); }} variant="secondary">{t('admin.settings.restoreExample')}</Button> : null}
+        <Button disabled={busy || readOnly || editor.conflict || !dirty} onClick={() => { void save(); }}>{saveLabel}</Button>
+        {card?.isBuiltin ? <Button disabled={busy || readOnly || editor.conflict} onClick={() => { void reset(); }} variant="secondary">{t('admin.settings.restoreExample')}</Button> : null}
       </div>
       {error ? <p role="alert">{t('admin.serviceEditor.error')}</p> : null}
       {success && !dirty ? <p role="status">{t('admin.serviceEditor.saved')}</p> : null}
@@ -277,7 +297,7 @@ export function ServiceCatalogEditor({ enabledLanguages, primaryLanguage, readOn
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const services = useQuery({ queryFn: () => apiJson('/api/v1/admin/services', ServiceCardsSchema), queryKey: ['admin-services'] });
+  const services = useQuery({ queryFn: () => apiJson('/api/v1/admin/services', AdminServiceCardsSchema), queryKey: ['admin-services'] });
   const [adding, setAdding] = useState(false);
   const [orderError, setOrderError] = useState(false);
   const refresh = async () => {
@@ -289,21 +309,27 @@ export function ServiceCatalogEditor({ enabledLanguages, primaryLanguage, readOn
     ]);
   };
   if (services.isPending) return <Spinner label={t('admin.serviceEditor.loading')} />;
-  if (services.isError || !services.data) return <p role="alert">{t('admin.serviceEditor.error')}</p>;
+  if (services.isError || !services.data) return <CatalogReadError error={services.error}
+    message={t('admin.serviceEditor.error')} retry={() => { void services.refetch(); }} />;
   const ordered = [...services.data].sort((left, right) => left.sortOrder - right.sortOrder || left.id.localeCompare(right.id));
   const eligible = ordered.filter((card) => card.showOnHome);
+  const readCard = async (id: string) => {
+    const result = await services.refetch({ throwOnError: true });
+    return AdminServiceCardSchema.parse(result.data?.find(row => row.id === id));
+  };
   const move = async (index: number, direction: -1 | 1) => {
     const first = ordered[index];
     const second = ordered[index + direction];
     if (!first || !second || readOnly) return;
     setOrderError(false);
     try {
-      await apiJson(`/api/v1/admin/services/${first.id}`, ServiceCardSchema, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: first.enabled, showOnHome: first.showOnHome, sortOrder: second.sortOrder, copy: first.copy }) });
-      await apiJson(`/api/v1/admin/services/${second.id}`, ServiceCardSchema, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: second.enabled, showOnHome: second.showOnHome, sortOrder: first.sortOrder, copy: second.copy }) });
-      await refresh();
+      const patch = ServiceCardUpdateSchema.parse({ expectedRevision: first.revision,
+        swapWith: { id: second.id, expectedRevision: second.revision } });
+      await apiJson(`/api/v1/admin/services/${first.id}`, AdminServiceCardSchema, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+      });
     } catch { setOrderError(true); }
+    await refresh();
   };
   return <div className="admin-service-catalog">
     <p className="admin-card__description">{t('admin.serviceEditor.homeSummary', { count: eligible.length })}</p>
@@ -316,7 +342,7 @@ export function ServiceCatalogEditor({ enabledLanguages, primaryLanguage, readOn
           <Button aria-label={t('admin.serviceEditor.moveDown', { name: card.copy?.[primaryLanguage].title ?? t(`gallery.servicesPage.${card.id}.title`) })}
             disabled={index === ordered.length - 1 || readOnly} onClick={() => { void move(index, 1); }} variant="secondary">↓</Button>
         </div>
-        <EditableService card={card} enabledLanguages={enabledLanguages} onChanged={refresh} primaryLanguage={primaryLanguage} readOnly={readOnly} />
+        <EditableService card={card} read={() => readCard(card.id)} enabledLanguages={enabledLanguages} onChanged={refresh} primaryLanguage={primaryLanguage} readOnly={readOnly} />
       </li>)}
     </ol>
     {orderError ? <p role="alert">{t('admin.serviceEditor.error')}</p> : null}
