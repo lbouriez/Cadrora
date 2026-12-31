@@ -45,6 +45,8 @@ The browser UI is still not a substitute for validating deployed authorization. 
 
 If **Photos uploaded** is higher than **Photos ready** and the import page no longer offers **Resume**, the page's file selection area switches to **Finish unfinished photos**. Select the exact original files listed there; selecting the whole original batch is safe. Cadrora matches the bytes locally, uploads only missing prepared copies, and keeps ready photos. Retry the same action after an interruption. A file with the same name but different bytes will not match. No Cloudflare D1 or R2 console cleanup is needed. Once recovery completes, that same area returns to normal import mode. Beside **Publish gallery**, **Gallery settings** opens this gallery directly so you can choose its cover and finish its options without returning to the dashboard.
 
+For reliable recovery, use a regular browser window in a profile reserved for your studio. Keep your original files. Closing a private browsing session can erase its recovery copies. If the browser cannot save a new batch for recovery, no photos from that batch are sent. Check local storage and select the files again.
+
 ## Gallery lifecycle
 
 The live admin API can create, list, and update galleries. A gallery has a stable slug, one of `draft`, `published`, or `unlisted` visibility states, and either `public` or `protected` access. The internal D1 table is still named `events`, but that storage name never appears in an HTTP path or interface label.

@@ -9,7 +9,8 @@ import type {
   ImportJournalJob,
   NewImportJournal,
 } from '../../../src/browser/jobs/ImportJournal';
-import { ImportPipeline, type ImportPipelineSnapshot } from '../../../src/browser/jobs/ImportPipeline';
+import { ImportJournalWriteError, ImportPipeline, type ImportPipelineSnapshot } from '../../../src/browser/jobs/ImportPipeline';
+import { rejectsFileRecords } from '../../../src/browser/jobs/journalFiles';
 import type { Import, ImportCreateRequest, ImportDeclarePhotosRequest } from '../../../src/shared/schemas';
 
 const TIMESTAMP = '2026-09-20T16:00:00.000Z';
@@ -222,6 +223,50 @@ describe('ImportPipeline chunk journal and resume', () => {
     expect(api.created).toHaveLength(0);
     await pipeline.start('event-1', makeFiles(1));
     expect(api.created).toHaveLength(1);
+    expect(snapshots.at(-1)?.state).toBe('completed');
+  });
+
+  it('only requests byte storage for file cloning failures, not for quota, key or unrelated storage errors', () => {
+    expect(rejectsFileRecords(new DOMException('Error preparing Blob/File data to be stored in object store', 'UnknownError'))).toBe(true);
+    expect(rejectsFileRecords(new DOMException('Cannot clone the source', 'DataCloneError'))).toBe(true);
+    for (const code of ['QuotaExceededError', 'ConstraintError', 'AbortError']) {
+      expect(rejectsFileRecords(new DOMException('Could not store a File', code))).toBe(false);
+    }
+    expect(rejectsFileRecords(new DOMException('The connection is closed', 'UnknownError'))).toBe(false);
+  });
+
+  it('distinguishes an unwritten journal from a resumable network error and allows a fresh start', async () => {
+    const { journal, api, snapshots, pipeline } = localImport();
+    vi.spyOn(journal, 'create').mockRejectedValueOnce(new DOMException('Unable to save', 'UnknownError'));
+    await expect(pipeline.start('event-1', makeFiles(2))).rejects.toBeInstanceOf(ImportJournalWriteError);
+    expect(snapshots.at(-1)).toMatchObject({ state: 'idle' });
+    expect(api.created).toHaveLength(0);
+    await pipeline.start('event-1', makeFiles(1));
+    expect(snapshots.at(-1)?.state).toBe('completed');
+  });
+
+  it('reconstructs byte-backed photos only as encoder slots become available', async () => {
+    const { journal, snapshots, pipeline, encoder } = localImport();
+    const create = journal.create.bind(journal);
+    vi.spyOn(journal, 'create').mockImplementationOnce((value) => create({
+      ...value, chunks: value.chunks.map((chunk) => ({ ...chunk, sourceStorage: 'bytes' })),
+    }));
+    const reads = vi.spyOn(journal, 'getFiles');
+    const ready = deferred<void>();
+    const release = deferred<void>();
+    const encode = encoder.encode.bind(encoder);
+    let encoders = 0;
+    encoder.encode = async (file) => {
+      if (++encoders === 2) ready.resolve();
+      await release.promise;
+      return encode(file);
+    };
+    const run = pipeline.start('event-1', makeFiles(4));
+    await ready.promise;
+    expect(reads.mock.calls.map(([, indexes]) => indexes)).toEqual([[0], [1]]);
+    release.resolve();
+    await run;
+    expect(reads.mock.calls.map(([, indexes]) => indexes)).toEqual([[0], [1], [2], [3]]);
     expect(snapshots.at(-1)?.state).toBe('completed');
   });
 

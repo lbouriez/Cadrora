@@ -15,6 +15,12 @@ Package PC keeps all image decode and re-encoding in the photographer browser. T
    A variant upload retries up to two times after a network failure, a 90-second request timeout, or HTTP 429/500/502/503/504, except an explicit configuration failure, Cloudflare's 1102 resource-limit page (detected by its diagnostic header or HTML title), or a recognized D1 daily row limit. Aborting the import stops the wait. Validation, quota, authentication, and other permanent 4xx failures do not retry. A resource-limit or D1 daily-limit response pauses the durable chunk and shows a specific FR/EN message instead of repeating the same large PUT.
 7. A photo finalizes only after all five variants exist, plus the original when the import opted in. Resume reads the next non-finalized IndexedDB chunk and preserves the original choice; natural IDs make repeated declarations, uploads, and finalization safe. Cancel fences the import and its declared photos in D1, then enqueues `delete_photo_media` jobs for retryable R2/vector cleanup. Subsequent variant uploads and finalization are rejected, including an in-flight R2 upload that completes after cancellation. Fenced photos do not block gallery publication or consume its photo quota while cleanup runs. Migration 018 repairs imports cancelled by older deployments.
 
+### Local file compatibility
+
+The IndexedDB transaction saves the job, the chunks and all source records together. If the browser refuses to persist a structured-cloned File, as in some private WebKit sessions, a dedicated local worker retries with the source bytes and the original name, type and modification time. It reads one file at a time inside a single transaction. A storage error or cancellation rolls back that transaction. A quota error does not trigger this fallback.
+
+Older File records remain readable. Chunks using the byte representation reconstruct a File only when an encoder is available. Both representations use the same keys, usage display and cleanup operations. If the journal cannot be saved, no photo transfer starts and the message asks the owner to keep the source files and retry. Closing a private browsing session can remove its entire journal. Keep the originals outside the browser.
+
 ## Integration
 
 The root Worker registers `registerAdminImportRoutes` from `src/server/routes/admin/imports.ts` after global admin authorization middleware. The SPA mounts `ImportPage` under the authorized `/admin/galleries/:eventId/import` route. Keep all future import routes behind the same Worker-admin and Origin-CSRF checks.

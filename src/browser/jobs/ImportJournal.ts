@@ -1,4 +1,5 @@
 import type { AcceptedSourceImageType, ExifOrientation } from '../images';
+import { rejectsFileRecords, restoreSource, storeByteSources, type StoredSource } from './journalFiles';
 
 export type ImportJobState = 'cancelled' | 'completed' | 'paused' | 'processing';
 export type ImportChunkJournalState = 'finalized' | 'pending' | 'uploading' | 'failed';
@@ -34,6 +35,7 @@ export interface ImportJournalChunk {
   importId: string;
   number: number;
   photos: ImportJournalPhoto[];
+  sourceStorage?: 'bytes';
   state: ImportChunkJournalState;
   updatedAt: string;
 }
@@ -51,7 +53,7 @@ export interface NewImportJournal {
 }
 
 export interface ImportJournal {
-  create(value: NewImportJournal): Promise<void>;
+  create(value: NewImportJournal, signal?: AbortSignal): Promise<void>;
   getChunks(importId: string): Promise<ImportJournalChunk[]>;
   getFiles(importId: string, sourceIndexes: number[]): Promise<Map<number, File>>;
   getJob(importId: string): Promise<ImportJournalJob | undefined>;
@@ -115,12 +117,18 @@ export class IndexedDbImportJournal implements ImportJournal {
     this.database.close();
   }
 
-  async create(value: NewImportJournal): Promise<void> {
-    await this.write(({ jobs, files, chunks }) => {
-      jobs.add(value.job);
-      for (const chunk of value.chunks) chunks.add(chunk);
-      for (const file of value.files) files.add(file);
-    });
+  async create(value: NewImportJournal, signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+    try {
+      await this.write(({ jobs, files, chunks }) => {
+        jobs.add(value.job);
+        for (const chunk of value.chunks) chunks.add(chunk);
+        for (const file of value.files) files.add(file);
+      });
+    } catch (error) {
+      if (!rejectsFileRecords(error)) throw error;
+      await storeByteSources(this.database, value, signal);
+    }
   }
 
   /** Clear exactly the server-confirmed IDs, including any paused replacements. */
@@ -151,9 +159,9 @@ export class IndexedDbImportJournal implements ImportJournal {
     const store = transaction.objectStore(FILE_STORE);
     const files = new Map<number, File>();
     for (const index of new Set(sourceIndexes)) {
-      const request = readOne<JournalFile | undefined>(store, [importId, index]);
+      const request = readOne<StoredSource | undefined>(store, [importId, index]);
       request.onsuccess = () => {
-        if (request.result) files.set(index, request.result.file);
+        if (request.result) files.set(index, restoreSource(request.result));
       };
     }
     await transactionToPromise(transaction);
@@ -213,7 +221,8 @@ export class IndexedDbImportJournal implements ImportJournal {
     request.onsuccess = () => {
       const cursor = request.result;
       if (!cursor) return;
-      bytes += (cursor.value as JournalFile).file.size;
+      const row = cursor.value as StoredSource;
+      bytes += 'file' in row ? row.file.size : row.bytes.byteLength;
       count++;
       cursor.continue();
     };

@@ -4,6 +4,7 @@ export const adminImportResources = {
     translation: {
       adminImport: {
         browserFull: 'This browser does not have room for this batch. Free space or select fewer files and try again.',
+        localSaveFailed: 'This browser could not save a local copy for recovery. No photos from this batch were sent. Keep your files and try again in a regular browser window with local storage enabled.',
         prepareSearch: 'Prepare face search',
         cancelling: 'Checking cancellation…',
         cancelled: 'Import cancelled.',
@@ -34,7 +35,7 @@ export const adminImportResources = {
         batchChanged: 'Another device changed this batch. Check the updated counts before deciding what to do.',
         batchFailed: 'We could not confirm this change. Check the batch status before trying again.',
         refreshFailed: 'The batch status is unavailable. Reload this page to see the latest counts.',
-        localNotice: 'This browser keeps source files for recovery until each photo is ready or you cancel the import. On a shared device, clear any unfinished local copies before leaving.',
+        localNotice: 'This browser keeps recovery copies until each photo is ready or you cancel. Closing a private session can erase them. Keep your originals and clear any remaining copies on shared devices.',
         localUsage: 'Last activity on {{date}}. Local source files remaining on this device: {{count}} ({{size}} MB).',
         forget: 'Clear this local recovery copy',
         forgetDescription: 'Close other import tabs first. This removes only the files and resume information for this batch on this device. Uploads on the server are unchanged. Keep the exact originals to finish incomplete photos. To stop the upload on the server, use Cancel import instead.',
@@ -93,6 +94,7 @@ export const adminImportResources = {
     translation: {
       adminImport: {
         browserFull: 'Ce navigateur manque d’espace pour le lot. Libérez de la place ou choisissez moins de fichiers, puis réessayez.',
+        localSaveFailed: 'Ce navigateur n’a pas pu enregistrer les copies locales de reprise. Aucune photo de ce lot n’a été envoyée. Gardez vos fichiers et réessayez dans une fenêtre de navigation normale avec le stockage local activé.',
         prepareSearch: 'Préparer la recherche par portrait',
         cancelling: 'Vérification de l’annulation…',
         cancelled: 'Importation annulée.',
@@ -123,7 +125,7 @@ export const adminImportResources = {
         batchChanged: 'Un autre appareil a modifié ce lot. Vérifiez les nouveaux compteurs avant de poursuivre.',
         batchFailed: 'L’opération n’a pas pu être confirmée. Vérifiez l’état du lot avant de réessayer.',
         refreshFailed: 'L’état du lot est indisponible. Rechargez la page pour vérifier les compteurs.',
-        localNotice: 'Ce navigateur garde les fichiers source pour la reprise jusqu’à ce que chaque photo soit prête ou que vous annuliez l’importation. Sur un appareil partagé, effacez les copies locales restantes avant de partir.',
+        localNotice: 'Ce navigateur garde une copie de chaque source jusqu’à la fin du traitement ou à l’annulation. Fermer une session privée peut effacer ces copies de reprise. Gardez vos originaux et effacez les copies restantes sur un appareil partagé.',
         localUsage: 'Dernière activité le {{date}}. Il reste {{count}} fichier(s) sur cet appareil ({{size}} Mo).',
         forget: 'Effacer cette copie locale de reprise',
         forgetDescription: 'Fermez les autres onglets d’importation. Seuls les fichiers et la reprise de ce lot sur cet appareil seront effacés. Les envois déjà reçus par le serveur sont conservés. Gardez les originaux exacts pour terminer les photos incomplètes. Pour interrompre le lot sur le serveur, choisissez Annuler l’importation.',

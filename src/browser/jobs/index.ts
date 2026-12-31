@@ -10,7 +10,7 @@ export type {
   ImportJobState,
   JournalFile,
 } from './ImportJournal';
-export { ImportPipeline } from './ImportPipeline';
+export { ImportJournalWriteError, ImportPipeline } from './ImportPipeline';
 export { recoverPendingPhotos } from './RecoverPendingPhotos';
 export type { ImportRecoveryResult } from './RecoverPendingPhotos';
 export type { ImportPipelineSnapshot, ImportPipelineState, ImportStartResult, RejectedImportFile } from './ImportPipeline';

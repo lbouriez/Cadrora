@@ -17,6 +17,8 @@ import type {
 } from './ImportJournal';
 import { originalVariant, sourceSha256 } from './sourceFile';
 
+export class ImportJournalWriteError extends Error {}
+
 export type ImportPipelineState = 'cancelled' | 'cancelling' | 'completed' | 'idle' | 'paused' | 'preparing' | 'processing' | 'failed';
 
 export interface ImportPipelineSnapshot {
@@ -124,7 +126,12 @@ export class ImportPipeline {
       };
       const chunks = buildChunks(importId, prepared.accepted, now);
       const journalFiles: JournalFile[] = prepared.accepted.map(({ file, sourceIndex }) => ({ file, importId, sourceIndex }));
-      await this.options.journal.create({ chunks, files: journalFiles, job });
+      try {
+        await this.options.journal.create({ chunks, files: journalFiles, job }, signal);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'QuotaExceededError') throw error;
+        throw new ImportJournalWriteError('Could not save a local resume point.');
+      }
     } catch (error) {
       if (signal.aborted) return { rejected: [] };
       // A failed storage transaction has no server import to resume.
@@ -347,7 +354,9 @@ export class ImportPipeline {
         );
         signal.throwIfAborted();
         this.options.onChunkDeclared?.(chunk.number);
-        const files = await this.options.journal.getFiles(
+        // Native File records are lazy. Read byte-backed files only when one
+        // of the two encoders is free, never all 50 buffers up front.
+        const files = chunk.sourceStorage === 'bytes' ? undefined : await this.options.journal.getFiles(
           importId,
           chunk.photos.filter((photo) => photo.state !== 'finalized').map((photo) => photo.sourceIndex),
         );
@@ -382,7 +391,7 @@ export class ImportPipeline {
 
   private async processChunk(
     chunk: ImportJournalChunk,
-    files: Map<number, File>,
+    files: Map<number, File> | undefined,
     encoder: ImageEncoder,
     uploadLimiter: ConcurrencyLimiter,
     signal: AbortSignal,
@@ -394,7 +403,9 @@ export class ImportPipeline {
       if (blockingError) return false;
       try {
         await this.waitForCheckpoint(signal);
-        const file = files.get(photo.sourceIndex);
+        const sources = files ?? await this.options.journal.getFiles(chunk.importId, [photo.sourceIndex]);
+        signal.throwIfAborted();
+        const file = sources.get(photo.sourceIndex);
         if (!file) throw new ImageProcessingError('CORRUPT_IMAGE', 'The source file is no longer available for resume.');
         const encoded = await encoder.encode(file);
         await this.waitForCheckpoint(signal);
@@ -427,7 +438,7 @@ export class ImportPipeline {
         chunk.updatedAt = this.now().toISOString();
         await this.options.journal.saveChunk(chunk, photo.sourceIndex);
         signal.throwIfAborted();
-        files.delete(photo.sourceIndex);
+        sources.delete(photo.sourceIndex);
         this.completedPhotos += 1;
         this.emit();
         return true;

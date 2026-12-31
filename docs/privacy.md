@@ -32,7 +32,7 @@ Withdrawing analytics consent sets Google's disable flag and removes the first-p
 
 ## Access and retention
 
-Use the import page to review the local file count and size before clearing a recovery copy. Clearing it leaves server uploads in place. Keep your own source files. On shared devices, check each browser that handled an interrupted import. A cancellation on another device cannot directly clear this browser’s storage.
+Use the import page to review the local file count and size before clearing a recovery copy. Clearing it leaves server uploads in place. Keep your own source files. Closing a private browser session can remove local copies. The browser may store a source as a File or as its exact bytes with its name, type and modification time. Both can contain private image metadata. On shared devices, check each browser that handled an interrupted import. A cancellation on another device cannot directly clear this browser’s storage.
 
 The owner may choose an access deadline per gallery. From the gallery start instant plus the chosen number of 24-hour days, new visitor requests for its link, metadata, choices, photos and searches stop, including requests with an existing password grant. A blank duration leaves access open until the owner acts. The owner can extend access or withdraw the gallery manually. Files remain in storage until explicitly deleted. The deadline cannot recall prior copies or stop a transfer already authorized.
 

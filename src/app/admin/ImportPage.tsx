@@ -8,6 +8,7 @@ import { RecoverableBatches } from './RecoverableBatches';
 import { Button, Dropzone, ProgressBar } from '../components';
 import {
   FetchImportApi,
+  ImportJournalWriteError,
   ImportPipeline,
   ImportRequestError,
   IndexedDbImportJournal,
@@ -276,8 +277,9 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
   );
 }
 
-function importErrorKey(error: unknown): 'adminImport.browserFull' | 'adminImport.authExpired' | 'adminImport.galleryUnavailable' | 'adminImport.quota' | 'adminImport.storageQuota' | 'adminImport.d1DailyQuota' | 'adminImport.resourceLimit' | 'adminImport.duplicateConflict' | 'adminImport.failed' {
+function importErrorKey(error: unknown): 'adminImport.browserFull' | 'adminImport.localSaveFailed' | 'adminImport.authExpired' | 'adminImport.galleryUnavailable' | 'adminImport.quota' | 'adminImport.storageQuota' | 'adminImport.d1DailyQuota' | 'adminImport.resourceLimit' | 'adminImport.duplicateConflict' | 'adminImport.failed' {
   if (error instanceof DOMException && error.name === 'QuotaExceededError') return 'adminImport.browserFull';
+  if (error instanceof ImportJournalWriteError) return 'adminImport.localSaveFailed';
   if (!(error instanceof ImportRequestError)) return 'adminImport.failed';
   if (error.code === 'ADMIN_AUTH_REQUIRED') return 'adminImport.authExpired';
   if (error.code === 'EVENT_NOT_FOUND') return 'adminImport.galleryUnavailable';
