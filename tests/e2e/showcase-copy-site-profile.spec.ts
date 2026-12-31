@@ -22,6 +22,18 @@ test.beforeEach(async ({ page }) => {
 for (const language of ['fr', 'en'] as const) {
   test(`Home copy and actions stay clear in ${language}`, async ({ page }) => {
     await page.route('**/api/v1/site', (route) => route.fulfill({ json: settings }));
+    if (atelier) {
+      await page.route('**/api/v1/services', route => route.fulfill({ json: [{
+        id: 'wedding', isBuiltin: true, enabled: true, showOnHome: true, sortOrder: 0, copy: null, imageRevision: 3,
+        imageSources: [
+          { url: '/service-media/wedding/3/preview', width: 320, height: 200 },
+          { url: '/service-media/wedding/3/large', width: 1600, height: 1000 },
+        ],
+      }] }));
+      await page.route('**/service-media/wedding/3/*', route => route.fulfill({
+        contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"/>',
+      }));
+    }
     await page.goto(`/${language}/`);
     await expect(page.locator('.site-startup')).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('lang', language);
@@ -35,9 +47,15 @@ for (const language of ['fr', 'en'] as const) {
       const active = page.locator('.swiper-slide-active');
       await expect(active.getByRole('heading', { level: 1 })).toHaveText(language === 'fr'
         ? 'Mariages et événements' : 'Weddings & events');
-      await expect(active.getByRole('button', { name: language === 'fr'
-        ? 'Découvrir cette séance' : 'Explore this session', exact: true })).toBeVisible();
-      await expect(page.locator('#demo')).toHaveCount(0);
+      await expect(active.locator('.session-story__photo img[srcset]')).toHaveAttribute('srcset', /wedding\/3\/large/u);
+      const open = active.getByRole('button', { name: language === 'fr'
+        ? 'Découvrir cette séance' : 'Explore this session', exact: true });
+      await expect(open).toBeVisible();
+      await expect(page.locator('#demo, a[href*="/contact"]')).toHaveCount(0);
+      await open.click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('a, .service-details-modal__example-note')).toHaveCount(0);
     } else {
       const french = language === 'fr';
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(french
@@ -70,7 +88,17 @@ for (const language of ['fr', 'en'] as const) {
     }
   });
 
-  if (atelier) continue;
+  if (atelier) {
+    test(`A missing catalog never advertises a sample slide or an unavailable contact in ${language}`, async ({ page }) => {
+      await page.route('**/api/v1/site', route => route.fulfill({ json: settings }));
+      await page.goto(`/${language}/`);
+      await expect(page.getByRole('status').filter({ hasText: /séances n’ont pas pu|couldn’t load/i })).toBeVisible();
+      await expect(page.locator('.session-story, .service-photo, a[href*="/contact"]')).toHaveCount(0);
+      await expect(page.locator('main')).not.toContainText(/racontez-nous votre projet|tell us about your plans/i);
+      await assertNoHorizontalOverflow(page);
+    });
+    continue;
+  }
   test(`saved Home actions open the read-only client and photographer views in ${language}`, async ({ page }) => {
     const french = language === 'fr';
     const gallery = { ...publicEvent, slug: 'lumiere-et-promesses', title: 'Lumière et promesses',

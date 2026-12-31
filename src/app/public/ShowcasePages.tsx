@@ -33,7 +33,7 @@ export function DefaultServicesPage() {
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, retryOnMount: false, staleTime: 60_000 });
   const services = usePublicServiceCatalog(settings);
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
-  const contactAvailable = showContact(settings.data);
+  const contactAvailable = showContact(settings.data, settings.isPending);
   const visibleServices = services.cards.filter((card) => card.enabled);
   const selectedCard = visibleServices.find((card) => card.id === selectedId);
   return (

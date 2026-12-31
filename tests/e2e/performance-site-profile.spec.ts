@@ -33,9 +33,10 @@ for (const path of ['/services', '/contact']) {
         } else await expect(page.locator('.public-page-intro')).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
         const before = await page.locator('.public-main').boundingBox();
-        if (path === '/contact' && process.env.CADRORA_SITE === 'studio') {
-          await expect(page.locator('.contact-page__expectations')).toHaveCount(0);
-        } else if (path === '/contact') expect((await page.locator('.contact-page__expectations').boundingBox())?.y).toBeGreaterThan(page.viewportSize()?.height ?? 0);
+        if (path === '/contact') {
+          await expect(page.locator('.contact-page__expectations, .contact-page a, a[href*="/contact"]')).toHaveCount(0);
+          await expect(page.getByRole('status', { name: /chargement des coordonnées|loading contact details/i })).toBeVisible();
+        }
         release();
         await page.clock.resume();
         await expect(page.locator('.public-data-region--pending')).toHaveCount(0);

@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import type { VerticalStorySlider } from '../components/VerticalStorySlider';
 import { getPublicSiteSettings } from './api';
 import { PublicPageIntro } from './PublicPageIntro';
-import { publicContact } from './studioLinks';
+import { showContact } from './studioLinks';
 import { FirstFrameReveal } from './FirstFrameReveal';
 import { PublicLayout } from './PublicLayout';
 import { SessionStoryContent } from './SessionStoryContent';
@@ -30,6 +30,7 @@ export function SessionScrollStory() {
   const markSliderReady = useCallback(() => setSliderReady(true), []);
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, staleTime: 60_000 });
   const services = usePublicServiceCatalog(settings);
+  const contactAvailable = showContact(settings.data, settings.isPending);
   const sessions = services.cards.filter((card) => card.showOnHome);
   const selectedCard = sessions.find((card) => card.id === selectedId);
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
@@ -50,12 +51,13 @@ export function SessionScrollStory() {
   const prepared = !settings.isPending && !services.isPending && sliderReady && fontReady;
   const ready = prepared && firstPhotoReady;
   if (!services.isPending && !settings.isPending && !sessions.length) {
-    const contact = publicContact(settings.data);
+    const lead = settings.data?.siteCopy?.[language].description
+      ?? (contactAvailable ? t('gallery.heroLead') : siteProfile.siteDescription[language]);
     return <PublicLayout>
       <PublicPageIntro eyebrow={settings.data?.siteName ?? siteProfile.siteName}
-        title={t('gallery.heroTitle')} lead={settings.data?.siteCopy?.[language].description ?? t('gallery.heroLead')}>
+        title={t('gallery.heroTitle')} lead={lead}>
         {services.usingFallback ? <p role="status">{t('gallery.sessionsUnavailable')}</p> : null}
-        {contact.reachable ? <Link className="button button--primary" to={localizedMarketingPath('/contact', language)}>
+        {contactAvailable ? <Link className="button button--primary" to={localizedMarketingPath('/contact', language)}>
           {t('gallery.contactCalloutAction')}
         </Link> : null}
       </PublicPageIntro>
@@ -76,7 +78,7 @@ export function SessionScrollStory() {
           direction={siteProfile.home.slideDirection ?? 'vertical'}
           interactionDisabled={!ready || Boolean(selectedCard)} onActiveIndexChange={setActiveSlideIndex}
           onReady={markSliderReady} showPagination slideClassName="session-story__panel" slides={slides} /> : null}
-        <SessionDetailsModal card={selectedCard ?? null} onClose={() => setSelectedId(null)} />
+        <SessionDetailsModal contactAvailable={contactAvailable} card={selectedCard ?? null} onClose={() => setSelectedId(null)} />
       </PublicLayout>
     </FirstFrameReveal>
   </div>;

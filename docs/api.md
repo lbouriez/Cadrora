@@ -157,7 +157,7 @@ Media variant is one of `thumb`, `small`, `medium`, `large`, `download`, or `ori
 
 ## Site settings
 
-`GET /api/v1/site` uses a 60-second public cache policy. The public shell reads `themeMode`, `enabledLanguages`, and `defaultLanguage` from this endpoint. One enabled language is enforced with no language button; two expose the visitor choice. If the request fails, the shell preserves its build-time language and visitor-choice fallbacks. The shell falls back to compiled contact details when settings are unavailable. An empty email address or phone number explicitly clears the corresponding fallback. Studio only promotes Contact with a public email address or phone number. Portfolio highlights depend on published collections with photos returned by `GET /api/v1/portfolio`.
+`GET /api/v1/site` uses a 60-second public cache policy. The public shell reads `themeMode`, `enabledLanguages`, and `defaultLanguage` from this endpoint. One enabled language is enforced with no language button; two expose the visitor choice. If the request fails, the shell preserves its build-time language and visitor-choice fallbacks. The shell falls back to compiled contact details when settings are unavailable. An empty email address or phone number explicitly clears the corresponding fallback. All shared presentations promote Contact when a valid public email address or a dialable phone number is available. Both formats preserve `contactPhone` as nullable text up to 60 characters. The client derives the call destination separately, including an optional extension. See [ADR-090](decisions/ADR-090-public-contact-availability.md). Portfolio highlights depend on published collections with photos returned by `GET /api/v1/portfolio`.
 
 ### Contact copy and phone framing
 

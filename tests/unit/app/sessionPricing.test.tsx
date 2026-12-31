@@ -21,7 +21,7 @@ const tariffs = [
 function show(copy: ServiceCopy['en'], bookingUrl?: string) {
   const card = ServiceCardSchema.parse({ bookingUrl, id: 'family', isBuiltin: true, sortOrder: 0, enabled: true,
     showOnHome: true, imageRevision: null, imageSources: [], copy: { fr: copy, en: copy } });
-  render(<MemoryRouter><SessionDetailsModal card={card} onClose={() => {}} /></MemoryRouter>);
+  render(<MemoryRouter><SessionDetailsModal contactAvailable card={card} onClose={() => {}} /></MemoryRouter>);
 }
 
 describe('session pricing', () => {

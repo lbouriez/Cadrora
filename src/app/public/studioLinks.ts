@@ -10,25 +10,26 @@ import { siteProfile } from './siteProfile';
 export const studioLayout = siteProfile.home.layout === 'studio';
 
 /** Empty D1 strings explicitly remove a compiled contact. Never use admin credentials. */
-export function publicContact(settings?: SiteSettings) {
-  const rawEmail = (settings?.contactEmail ?? siteProfile.contact.email)?.trim() || null;
-  const phone = (settings?.contactPhone ?? siteProfile.contact.phone)?.trim() || null;
+export function publicContact(settings?: SiteSettings, pending = false) {
+  // Wait for the first read before offering a compiled value the owner may have cleared.
+  const fallback = pending ? null : siteProfile.contact;
+  const rawEmail = (settings?.contactEmail ?? fallback?.email)?.trim() || null;
+  const phone = (settings?.contactPhone ?? fallback?.phone)?.trim() || null;
   const email = ContactEmailSchema.safeParse(rawEmail).success ? rawEmail : null;
   const phoneHref = contactPhoneHref(phone);
   return {
     email, phone, phoneHref, reachable: Boolean(email || phoneHref),
-    address: settings?.contactAddress ?? siteProfile.contact.address,
-    serviceArea: settings?.serviceArea ?? siteProfile.contact.serviceArea,
+    address: settings?.contactAddress ?? fallback?.address,
+    serviceArea: settings?.serviceArea ?? fallback?.serviceArea,
   };
 }
 
-export function showContact(settings?: SiteSettings) {
-  const contact = publicContact(settings);
-  return !studioLayout || contact.reachable;
+export function showContact(settings?: SiteSettings, pending = false) {
+  return publicContact(settings, pending).reachable;
 }
 
 /** Optional catalog reads only affect navigation. A failed directory cannot block the site. */
-export function useStudioLinks(settings?: SiteSettings) {
+export function useStudioLinks(settings?: SiteSettings, pending = false) {
   const directory = settings?.galleryDirectoryEnabled === true;
   const requiresPortfolio = siteProfile.home.layout !== 'product';
   const collections = useQuery({
@@ -43,7 +44,7 @@ export function useStudioLinks(settings?: SiteSettings) {
   const work = collections.data?.filter(item => item.published && item.photoCount > 0) ?? [];
   return {
     work, workPending: requiresPortfolio && collections.isPending, about: settings?.aboutEnabled === true,
-    contact: showContact(settings),
+    contact: showContact(settings, pending),
     portfolio: !requiresPortfolio || work.length > 0,
     galleries: directory && (!studioLayout || Boolean(publicGalleries.length || protectedGalleries.length)),
     sessions: settings?.sessionsPageEnabled === true && (!studioLayout || catalog.isError || Boolean(catalog.data?.some(card => card.enabled))),

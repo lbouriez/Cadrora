@@ -244,7 +244,7 @@ describe('public photographer website', () => {
       ],
     };
     const fetchMock = vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(
-      url === '/api/v1/site' ? { ...runtimeSettings, homeHeroCopy, homeHeroImageRevision: 2,
+      url === '/api/v1/site' ? { ...runtimeSettings, contactEmail: 'owner@example.test', homeHeroCopy, homeHeroImageRevision: 2,
         homeHeroImageMediumWidth: 1280, homeHeroImageLargeWidth: 2560, homeGalleries: { enabled: false, limit: 6 } } : [],
     ), { status: 200 })));
     vi.stubGlobal('fetch', fetchMock);

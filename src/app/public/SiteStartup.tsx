@@ -24,7 +24,6 @@ export function SiteStartup({ failed = false, leaving = false, mediaReveal = fal
       <nav aria-label={copy[language].navigation} className="site-startup__content">
         <Link to={`/${language}/`}>{t('gallery.home')}</Link>
         <Link to={`/${language}/privacy`}>{t('gallery.privacy')}</Link>
-        {siteProfile.home.layout !== 'studio' ? <Link to={`/${language}/contact`}>{t('gallery.contact')}</Link> : null}
       </nav>
     </details>
   </section>;

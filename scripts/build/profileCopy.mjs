@@ -26,7 +26,7 @@ export function requiredProfileKeys(site) {
   const { home } = site;
   const keys = ['home', 'contact', 'contactTitle', 'contactBody', 'contactUnavailable', 'footerTagline',
     'contactAddress', 'contactEmail', 'contactPhone', 'contactCopyEmail', 'contactCopied', 'contactCopyFailed',
-    'contactServiceArea', 'contactUnconfigured', 'contactExpectation1', 'contactExpectation2', 'contactExpectation3', 'contactExpectationEyebrow', 'contactExpectationTitle',
+    'contactServiceArea', 'contactLoading', 'contactLoadFailed', 'backHome', 'contactExpectation1', 'contactExpectation2', 'contactExpectation3', 'contactExpectationEyebrow', 'contactExpectationTitle',
     'heroEyebrow', 'heroTitle', 'heroLead', 'heroArtCaption', 'heroImageAlt', 'services', 'about', 'portfolio', 'events',
     'primaryNavigation', 'skipContent', 'openMenu', 'closeMenu', 'footerNavigation', 'footerCredit', 'themeDark', 'themeLight', 'privacy', 'installCadrora',
     ...prefix('aboutPage', ['body', 'title', 'imageAlt']),

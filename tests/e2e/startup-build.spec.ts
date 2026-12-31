@@ -357,8 +357,9 @@ test.describe('immersive first frame', () => {
         await expect(page.getByRole('alert')).toContainText('Loading was interrupted.');
         await expect(page.getByRole('link', { name: 'Try again' })).toBeVisible();
         await page.locator('.site-startup summary').click();
-        await page.locator('.site-startup').getByRole('link', { name: 'Contact' }).click();
-        await expect(page).toHaveURL(/\/en\/contact$/u);
+        await expect(page.locator('.site-startup a[href*="/contact"]')).toHaveCount(0);
+        await page.locator('.site-startup').getByRole('link', { name: 'Privacy' }).click();
+        await expect(page).toHaveURL(/\/en\/privacy$/u);
         await expect(page.locator('.site-startup')).toHaveCount(0);
       } else {
         await expect(page.locator('.site-startup')).toHaveCount(0);
@@ -523,8 +524,10 @@ for (const language of ['fr', 'en']) {
       await assertNoHorizontalOverflow(page);
       await page.screenshot({ path: testInfo.outputPath('without-javascript.png'), fullPage: true });
       await expect(page.locator('.site-startup nav a[href*="/services/"], .site-startup nav a[href*="/about/"], .site-startup nav a[href*="/portfolio/"]')).toHaveCount(0);
-      await page.locator(`.site-startup a[href="/${language}/contact/"]`).click();
-      await expect(page).toHaveURL(new RegExp(`/${language}/contact/?$`, 'u'));
+      await expect(page.locator('.site-startup nav a[href*="/contact/"]')).toHaveCount(0);
+      await page.locator(`.site-startup a[href="/${language}/privacy/"]`).click();
+      await expect(page).toHaveURL(new RegExp(`/${language}/privacy/?$`, 'u'));
+      await page.goto(`${String(testInfo.project.use.baseURL)}/${language}/contact/`);
       await page.locator('.site-startup summary').click();
       await expect(page.locator('.site-startup h1')).toContainText(/contact/i);
     } finally {

@@ -13,13 +13,13 @@ export function SetupGuide({ primary = false }: { primary?: boolean }) {
   </a>;
 }
 
-export function ExampleLinks({ about, sessions, directory }: { about: boolean; sessions: boolean; directory: boolean }) {
+export function ExampleLinks({ about, sessions, directory, contact }: { about: boolean; sessions: boolean; directory: boolean; contact: boolean }) {
   const { i18n, t } = useTranslation();
   return <div className="product-examples">
     {sessions ? <Link to={localizedMarketingPath('/services', i18n.language)}>{t('gallery.services')}</Link> : null}
     <Link to={localizedMarketingPath('/portfolio', i18n.language)}>{t('gallery.portfolioPage.homeAction')}</Link>
     {directory ? <Link to="/galleries">{t('gallery.events')}</Link> : null}
     {about ? <Link to={localizedMarketingPath('/about', i18n.language)}>{t('gallery.about')}</Link> : null}
-    <Link to={localizedMarketingPath('/contact', i18n.language)}>{t('gallery.sampleContact')}</Link>
+    {contact ? <Link to={localizedMarketingPath('/contact', i18n.language)}>{t('gallery.sampleContact')}</Link> : null}
   </div>;
 }

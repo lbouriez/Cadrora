@@ -52,7 +52,7 @@ export function DefaultHomePage() {
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, staleTime: 60_000 });
   const services = usePublicServiceCatalog(settings);
   const galleryDirectoryEnabled = settings.data?.galleryDirectoryEnabled === true;
-  const links = useStudioLinks(settings.data);
+  const links = useStudioLinks(settings.data, settings.isPending);
   const product = siteProfile.home.layout === 'product';
   const demoGallery = siteProfile.demo.enabled && galleryDirectoryEnabled
     ? `/e/${siteProfile.demo.publicGallerySlug}` : null;
@@ -113,6 +113,7 @@ export function DefaultHomePage() {
     }))).filter(({ href }, index, actions) => {
       if (href === '#services' && !showServices) return false;
       if (href === '#installation' && !sections.includes('stack')) return false;
+      if (href === '/contact' && !links.contact) return false;
       if (href === '/portfolio' && !links.portfolio) return false;
       return (href !== '/portfolio' && href !== '#installation') || actions.findIndex(item => item.href === href) === index;
     });
@@ -238,7 +239,7 @@ export function DefaultHomePage() {
           </MotionReveal> : null}
 
           {section === 'featuredSites' && siteProfile.home.featuredSites?.length ? <FeaturedSites sites={siteProfile.home.featuredSites}
-            links={{ about: settings.data?.aboutEnabled === true, sessions: settings.data?.sessionsPageEnabled === true, directory: galleryDirectoryEnabled }} /> : null}
+            links={{ contact: links.contact, about: settings.data?.aboutEnabled === true, sessions: settings.data?.sessionsPageEnabled === true, directory: galleryDirectoryEnabled }} /> : null}
 
           {section === 'contact' && links.contact ? <MotionReveal as="section" className="site-contact-callout">
             <div>

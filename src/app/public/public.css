@@ -1020,8 +1020,7 @@
   gap: var(--space-3);
 }
 
-.contact-list__item,
-.contact-page__unconfigured {
+.contact-list__item {
   margin: 0;
   padding: var(--space-5);
   border: 0.0625rem solid var(--color-border);
@@ -1043,12 +1042,6 @@
   font-size: var(--text-lg);
   font-weight: 750;
   overflow-wrap: anywhere;
-}
-
-.contact-page__unconfigured {
-  max-width: 40rem;
-  margin: var(--space-7) 0;
-  color: var(--color-text-muted);
 }
 
 .unlock-card {
