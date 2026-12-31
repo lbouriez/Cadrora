@@ -24,6 +24,11 @@ describe('Windows guided setup', () => {
     ['PowerShell 7', join(process.env.ProgramFiles ?? 'C:/Program Files', 'PowerShell/7/pwsh.exe')],
   ];
   for (const [name, shell] of shells) {
+    it.skipIf(process.platform !== 'win32' || !existsSync(shell))(`separates temporary widget tokens in ${name}`, () => {
+      const output = execFileSync(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'tests/scripts/windowsPermissions.ps1'],
+        { encoding: 'utf8', timeout: 20_000 });
+      expect(output).toContain('Windows permissions checks passed');
+    }, 20_000);
     it.skipIf(process.platform !== 'win32' || !existsSync(shell))(`resumes GitHub publication without replaying writes in ${name}`, () => {
       const environment = { ...process.env, CADRORA_TEST_NODE: process.execPath };
       for (const key of Object.keys(environment)) if (key.toLowerCase() === 'psmodulepath') delete environment[key];

@@ -271,6 +271,7 @@ function Invoke-SetupGitHubPublication {
         if (-not (Confirm-SetupFirstLogin $Hostname $directory "$release|$proof")) { return $false }
         $script:SetupSession.State.publication.proof = $proof
         Save-SetupProgress
+        Write-SetupNotice (Get-SetupText 'rotateAfterSetup')
         Write-SetupBlock ((Get-SetupText 'githubDone') -f $Hostname, $config.repository, $config.branch, $config.profile, (Join-Path $directory 'admin-credentials.env')) -Accent Green
         return $true
     } finally {

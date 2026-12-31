@@ -2,14 +2,9 @@
 function Get-SetupTokenUrl {
     param([string]$Account)
     if ($Account -cnotmatch '^[a-f0-9]{32}$') { throw (Get-SetupText 'accountHelp') }
-    # Documented user-token short keys. Vectorize/Turnstile are added manually:
-    # unknown short keys are silently discarded by Cloudflare's template form.
-    $permissions = @(
-        @{ key = 'workers_scripts'; type = 'edit' }, @{ key = 'd1'; type = 'edit' },
-        @{ key = 'workers_r2'; type = 'edit' }, @{ key = 'zone'; type = 'read' },
-        @{ key = 'workers_routes'; type = 'edit' }
-    ) | ConvertTo-Json -Compress
-    return "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=$([uri]::EscapeDataString($permissions))&accountId=$Account&zoneId=all&name=Cadrora%20setup"
+    # The old workers_scripts template grants Editor and cannot create a
+    # Worker. Ask for explicit product/Worker and zone policies in the UI.
+    return "https://dash.cloudflare.com/$Account/settings/api-tokens"
 }
 
 function Reset-SetupTargetAnswers {

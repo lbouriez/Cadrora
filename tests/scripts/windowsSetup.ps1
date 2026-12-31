@@ -450,9 +450,10 @@ try {
     Assert-SetupTest ($corrected.answers.hostname -eq 'photos.example.com' -and $corrected.steps.account.status -eq 'stopped') 'EditAnswers did not reenter target setup.'
 
     $tokenUrl = [uri](Get-SetupTokenUrl ('a' * 32))
-    Assert-SetupTest ($tokenUrl.Host -eq 'dash.cloudflare.com' -and $tokenUrl.Query.Contains('accountId=' + ('a' * 32))) 'Token template lost exact account scope.'
-    $template = [uri]::UnescapeDataString(($tokenUrl.Query -split 'permissionGroupKeys=')[1].Split('&')[0]) | ConvertFrom-Json
-    Assert-SetupTest ($template.Count -eq 5 -and $template.key -contains 'workers_r2' -and $template.key -contains 'd1') 'Token template permissions missing.'
+    Assert-SetupTest ($tokenUrl.Host -eq 'dash.cloudflare.com' -and $tokenUrl.AbsolutePath.Contains('/' + ('a' * 32) + '/')) 'Wrong account for token setup.'
+    Assert-SetupTest (-not $tokenUrl.Query) 'Never preset a broad default zone or obsolete permission template.'
+    Assert-SetupTest ((Get-SetupText 'tokenStep') -match 'Workers Admin') 'Missing first creation role.'
+    Assert-SetupTest ((Get-SetupText 'maintenanceTokenStep') -match 'Editor') 'Missing per-Worker maintenance role.'
 
     $script:browserFails = $true
     Queue-Answers @('nonsense', 'ouvrir', '')

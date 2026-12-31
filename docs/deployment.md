@@ -48,6 +48,11 @@ Follow the instructions in the window. The assistant will:
 - Show a summary and ask before publishing. **Enter approves publication; STOP saves your progress for later.**
 - Configure automatic publication from your fork, check the website and guide your first administrator sign-in.
 
+The first setup needs Workers Admin to create a Worker. Use a short expiry and
+[reduce these permissions](deployment-advanced.md#cloudflare-permissions) after
+the first publication. Cloudflare also requires a temporary user token to verify
+Turnstile with an account-owned deployment token.
+
 Connecting a new domain can take time. If Cloudflare is still waiting for activation, stop and resume later. You complete browser sign-ins and account approvals yourself.
 
 ## 4. Make it yours
