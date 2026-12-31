@@ -10,6 +10,8 @@ For both the owner and guests, successful GET and PUT responses from the singula
 
 The editor suggests 12 within this capacity, raising the suggestion for existing choices within the supported range. With no published photos or no known capacity, it leaves a new quota blank. Saving a larger valid quota is intentional. The editor warns before saving, and guests see why they must wait. Refreshing after publication or withdrawal updates these messages. Only the owner changes the quota. No choice is silently removed to fit a smaller quota.
 
+The minimum quota covers all current choices, with a lower bound of one. In open selection the board omits the photo list, so the editor reads the gallery’s uncapped retouch count. Above 200 choices it replaces the form with instructions to reduce the selection and refresh. The refresh action reloads both the gallery count and the board. Once a quota is active, the board’s list supplies the minimum.
+
 The Worker still checks the current grant, origin, access deadline, list revision, gallery revision and exact count. It counts only eligible choices when submitting and snapshots those same photos. Capacity is advisory and never accepted as input. A rejected submission returns 409 without advancing either revision.
 
 ## Checks
