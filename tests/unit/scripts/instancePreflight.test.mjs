@@ -16,6 +16,7 @@ afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recur
 function workspace() {
   const folder = mkdtempSync(join(tmpdir(), 'cadrora-preflight-test-'));
   folders.push(folder);
+  copyStudio(folder);
   mkdirSync(join(folder, '.artifacts/instances/example'), { recursive: true });
   return folder;
 }
@@ -41,6 +42,22 @@ function provider({ existing = false, r2Status = 200, active = true } = {}) {
 }
 
 describe('guided installation preflight', () => {
+  it.each([
+    ['studio', 'other', 'photos.example.com'],
+    ['studio', 'example', 'other.example.com'],
+    ['studio', 'example', 'photos.example.com'],
+    ['pinned', 'other', 'photos.example.com'],
+    ['pinned', 'example', 'other.example.com'],
+    ['pinned', 'other', 'other.example.com'],
+  ])('refuses %s as %s on %s before Cloudflare reads', async (profile, instance, hostname) => {
+    const root = workspace();
+    const site = createStudioProfile(root, { id: 'pinned', language: 'en', name: 'Example' });
+    writeFileSync(join(root, 'sites/pinned/profile.json'), JSON.stringify({ ...site, deployment: target }));
+    const fetcher = provider();
+    await expect(checkInstallation({ target: { instance, hostname }, environment: { ...environment, CADRORA_SITE: profile },
+      workspace: root, fetcher })).rejects.toThrow(/reserved|only/u);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it('checks a new target using only reads and sends the token only in authorization', async () => {
     const fetcher = provider();
     await checkInstallation({ target, environment, workspace: workspace(), fetcher });
@@ -60,7 +77,6 @@ describe('guided installation preflight', () => {
   });
   it.each(['profile', 'credentials'])('rejects a changed pending %s before the wizard contacts Cloudflare', async (change) => {
     const folder = workspace();
-    copyStudio(folder);
     const site = createStudioProfile(folder, { id: 'nova', language: 'en', name: 'Nova Studio' });
     const directory = join(folder, '.artifacts/instances/example');
     const resourceId = 'a'.repeat(64);

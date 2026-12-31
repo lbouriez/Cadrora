@@ -5,6 +5,11 @@ $repository = Split-Path (Split-Path $PSScriptRoot)
 . (Join-Path $repository 'scripts/setup/windows.ps1')
 $script:SetupText = Get-Content (Join-Path $repository 'scripts/setup/messages.en.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 function Assert-SetupTest([bool]$Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
+Assert-SetupTest (Test-SetupProfileTarget $repository $env:CADRORA_TEST_NODE 'atelier-giulia' 'atelier-giulia' 'ateliergiulia.com') 'Valid pinned target rejected.'
+Assert-SetupTest (-not (Test-SetupProfileTarget $repository $env:CADRORA_TEST_NODE 'studio' 'example' 'ateliergiulia.com')) 'Reserved hostname accepted.'
+Assert-SetupTest (-not (Test-SetupProfileTarget $repository $env:CADRORA_TEST_NODE 'studio' 'atelier-giulia' 'photos.example.com')) 'Reserved instance accepted.'
+Assert-SetupTest (-not (Test-SetupProfileTarget $repository $env:CADRORA_TEST_NODE 'atelier-giulia' 'example' 'ateliergiulia.com')) 'Wrong pinned instance accepted.'
+Assert-SetupTest (-not (Test-SetupProfileTarget $repository $env:CADRORA_TEST_NODE 'atelier-giulia' 'atelier-giulia' 'photos.example.com')) 'Wrong pinned hostname accepted.'
 $minimums = Get-NodeMinimums $repository
 Assert-SetupTest (Test-SetupNode $env:CADRORA_TEST_NODE $minimums) 'Supported Node rejected.'
 Assert-SetupTest (-not (Test-SetupNode 'C:\nonexistent-node.exe' $minimums)) 'Missing Node accepted.'
@@ -48,6 +53,7 @@ function Read-Host {
     }
     return $answer
 }
+function Test-SetupProfileTarget { return $true }
 function Find-SetupNode { param($Root, $Minimums) return $env:CADRORA_TEST_NODE }
 function Start-Process {
     param([string]$FilePath, [string]$WindowStyle, [string]$ErrorAction, [string]$ArgumentList)

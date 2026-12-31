@@ -100,14 +100,14 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
   }
   function bind(config) {
     config = validateDeployment(config);
+    const profile = loadSiteProfile(config.profile, root);
+    try { readInitialSettings(profile, root); } catch { throw new Error('profileSettingsInvalid'); }
+    assertSiteTarget(profile, config, false, listSiteProfiles(root));
     const current = inspect();
     if (current.repository !== config.repository || current.branch !== config.branch) throw new Error('githubTargetChanged');
     const identity = JSON.stringify(config);
     if (state.identity && state.identity !== identity) throw new Error('githubTargetChanged');
     const scope = publicationScope(root, config);
-    const profile = loadSiteProfile(config.profile, root);
-    try { readInitialSettings(profile, root); } catch { throw new Error('profileSettingsInvalid'); }
-    assertSiteTarget(profile, config, false, listSiteProfiles(root));
     state.identity = identity;
     save();
     return scope;
