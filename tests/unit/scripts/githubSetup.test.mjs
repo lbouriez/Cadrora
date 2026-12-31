@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -48,7 +48,9 @@ function fixture() {
       }
       if (args[0] === 'read-tree') return ok();
       if (args[0] === 'write-tree') return ok((options.indexFile ? remote.tree : undefined) ?? 't'.repeat(40));
+      if (args[0] === 'cat-file') return ok(readFileSync(join(root, args[2].split(':')[1]), 'utf8'));
       if (args[0] === 'ls-tree') return ok(args.slice(args.indexOf('--') + 1)
+        .concat(readdirSync('public/brand').map(name => 'public/brand/' + name))
         .map((path) => '100644 blob ' + 'b'.repeat(40) + '\t' + path).join('\0'));
       if (args[0] === 'rev-parse' && args[1] === 'HEAD^{tree}') return ok('t'.repeat(40));
       if (args[0] === 'ls-files') return ok();
@@ -402,6 +404,7 @@ describe('profile and GitHub deployment setup', () => {
   });
   it('prepares a real Git commit containing only the profile and deployment file', () => {
     const f = fixture();
+    cpSync('public/brand', join(f.root, 'public/brand'), { recursive: true, filter: path => !path.endsWith('responsive') });
     const git = (...args) => {
       const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8' });
       expect(result.status, result.stderr).toBe(0); return result.stdout.trim();
@@ -437,6 +440,12 @@ describe('profile and GitHub deployment setup', () => {
     writeFileSync(exclude, 'public/brand/new-mark.svg\n');
     expect(() => service.prepare(f.config)).toThrow('githubIncompleteProfile');
     writeFileSync(manifest, original);
+    const definition = join(f.root, 'sites/my-studio/site.ts');
+    const source = readFileSync(definition, 'utf8');
+    writeFileSync(definition, source.replace('logoUrl: null', "logoUrl: '/brand/new-mark.svg'"));
+    expect(() => service.prepare(f.config)).toThrow('githubIncompleteProfile');
+    expect(git('write-tree')).toBe(index);
+    writeFileSync(definition, source);
     rmSync(extraIcon);
     writeFileSync(exclude, '');
     service.prepare(f.config);
@@ -742,6 +751,7 @@ describe('profile and GitHub deployment setup', () => {
   });
   it('commits deletions and renames inside an existing profile using real Git', () => {
     const f = fixture();
+    cpSync('public/brand', join(f.root, 'public/brand'), { recursive: true, filter: path => !path.endsWith('responsive') });
     const git = (...args) => {
       const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8' });
       expect(result.status, result.stderr).toBe(0); return result.stdout.trim();

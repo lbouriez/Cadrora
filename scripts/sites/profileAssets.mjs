@@ -8,6 +8,10 @@ export function staticProfileImages(profile) {
   return [...new Set([profile.heroImageUrl, icon, shareImage?.startsWith('/brand/') && shareImage].filter(Boolean))];
 }
 
+export function isLocalImage(url) {
+  return typeof url === 'string' && /^\/(?:brand|demo\/face-search)\/[a-zA-Z0-9_-]+\.(?:webp|png|jpe?g|svg|avif)$/u.test(url);
+}
+
 function requireFile(directory, url) {
   const parts = url.slice(1).split('/');
   let path = directory;
@@ -37,7 +41,7 @@ export function responsiveWidths(image) {
 export function checkCompiledAssets(profile, directory, photos = []) {
   const required = new Set(staticProfileImages(profile));
   for (const image of [profile.heroImageUrl, ...photos]) {
-    if (typeof image !== 'string' || !/^\/(?:brand|demo\/face-search)\/[a-zA-Z0-9_-]+\.(?:webp|png|jpe?g|svg|avif)$/u.test(image)) {
+    if (!isLocalImage(image)) {
       throw new Error('Invalid local image path for site profile: ' + profile.id);
     }
     required.add(image);

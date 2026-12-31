@@ -167,6 +167,11 @@ Use URLs starting with `/brand/`. Commit these public files separately
 before running setup, since the installation commit covers only the profile
 and descriptor. The installer also accepts the Worker share routes
 `/home-hero-image/large` and `/home-hero-image/large?source=first-session`.
+The assistant reads the proposed `site.ts` as text. In the template's exported
+object it checks literal image paths for the logo, cover, map, sessions,
+enabled featured sites and `additionalImages`. For images selected by code
+or imported from another file, list the paths as strings in `additionalImages`
+to include them in this check. The assistant does not run profile code.
 The build verifies the selected site's compiled images, responsive files
 and font preloads. Browser checks request the icon, Home variants and share
 image from a local preview of the candidate before publication.
