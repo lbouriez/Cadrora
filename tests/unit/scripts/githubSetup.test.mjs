@@ -256,6 +256,16 @@ describe('profile and GitHub deployment setup', () => {
     expect(f.remote.events).not.toContain('dispatch');
     expect(JSON.parse(readFileSync(join(f.directory, 'github-state.json'), 'utf8')).pushedCommit).toBe(f.remote.head);
   });
+  it.each(['Studio\nLumière', 'Studio\rLumière', 'Studio\0Lumière', '  '])('refuses an edited profile name %j before any remote write', (name) => {
+    const f = fixture();
+    f.service().prepare(f.config);
+    const path = join(f.root, 'sites/my-studio/profile.json');
+    writePublicJson(path, { ...JSON.parse(readFileSync(path, 'utf8')), name });
+    expect(() => f.service().configure(f.config)).toThrow('profileNameInvalid');
+    expect(() => f.service().prepare(f.config)).toThrow('profileNameInvalid');
+    expect(f.calls.filter(({ args }) => ['variable', 'secret', 'push'].includes(args[0])
+      || args.includes('POST') || args.includes('PUT'))).toEqual([]);
+  });
   it.each(['unrelated', 'staged', 'advanced', 'profile', 'edited'])('prevents every remote write on a changed plan (%s)', (reason) => {
     const f = fixture();
     f.service().prepare(f.config);

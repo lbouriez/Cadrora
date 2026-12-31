@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { loadSiteProfile, listSiteProfiles } from '../sites/loadProfile.mjs';
+import { assertProfileName, loadSiteProfile, listSiteProfiles } from '../sites/loadProfile.mjs';
 
 export const profileIdPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 export function availableProfiles(root) {
@@ -14,7 +14,8 @@ export function availableProfiles(root) {
 
 export function createStudioProfile(root, { id, name, language }) {
   if (!profileIdPattern.test(id) || id.length > 30 || ['studio', 'cadrora', 'atelier-giulia'].includes(id)) throw new Error('profileInvalid');
-  if (typeof name !== 'string' || !name.trim() || name.length > 80 || [...name].some((character) => character.codePointAt(0) < 32) || !['fr', 'en'].includes(language)) throw new Error('profileInvalid');
+  assertProfileName(name);
+  if (name.length > 80 || !['fr', 'en'].includes(language)) throw new Error('profileInvalid');
   const destination = resolve(root, 'sites', id);
   if (existsSync(destination)) {
     const existing = loadSiteProfile(id, root);

@@ -12,6 +12,7 @@
   "profileLanguage": "Langue principale du site : fr ou en",
   "profileSelected": "Profil choisi : {0}. Vous pourrez personnaliser ses textes, ses photos et son style.",
   "profileInvalid": "Choisissez un nom court différent de studio, cadrora et atelier-giulia, et une langue fr ou en.",
+  "profileNameInvalid": "Dans le fichier profile.json du studio, indiquez un nom sur une seule ligne, sans caractères de contrôle.",
   "profileExists": "Un autre profil porte déjà ce nom. Aucun fichier n'a été écrasé. Reprenez avec son installation d'origine, ou choisissez un autre nom d'installation.",
   "profileMissing": "Le dossier du profil choisi a disparu. Restaurez-le depuis votre fork avant de reprendre.",
   "githubSummary": "PRÊT À ENREGISTRER ET PUBLIER\nDépôt : {0}\nBranche : {1}\nProfil : {2}\nSite : https://{3}\nEnvironnement GitHub : {4}\n\nSi nécessaire, j’activerai GitHub Actions pour tout le dépôt. J’activerai le workflow « Publication des sites » (publish-sites.yml).\nJe configurerai les secrets de publication dans GitHub, puis j’enverrai les fichiers ci-dessous dans un commit sur votre fork. GitHub Actions vérifiera et publiera le site. Les prochains pushes sur cette branche publieront les sites qui y sont configurés.\n\nA = ajout, M = modification, D = suppression. Un renommage affiche les deux chemins.\nLe dépôt conservera ses variables, ses secrets et la publication automatique de cette branche. Un nouvel environnement sera limité à cette branche.",
