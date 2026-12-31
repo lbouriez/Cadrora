@@ -63,3 +63,5 @@ The admin gallery list also reports `storageBytes` per gallery. Each value sums 
 ## Earlier partial deliveries
 
 A studio on schema 049 could publish a complete chunk before declaring the last chunk, then cancel the remainder. Its published ordinary photos still count toward the delivery. The owner may remove them individually or include them in an explicitly enabled portrait index. The batch stays cancelled, with its original expected count. Declaring the next chunk, uploading variants and finalizing files remain closed. Published photos retain their original media and shared choices until the owner acts.
+
+[ADR-075](../decisions/ADR-075-legacy-gallery-delivery.md) describes migration 059 and owner review. Inspect completed edits in the retouch list or gallery cover panel. The comparison identifies the target and the proposed edit. Confirming a version queues cleanup of the other files. Keep an independent private copy of any original you need to retain. D1 also clears only a cancelled photo’s cover, including a cancellation received from a Worker awaiting replacement. The scheduled cleanup checks for unfinished cancellations before processing the queue.

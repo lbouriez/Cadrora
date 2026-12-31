@@ -21,7 +21,7 @@ interface PublicationRow {
   offline_at: string | null;
 }
 
-const FACE_INDEX_LEASE_MS = 15 * 60_000;
+export const FACE_INDEX_LEASE_MS = 15 * 60_000;
 
 type Additions = UpdatePublicationInput['additions'];
 

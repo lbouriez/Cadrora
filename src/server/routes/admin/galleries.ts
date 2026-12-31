@@ -25,7 +25,9 @@ import { IdSchema } from '../../../shared/schemas';
 import type { AppEnv } from '../../types';
 import { eventGrantCookie, isAuthPepper } from '../../auth';
 import { applyCachePolicy } from '../../middleware/cacheHeaders';
-import { ORDINARY_GALLERY_PHOTO } from '../../repositories/publicationRepository';
+import { discardReplacement, ownerPhoto, replacementColumns, replacementJoin } from '../../repositories/pendingReplacement';
+import type { ReplacementRow } from '../../repositories/pendingReplacement';
+import { FACE_INDEX_LEASE_MS, ORDINARY_GALLERY_PHOTO } from '../../repositories/publicationRepository';
 import { faceSearchConfigured } from '../../services/faceCapability';
 import { downloadName } from '../../services/mediaNames';
 import { edgeExecutionContext, galleryCachePurgeStatement, tryImmediateGalleryCachePurge } from '../../services/galleryCachePurge';
@@ -261,16 +263,14 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     const event = await findEvent(context.env.DB, eventId.data);
     if (!event || event.deletingAt) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
     const rows = await context.env.DB.prepare(
-      `SELECT p.id, p.filename FROM photos p
+      `SELECT p.id, p.filename, ${replacementColumns} FROM photos p
+       ${replacementJoin}
        JOIN photo_variants v ON v.photo_id = p.id AND v.variant = 'thumb'
        WHERE p.event_id = ?1 AND p.state IN ('variants_ready', 'published') AND ${ORDINARY_GALLERY_PHOTO}
        ORDER BY p.sort_key, p.id LIMIT 49 OFFSET ?2`,
-    ).bind(event.id, query.data.offset).all<{ id: string; filename: string }>();
-    const photos = rows.results.slice(0, 48).map((photo) => ({
-      id: photo.id,
-      filename: photo.filename,
-      thumbnailUrl: `/api/v1/admin/galleries/${encodeURIComponent(event.id)}/cover-photos/${encodeURIComponent(photo.id)}`,
-    }));
+    ).bind(event.id, query.data.offset).all<ReplacementRow>();
+    const manager = context.get('auth').admin?.access === 'manage';
+    const photos = rows.results.slice(0, 48).map((photo) => ownerPhoto(event.id, photo, manager, event.access === 'protected'));
     const cleanup = query.data.offset === 0 ? await context.env.DB.prepare(
       `SELECT COUNT(*) FILTER (WHERE p.state = 'deleting' AND j.state IN ('pending', 'running')) AS pending,
               COUNT(*) FILTER (WHERE p.state = 'deleting' AND (j.state IS NULL OR j.state NOT IN ('pending', 'running'))) AS failed,
@@ -298,8 +298,13 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
        JOIN events e ON e.id = p.event_id
        JOIN photo_variants v ON v.photo_id = p.id AND v.variant = 'thumb'
        WHERE e.id = ?1 AND p.id = ?2 AND e.deleting_at IS NULL
-         AND p.state IN ('variants_ready', 'published') AND ${ORDINARY_GALLERY_PHOTO}`,
-    ).bind(eventId.data, photoId.data).first<{ storage_key: string; content_type: string }>();
+         AND p.state IN ('variants_ready', 'published')
+         AND (${ORDINARY_GALLERY_PHOTO} OR (?3 = 1 AND p.state = 'variants_ready' AND EXISTS (
+           SELECT 1 FROM imports i JOIN photos target ON target.id = i.replacement_photo_id AND target.event_id = e.id
+           WHERE i.id = p.import_id AND i.event_id = e.id AND target.state = 'published'
+             AND i.state = 'completed' AND i.replacement_applied_at IS NULL
+         )))`,
+    ).bind(eventId.data, photoId.data, Number(context.get('auth').admin?.access === 'manage')).first<{ storage_key: string; content_type: string }>();
     if (!variant) throw new ApiException('PHOTO_NOT_FOUND', 'errors.photoNotFound', 404);
     const object = await context.env.MEDIA_BUCKET.get(variant.storage_key);
     if (!object) throw new ApiException('MEDIA_NOT_FOUND', 'errors.mediaNotFound', 404);
@@ -323,22 +328,18 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
       context.env.DB.prepare(`SELECT COUNT(*) AS total FROM photos WHERE event_id = ?1 AND state = 'published' AND ${selectionColumn} = 1`)
         .bind(event.id).first<{ total: number }>(),
       context.env.DB.prepare(
-        `SELECT p.id, p.filename, p.revision,
-           (SELECT v.storage_key FROM photo_variants v WHERE v.photo_id = p.id LIMIT 1) AS sample_storage_key,
-           (SELECT i.id FROM imports i JOIN photos staged ON staged.import_id = i.id
-            WHERE i.event_id = p.event_id AND i.replacement_photo_id = p.id
-              AND i.replacement_applied_at IS NULL AND i.state = 'completed'
-              AND staged.state = 'variants_ready' LIMIT 1) AS pending_import_id
-         FROM photos p
+        `SELECT p.id, p.filename, ${replacementColumns},
+           (SELECT v.storage_key FROM photo_variants v WHERE v.photo_id = p.id LIMIT 1) AS sample_storage_key
+         FROM photos p ${replacementJoin}
          WHERE p.event_id = ?1 AND p.state = 'published' AND p.${selectionColumn} = 1
          ORDER BY p.sort_key, p.id LIMIT 49 OFFSET ?2`,
-      ).bind(event.id, query.data.offset).all<{ id: string; filename: string; revision: number; pending_import_id: string | null; sample_storage_key: string | null }>(),
+      ).bind(event.id, query.data.offset).all<ReplacementRow & { sample_storage_key: string | null }>(),
     ]);
+    const manager = context.get('auth').admin?.access === 'manage';
     const photos = rows.results.slice(0, 48).map((photo) => ({
-      id: photo.id, eventId: event.id, filename: photo.filename, revision: photo.revision,
-      thumbnailUrl: `/api/v1/admin/galleries/${encodeURIComponent(event.id)}/cover-photos/${encodeURIComponent(photo.id)}`,
+      ...ownerPhoto(event.id, photo, manager, true), eventId: event.id, revision: photo.revision,
       downloadUrl: `/api/v1/admin/galleries/${encodeURIComponent(event.id)}/photos/${encodeURIComponent(photo.id)}/download`,
-      pendingImportId: photo.pending_import_id,
+      pendingImportId: manager && photo.staged_id ? photo.pending_import_id : null,
       replaceable: photo.sample_storage_key?.startsWith(`events/${event.id}/photos/`) ?? false,
     }));
     return context.json(AdminFavoritePhotosSchema.parse({
@@ -378,12 +379,20 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
 
   routes.post('/galleries/:eventId/photos/:photoId/replace', async (context) => {
     requireAdmin(context);
+    if (context.get('auth').admin?.access !== 'manage') throw new ApiException('DEMO_READ_ONLY', 'errors.demoReadOnly', 403);
     applyCachePolicy(context, 'admin');
     const eventId = IdSchema.safeParse(context.req.param('eventId'));
     const photoId = IdSchema.safeParse(context.req.param('photoId'));
     const input = ReplacePhotoRequestSchema.safeParse(await context.req.json().catch(() => null));
     if (!eventId.success || !photoId.success || !input.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
     const event = await findEvent(context.env.DB, eventId.data);
+    const { review, importId } = input.data;
+    if (review?.action === 'discard' && event && !event.deletingAt) {
+      if (!await discardReplacement(context.env.DB, event.id, photoId.data, importId, review)) {
+        throw new ApiException('PHOTO_REPLACEMENT_STALE', 'errors.invalidRequest', 409);
+      }
+      return context.json(ReplacePhotoResponseSchema.parse({ photoId: photoId.data, revision: review.expectedRevision }));
+    }
     if (!event || event.deletingAt || event.access !== 'protected') throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
     const target = await context.env.DB.prepare(
       "SELECT id, revision, face_state FROM photos WHERE id = ?1 AND event_id = ?2 AND state = 'published' AND selected_for_retouch = 1",
@@ -391,7 +400,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     if (!target) throw new ApiException('PHOTO_NOT_FOUND', 'errors.photoNotFound', 404);
     const imported = await context.env.DB.prepare(
       'SELECT replacement_photo_id, replacement_applied_at, state, total_photos FROM imports WHERE id = ?1 AND event_id = ?2',
-    ).bind(input.data.importId, event.id).first<{ replacement_photo_id: string | null; replacement_applied_at: string | null; state: string; total_photos: number }>();
+    ).bind(importId, event.id).first<{ replacement_photo_id: string | null; replacement_applied_at: string | null; state: string; total_photos: number }>();
     if (!imported || imported.replacement_photo_id !== target.id || imported.total_photos !== 1) {
       throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 409);
     }
@@ -401,11 +410,16 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     if (imported.state !== 'completed' || target.face_state === 'indexing') {
       throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 409);
     }
+    const staleBefore = new Date(Date.now() - FACE_INDEX_LEASE_MS).toISOString();
     const staged = await context.env.DB.prepare(
       `SELECT id, filename, content_type, width, height FROM photos
-       WHERE import_id = ?1 AND event_id = ?2 AND state = 'variants_ready' LIMIT 1`,
-    ).bind(input.data.importId, event.id).first<{ id: string; filename: string; content_type: string; width: number; height: number }>();
-    if (!staged) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 409);
+       WHERE import_id = ?1 AND event_id = ?2 AND state = 'variants_ready'
+         AND (face_state <> 'indexing' OR updated_at <= ?3)
+         AND EXISTS (SELECT 1 FROM photo_variants WHERE photo_id = photos.id AND variant = 'thumb') LIMIT 1`,
+    ).bind(importId, event.id, staleBefore).first<{ id: string; filename: string; content_type: string; width: number; height: number }>();
+    if (!staged || (review && (review.stagedPhotoId !== staged.id || review.expectedRevision !== target.revision))) {
+      throw new ApiException('PHOTO_REPLACEMENT_STALE', 'errors.invalidRequest', 409);
+    }
     const oldVariants = await context.env.DB.prepare('SELECT storage_key FROM photo_variants WHERE photo_id = ?1')
       .bind(target.id).all<{ storage_key: string }>();
     if (oldVariants.results.length === 0) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 409);
@@ -425,16 +439,19 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
            CASE WHEN EXISTS (
              SELECT 1 FROM photos p JOIN events e ON e.id = p.event_id
              JOIN imports i ON i.event_id = e.id
-             WHERE p.id = ?2 AND p.revision = ?3 AND p.state = 'published' AND p.selected_for_retouch = 1
+             JOIN photos staged ON staged.event_id = e.id AND staged.import_id = i.id
+             WHERE staged.id = ?9 AND staged.state = 'variants_ready'
+               AND (staged.face_state <> 'indexing' OR staged.updated_at <= ?10)
+               AND e.access = 'protected' AND p.id = ?2 AND p.revision = ?3 AND p.state = 'published' AND p.selected_for_retouch = 1
                AND p.face_state != 'indexing' AND e.deleting_at IS NULL
                AND i.id = ?4 AND i.replacement_photo_id = p.id
                AND i.replacement_applied_at IS NULL AND i.state = 'completed'
            ) THEN ?5 ELSE NULL END,
            ?6, 0, ?7, ?8, ?8)`,
-      ).bind(crypto.randomUUID(), target.id, target.revision, input.data.importId,
+      ).bind(crypto.randomUUID(), target.id, target.revision, importId,
         JSON.stringify({ eventId: event.id, photoId: target.id, revision: target.revision,
           storageKeys: oldVariants.results.map((row) => row.storage_key) }),
-        `replace-photo:${target.id}:${target.revision}`, cleanupAfter, now),
+        `replace-photo:${target.id}:${target.revision}`, cleanupAfter, now, staged.id, staleBefore),
       context.env.DB.prepare('DELETE FROM photo_variants WHERE photo_id = ?1').bind(target.id),
       context.env.DB.prepare('UPDATE photo_variants SET photo_id = ?1 WHERE photo_id = ?2').bind(target.id, staged.id),
       context.env.DB.prepare(
@@ -442,8 +459,18 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
          source_sha256 = NULL, revision = revision + 1, updated_at = ?5
          WHERE id = ?6 AND revision = ?7 AND state = 'published'`,
       ).bind(staged.filename, staged.content_type, staged.width, staged.height, now, target.id, target.revision),
-      context.env.DB.prepare('DELETE FROM photos WHERE id = ?1 AND state = ?2').bind(staged.id, 'variants_ready'),
-      context.env.DB.prepare('UPDATE imports SET replacement_applied_at = ?2, updated_at = ?2 WHERE id = ?1').bind(input.data.importId, now),
+      // An old extra publication could already have been indexed. Keep
+      // those references until the provider acknowledges their deletion.
+      context.env.DB.prepare(`DELETE FROM photos WHERE id = ?1 AND state = 'variants_ready'
+        AND NOT EXISTS (SELECT 1 FROM faces WHERE photo_id = ?1)`).bind(staged.id),
+      context.env.DB.prepare(`UPDATE photos SET state = 'deleting', face_state = 'deleting', updated_at = ?2
+        WHERE id = ?1 AND state = 'variants_ready'`).bind(staged.id, now),
+      context.env.DB.prepare(`INSERT INTO maintenance_jobs
+        (id, kind, state, payload_json, idempotency_key, attempts, available_at, created_at, updated_at)
+        SELECT ?1, 'delete_photo_media', 'pending', json_object('eventId', event_id, 'photoId', id),
+          'delete-photo:' || id, 0, ?2, ?2, ?2 FROM photos WHERE id = ?3 AND state = 'deleting'`)
+        .bind(crypto.randomUUID(), now, staged.id),
+      context.env.DB.prepare('UPDATE imports SET replacement_applied_at = ?2, updated_at = ?2 WHERE id = ?1').bind(importId, now),
       context.env.DB.prepare('UPDATE events SET revision = revision + 1, updated_at = ?2 WHERE id = ?1').bind(event.id, now),
       ]);
     } catch (error) {
@@ -451,10 +478,10 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
         'SELECT revision, state, selected_for_retouch, face_state FROM photos WHERE id = ?1 AND event_id = ?2',
       ).bind(target.id, event.id).first<{ revision: number; state: string; selected_for_retouch: number; face_state: string }>();
       const currentImport = await context.env.DB.prepare(
-        'SELECT replacement_applied_at FROM imports WHERE id = ?1 AND event_id = ?2',
-      ).bind(input.data.importId, event.id).first<{ replacement_applied_at: string | null }>();
+        'SELECT replacement_applied_at, state FROM imports WHERE id = ?1 AND event_id = ?2',
+      ).bind(importId, event.id).first<{ replacement_applied_at: string | null; state: string }>();
       if (!current || current.revision !== target.revision || current.state !== 'published' ||
-        current.selected_for_retouch !== 1 || current.face_state === 'indexing' || currentImport?.replacement_applied_at) {
+        current.selected_for_retouch !== 1 || current.face_state === 'indexing' || currentImport?.state !== 'completed' || currentImport.replacement_applied_at) {
         throw new ApiException('PHOTO_REPLACEMENT_STALE', 'errors.invalidRequest', 409);
       }
       throw error;

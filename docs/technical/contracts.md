@@ -1,5 +1,7 @@
 # Frozen technical contracts
 
+[ADR-075](../decisions/ADR-075-legacy-gallery-delivery.md) adds an optional `pendingReplacement` to the managing owner's cover and selection rows. The existing admin thumbnail can preview the pending file for that owner. The replacement route accepts an optional `review` with `action`, `stagedPhotoId` and `expectedRevision` to apply the edit or discard the staged copy. Existing upload calls remain compatible. Human review is pending before release.
+
 ADR-055 refines the approved studio presentation and adds optional `source=hero|first-session` to `GET /home-hero-image/:variant` (omitted retains `hero`). `first-session` selects the ordered public Home catalogue, redirects uncached to its published variant, and retains the existing hero fallback when that first session has no uploaded image. Contact accepts a validated session ID and optional package index 0–7; labels are resolved from current public owner data. See [ADR-055](../decisions/ADR-055-atelier-direction-a.md) for compatibility, content authority and validation.
 
 ADR-054 adds optional localized `tariffs` (up to eight named prices with short summaries) and `goodToKnow` to existing service copy. Legacy copy stays valid; the shared dialog and admin editor use these fields without new routes or tables. Deploy schema support before populating them. See [ADR-054](../decisions/ADR-054-session-pricing-packages.md).

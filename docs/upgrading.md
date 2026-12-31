@@ -18,7 +18,7 @@ Les coordonnées, les textes enregistrés dans l’administration et les livrais
 
 **Galeries déjà livrées.** Avant de publier cette version, vérifiez la date de séance et la durée d’accès des galeries que vos clients utilisent encore. Chaque jour représente 24 heures à partir du début de la séance. La mise à jour ferme les accès dont l’échéance est passée, y compris pour un visiteur déjà connecté. Elle conserve les photos. Prolonger la durée peut rouvrir une galerie encore publiée. Pour garder une galerie fermée, [mettez-la hors ligne](livraison-privee.md#arrêter-la-diffusion-et-choisir-quoi-conserver).
 
-**Envois annulés.** La migration 057 programme le nettoyage des photos inachevées d’anciens envois annulés. Si l’export signale cette situation, suivez la [procédure de sauvegarde](backup.md) et vérifiez la copie de la base et des objets privés avant de poursuivre.
+**Envois et retouches.** Suspendez les imports jusqu’à la vérification du nouveau Worker. Les migrations 057 et 059 programment le nettoyage des fichiers inachevés des lots annulés. La migration 059 protège aussi les annulations tardives et remet les retouches publiées par erreur en attente de votre choix. Si la publication s’interrompt, reprenez-la normalement sans rejouer les migrations enregistrées. Vérifiez la maintenance, les couvertures et les retouches en attente avant de rouvrir les imports. Si l’export est bloqué, suivez la [procédure de sauvegarde](backup.md) avant de poursuivre.
 
 **Profil personnalisé.** L’assistant conserve les fichiers existants. Pour adopter la nouvelle présentation Studio, comparez `sites/<profil>/` avec [le modèle Studio](../sites/studio/). Dans `site.ts`, sélectionnez `studio` pour `home.layout`, reprenez les rubriques souhaitées dans `home.sections`, dont `work` pour le portfolio, puis adaptez les textes français et anglais. Comparez aussi `theme.css` et les métadonnées de `profile.json`. Gardez votre identifiant, vos sélecteurs `data-site`, votre domaine et vos propres images. Les trois séances mises en avant par défaut concernent les nouvelles installations. Choisissez les vôtres dans **Séances**.
 
@@ -31,7 +31,7 @@ Si `profile.json` déclare `deployment.initialSettingsSql`, chaque publication d
 
 **Previously delivered galleries.** Check the session dates and access periods of galleries still in use before releasing this version. Each day means 24 hours from the start of the session. The upgrade closes expired galleries to new requests, even for guests with an existing session. It keeps the photos. Extending the period can reopen a still-published gallery. [Take it offline](admin-guide.md) to keep it closed.
 
-**Cancelled imports.** Migration 057 schedules cleanup of unfinished photos in previously cancelled batches. If the backup tool reports this situation, follow the [recovery procedure](backup.md#english) and verify the database and private object copies before proceeding.
+**Imports and edits.** Pause imports until the new Worker is verified. Migrations 057 and 059 schedule cleanup of unfinished photos in cancelled batches. Migration 059 also handles late cancellations and returns accidentally published edits to owner review. Resume an interrupted release normally without replaying recorded migrations. Check maintenance, covers and pending edits before restarting imports. If export is blocked, follow the [recovery procedure](backup.md#english) first.
 
 **Custom profiles.** Setup preserves existing files. To adopt the new Studio design, compare `sites/<profile>/` with the [Studio template](../sites/studio/). Merge the `studio` layout, desired sections including `work` for portfolio highlights and bilingual text in `site.ts`. Review `theme.css` and the metadata in `profile.json`. Keep your identity, `data-site` selectors, hostname and assets. Choose featured sessions under **Sessions**. The three initial Home placements apply to new installations.
 
@@ -90,7 +90,7 @@ npm run test
 npm run build
 ```
 
-Migrations in `migrations/` are ordered forward changes. Never reuse a filename. Review `054` for optional session links, `057` for interrupted import counters and cleanup, and `058` for dated hand-offs. Confirm that old galleries with a time limit have the intended end date. The new access rule takes effect from the original session start. An already elapsed gallery stops serving new reads once upgraded. Review those dates before the release.
+Migrations in `migrations/` are ordered forward changes. Never reuse a filename. Review `054` for optional session links, `057` for interrupted import counters and cleanup, `058` for dated hand-offs and [`059`](decisions/ADR-075-legacy-gallery-delivery.md) for earlier deliveries. Confirm that old galleries with a time limit have the intended end date. The new access rule takes effect from the original session start. An already elapsed gallery stops serving new reads once upgraded. Review those dates before the release.
 
 ### Historical compatibility notes for isolated rehearsals
 

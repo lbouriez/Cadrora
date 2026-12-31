@@ -1,4 +1,5 @@
 import type { MediaParams } from '../../shared/schemas';
+import { ORDINARY_IMPORT } from './publicationSummarySql';
 import { galleryOpenSql } from './galleryLifecycle';
 
 export interface MediaRecord {
@@ -41,7 +42,7 @@ export class D1MediaRepository implements MediaRepository {
       .prepare(
         `SELECT e.access, ec.access_version, e.allow_downloads, e.keep_originals, e.retention_days,
                 p.filename, pv.storage_key, pv.content_type, pv.byte_size
-           FROM photos p
+           FROM photos p ${ORDINARY_IMPORT}
            JOIN events e ON e.id = p.event_id
            JOIN photo_variants pv ON pv.photo_id = p.id
       LEFT JOIN event_credentials ec ON ec.event_id = e.id

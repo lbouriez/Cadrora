@@ -291,6 +291,10 @@ adminImportRoutes.post('/imports/:importId/photos', async (context) => {
   try {
     await context.env.DB.batch(statements);
   } catch (error) {
+    // Migration 059 rejects a declaration that lost a race with cancellation.
+    if ((await getImport(context.env.DB, importId))?.state === 'cancelled') {
+      throw new ApiException('IMPORT_NOT_WRITABLE', 'errors.importNotWritable', 409);
+    }
     // A concurrent import may reserve the same gallery/hash after preflight.
     // Fail clearly and keep the journal resumable instead of reporting a 500.
     const hashes = newPhotos.flatMap((photo) => photo.sourceSha256 ? [photo.sourceSha256] : []);

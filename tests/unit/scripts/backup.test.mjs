@@ -96,9 +96,36 @@ describe('private, consistent studio snapshots', () => {
     records(1);
     db.exec("UPDATE imports SET state='cancelled';");
     db.prepare('UPDATE photos SET state=?').run(state);
-    await expect(createArchive(source, archive, 'studio')).rejects.toThrow(/migration 057/u);
+    await expect(createArchive(source, archive, 'studio')).rejects.toThrow(/migration 059/u);
     expect(existsSync(archive)).toBe(false);
     expect(db.prepare('SELECT state FROM photos').get().state).toBe(state);
+  });
+
+  it('normalizes legacy covers and edits after loading 058 rows without touching the source or removing files', async () => {
+    db.close();
+    initialize(58);
+    records(52);
+    db.exec(`UPDATE imports SET state='cancelled', total_photos=51, completed_photos=50;
+      INSERT INTO imports (id,event_id,state,total_photos,completed_photos,replacement_photo_id,created_at,updated_at)
+        SELECT 'replacement',event_id,'completed',1,1,'id-1',created_at,updated_at FROM imports;
+      UPDATE photos SET liked=1, selected_for_retouch=1, selection_note='Retouch' WHERE id='id-1';
+      UPDATE photos SET import_id='replacement' WHERE id='id-51';
+      UPDATE photos SET state='deleted' WHERE id='id-52';
+      DELETE FROM photo_variants WHERE photo_id='id-52';
+      UPDATE events SET cover_photo_id='id-52'`);
+    const sourceRows = await readSnapshot(source);
+    expect(sourceRows.photos.filter(row => row.state === 'published')).toHaveLength(51);
+    await createArchive(source, archive, 'studio');
+    const { data, objects } = await verifyArchive(archive, { rotateGrants: true });
+    expect(data.events[0]).toMatchObject({ cover_photo_id: null, revision: 2 });
+    expect(data.photos.find(row => row.id === 'id-1')).toMatchObject({ liked: 1, selected_for_retouch: 1, selection_note: 'Retouch' });
+    expect(data.photos.find(row => row.id === 'id-51')).toMatchObject({ state: 'variants_ready', import_id: 'replacement' });
+    expect(data.photos.filter(row => row.state === 'published')).toHaveLength(50);
+    expect(data.imports.find(row => row.id === 'batch')).toMatchObject({ state: 'cancelled', total_photos: 51 });
+    expect(objects).toEqual(referencedObjects(sourceRows));
+    expect(objects.filter(row => row.storage_key.endsWith('/original.jpg'))).toHaveLength(51);
+    expect(validateData(data)).toEqual(data);
+    expect(await readSnapshot(source)).toEqual(sourceRows);
   });
 
   it('refuses ambiguous or unsupported archive data without executing it', async () => {

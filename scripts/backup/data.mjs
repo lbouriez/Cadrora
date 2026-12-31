@@ -75,13 +75,12 @@ function assertReady(data) {
     data.portfolio_photos.every((photo) => photo.state !== 'pending') &&
     data.imports.every((job) => ['completed', 'cancelled'].includes(job.state)),
   'Finish or cancel imports and let pending media maintenance complete before exporting.');
-  // A database predating migration 057 may still have unfinished children
-  // of a cancelled import. The local schema is migrated *before* loading
-  // rows, so silently copying them would recreate a permanently stuck lot.
+  // Older Workers could leave unfinished children even after migration 057.
+  // Resolve the source outbox before copying its inventory.
   const cancelled = new Set(data.imports.filter((job) => job.state === 'cancelled').map((job) => job.id));
   assertArchive(!data.photos.some((photo) => cancelled.has(photo.import_id) &&
     (photo.state === 'pending' || photo.state === 'variants_ready')),
-  'Unfinished photos remain in a cancelled import. Preserve a provider backup, apply migration 057 and let cleanup finish.');
+  'Unfinished photos remain in a cancelled import. Preserve a provider backup, finish the upgrade through migration 059 and wait for scheduled cleanup.');
   const credentials = new Set(data.event_credentials.map((entry) => entry.event_id));
   assertArchive(data.events.every((gallery) => gallery.access !== 'protected' || credentials.has(gallery.id)),
     'A protected gallery has no credential. Resolve it before exporting.');
@@ -190,6 +189,9 @@ export function validateData(input, { rotateGrants = false } = {}) {
         insert.run(...insertValues(table, record, columns));
       }
     }
+    // Schema creation precedes data loading. Run the trusted 059 triggers in
+    // this private copy as well, before comparing or restoring an old archive.
+    scratch.exec("UPDATE imports SET state = state WHERE state = 'cancelled' OR replacement_photo_id IS NOT NULL");
     if (data.site_settings[0].gallery_directory_enabled === 0) scratch.exec(hideDirectory);
     assertArchive(!scratch.prepare('PRAGMA foreign_key_check').get(), 'Backup has broken references.');
     const normalized = Object.fromEntries(tables.map((table) =>
