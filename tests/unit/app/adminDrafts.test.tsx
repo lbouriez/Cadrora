@@ -126,26 +126,26 @@ describe('admin copy drafts and photo success messages', () => {
     render(<QueryClientProvider client={new QueryClient()}>
       <ServiceCatalogEditor enabledLanguages={['fr', 'en']} primaryLanguage="en" readOnly={false} />
     </QueryClientProvider>);
-    fireEvent.click(await screen.findByRole('button', { name: 'Add a session' }));
+    fireEvent.click(await screen.findByText('Add a session', { selector: 'button' }));
     for (const label of ['Title', 'Short Home description', 'Session description']) {
-      fireEvent.change(screen.getByRole('textbox', { name: `${label} · English` }), { target: { value: `New ${label}` } });
-      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Translations: ${label}`) }));
+      fireEvent.change(screen.getByLabelText(`${label} · English`, { selector: 'input, textarea' }), { target: { value: `New ${label}` } });
+      fireEvent.click(screen.getByLabelText(new RegExp(`^Translations: ${label}`), { selector: 'button' }));
       const dialog = screen.getByRole('dialog');
       fireEvent.change(within(dialog).getByRole('textbox', { name: 'French' }), { target: { value: `Nouveau ${label}` } });
       fireEvent.keyDown(dialog, { key: 'Escape' });
     }
     expect(leavingIsPrevented()).toBe(true);
     const bookingUrl = 'https://booking.example.test/session';
-    fireEvent.change(screen.getByRole('textbox', { name: 'Booking link (optional)' }), { target: { value: bookingUrl } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create session' }));
-    await screen.findByRole('button', { name: 'Add a session' });
+    fireEvent.change(screen.getByLabelText('Booking link (optional)', { selector: 'input' }), { target: { value: bookingUrl } });
+    fireEvent.click(screen.getByText('Create session', { selector: 'button' }));
+    const add = await screen.findByText('Add a session', { selector: 'button' });
     expect(leavingIsPrevented()).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a session' }));
+    fireEvent.click(add);
     expect(cards).toHaveLength(1);
     expect(cards[0]).toMatchObject({ bookingUrl, copy: { fr: { title: 'Nouveau Title' }, en: { title: 'New Title' } } });
     const newEditor = document.querySelector('.admin-service-catalog > .admin-service-editor');
     expect(newEditor).not.toBeNull();
-    expect(within(newEditor as HTMLElement).getByRole('textbox', { name: 'Booking link (optional)' })).toHaveValue('');
-    expect(within(newEditor as HTMLElement).getByRole('textbox', { name: 'Title · English' })).toHaveProperty('value', '');
+    expect(within(newEditor as HTMLElement).getByLabelText('Booking link (optional)')).toHaveValue('');
+    expect(within(newEditor as HTMLElement).getByLabelText('Title · English')).toHaveProperty('value', '');
   });
 });

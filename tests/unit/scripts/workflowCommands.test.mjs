@@ -49,8 +49,19 @@ describe.skipIf(process.platform !== 'linux')('Ubuntu workflow shell commands', 
     expect(result.stdout.trim().split('\n')).toEqual([
       'playwright', 'test', 'performance-site-profile', 'request-policy-site-profile', 'service-loading-site-profile',
       ...(site === 'studio' ? ['selected-site-profile', 'editorial-site-profile', 'studio-site-profile']
-        : ['public-website', 'public-quality', 'editorial-site-profile', 'showcase-copy-site-profile']),
+        : ['public-website', 'public-quality', 'editorial-site-profile', 'showcase-copy-site-profile', 'import-journal-storage']),
       '--project=desktop-chromium', '--project=mobile-chromium', '--reporter=dot',
+    ]);
+  });
+
+  it('runs both WebKit checks on the already tested Studio build', () => {
+    const script = step('browser-tests', 'Verify private storage, delivery and shared selection on WebKit');
+    const result = run('npx() { echo "npx $*"; }\nnpm() { echo "npm $*"; }\n' + script, { CADRORA_SITE: 'studio' });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim().split('\n')).toEqual([
+      'npx playwright install --with-deps webkit',
+      'npm run test:studio -- --built --browser=webkit',
+      'npm run test:selection -- --built --browser=webkit',
     ]);
   });
 });

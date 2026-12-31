@@ -52,6 +52,7 @@ jobs:
           npx playwright test tests/e2e/home-preload-build.spec.ts --project=desktop-chromium --reporter=dot
       - name: Verify private storage, delivery and shared selection on WebKit
         if: matrix.profile == 'studio'
+        shell: bash
         run: |
           npx playwright install --with-deps webkit
           npm run test:studio -- --built --browser=webkit

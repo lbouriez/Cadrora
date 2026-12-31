@@ -91,31 +91,31 @@ describe('Home introduction editor', () => {
     expect(disclosure?.open).toBe(false);
     fireEvent.click(screen.getByText('Introduction de l’accueil'));
     expect(disclosure?.open).toBe(true);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Petit titre · Français' }), { target: { value: 'Histoires choisies' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Traductions : Petit titre' }));
+    fireEvent.change(screen.getByLabelText('Petit titre · Français'), { target: { value: 'Histoires choisies' } });
+    fireEvent.click(screen.getByLabelText('Traductions : Petit titre', { selector: 'button' }));
     const dialog = screen.getByRole('dialog', { name: 'Traductions : Petit titre' });
     expect(dialog).toHaveTextContent('« Enregistrer l’introduction »');
     expect(dialog).not.toHaveTextContent('réglages du site');
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Anglais' }), { target: { value: 'Chosen stories' } });
     fireEvent.click(within(dialog).getAllByRole('button', { name: 'Fermer les traductions' }).at(-1)!);
-    fireEvent.click(screen.getByRole('button', { name: 'Ajouter un bouton' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Texte du bouton 3 · Français' }), { target: { value: 'Voir les galeries' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Traductions : Texte du bouton 3/ }));
+    fireEvent.click(screen.getByText('Ajouter un bouton', { selector: 'button' }));
+    fireEvent.change(screen.getByLabelText('Texte du bouton 3 · Français'), { target: { value: 'Voir les galeries' } });
+    fireEvent.click(screen.getByLabelText(/^Traductions : Texte du bouton 3/, { selector: 'button' }));
     const buttonDialog = screen.getByRole('dialog', { name: 'Traductions : Texte du bouton 3' });
     expect(buttonDialog).toHaveTextContent('« Enregistrer l’introduction »');
     fireEvent.change(within(buttonDialog).getByRole('textbox', { name: 'Anglais' }), { target: { value: 'See galleries' } });
     fireEvent.click(within(buttonDialog).getAllByRole('button', { name: 'Fermer les traductions' }).at(-1)!);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Destination du bouton 3' }), { target: { value: '/galleries' } });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Style du bouton 3' }), { target: { value: 'primary' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer l’introduction' }));
+    fireEvent.change(screen.getByLabelText('Destination du bouton 3', { selector: 'select' }), { target: { value: '/galleries' } });
+    fireEvent.change(screen.getByLabelText('Style du bouton 3', { selector: 'select' }), { target: { value: 'primary' } });
+    fireEvent.click(screen.getByText('Enregistrer l’introduction', { selector: 'button' }));
     await waitFor(() => expect(savedBody).toMatchObject({
       fr: { label: 'Histoires choisies' }, en: { label: 'Chosen stories' },
       buttons: [expect.any(Object), expect.any(Object), { labels: { fr: 'Voir les galeries', en: 'See galleries' }, href: '/galleries', variant: 'primary' }],
     }));
-    fireEvent.click(screen.getByRole('button', { name: 'Retirer le bouton 2' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer l’introduction' }));
+    fireEvent.click(screen.getByText('Retirer le bouton 2', { selector: 'button' }));
+    fireEvent.click(screen.getByText('Enregistrer l’introduction', { selector: 'button' }));
     await waitFor(() => expect((savedBody as { buttons: unknown[] }).buttons).toHaveLength(2));
-    fireEvent.click(screen.getByRole('button', { name: 'Rétablir l’exemple' }));
+    fireEvent.click(screen.getByText('Rétablir l’exemple', { selector: 'button' }));
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/reset'))).toBe(true));
   });
 });
