@@ -4,12 +4,12 @@ import type { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
-  LanguageSchema, ServiceCardSchema, ServiceCardsSchema, ServiceCopySchema, ServicePhotoAlignmentSchema,
+  LanguageSchema, ServiceBookingUrlSchema, ServiceCardSchema, ServiceCardsSchema, ServiceCopySchema, ServicePhotoAlignmentSchema,
   MAX_SERVICE_DESCRIPTION_LENGTH, MAX_SERVICE_INCLUSIONS, MAX_SERVICE_TARIFFS,
 } from '../../shared/schemas';
 import { MAX_SITE_SERVICES } from '../../shared/constants';
 import type { Language, ServiceCard, ServiceCopy, ServicePhotoAlignment } from '../../shared/schemas';
-import { Button, Select, Spinner } from '../components';
+import { Button, Input, Select, Spinner } from '../components';
 import { ServicePhoto } from '../public/ServicePhoto';
 import { SessionStoryContent } from '../public/SessionStoryContent';
 import { LocalizedTextField } from './LocalizedTextField';
@@ -20,6 +20,7 @@ import { useAdminDraft } from './useAdminDraft';
 
 interface ServiceDraft {
   copy: ServiceCopy;
+  bookingUrl: string;
   enabled: boolean;
   showOnHome: boolean;
   photoAlignment: ServicePhotoAlignment;
@@ -56,6 +57,7 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
   const { i18n, t } = useTranslation();
   const translate = (language: Language, key: string) => i18n.getFixedT(language)(key);
   const { value: draft, setValue: setDraft, markSaved, dirty } = useAdminDraft<ServiceDraft>(`session:${card?.id ?? 'new'}`, {
+    bookingUrl: card?.bookingUrl ?? '',
     copy: card?.copy ?? defaultCopy(card, translate), enabled: card?.enabled ?? false,
     showOnHome: card?.showOnHome ?? false, photoAlignment: card?.photoAlignment ?? 'center',
     mobilePhotoAlignment: card?.mobilePhotoAlignment ?? null,
@@ -64,6 +66,8 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
   const setField = <Field extends keyof ServiceDraft>(field: Field, value: ServiceDraft[Field]) => {
     setDraft((previous) => ({ ...previous, [field]: value }));
   };
+  const bookingUrl = draft.bookingUrl.trim() || null;
+  const bookingInvalid = bookingUrl !== null && !ServiceBookingUrlSchema.safeParse(bookingUrl).success;
   const previewCard = card ? { ...card, copy, photoAlignment, mobilePhotoAlignment } : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -104,7 +108,7 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
   };
 
   const save = async () => {
-    if (readOnly || busy) return;
+    if (readOnly || busy || bookingInvalid) return;
     setError(false);
     setSuccess(false);
     const normalized = Object.fromEntries(LanguageSchema.options.map((language) => [language, {
@@ -125,11 +129,11 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
       if (card) {
         await apiJson(`/api/v1/admin/services/${card.id}`, ServiceCardSchema, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ enabled, showOnHome, sortOrder: card.sortOrder, copy: parsed.data, photoAlignment, mobilePhotoAlignment }),
+          body: JSON.stringify({ bookingUrl, enabled, showOnHome, sortOrder: card.sortOrder, copy: parsed.data, photoAlignment, mobilePhotoAlignment }),
         });
       } else {
         await apiJson('/api/v1/admin/services', ServiceCardSchema, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(parsed.data),
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...parsed.data, bookingUrl }),
         });
       }
       markSaved(draft);
@@ -143,7 +147,7 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
     setBusy(true); setError(false); setSuccess(false);
     try {
       const restored = await apiJson(`/api/v1/admin/services/${card.id}/reset`, ServiceCardSchema, { method: 'POST' });
-      const restoredDraft = { copy: defaultCopy(card, translate), enabled: restored.enabled,
+      const restoredDraft = { bookingUrl: restored.bookingUrl ?? '', copy: defaultCopy(card, translate), enabled: restored.enabled,
         showOnHome: restored.showOnHome, photoAlignment: restored.photoAlignment,
         mobilePhotoAlignment: restored.mobilePhotoAlignment };
       setDraft(restoredDraft);
@@ -188,6 +192,10 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
         languages={LanguageSchema.options} maxLength={field === 'duration' ? 120 : field === 'priceRange' ? 160 : 2000}
         multiline={field === 'details'} onChange={(language, value) => updateCopy(language, field, value)}
         primaryLanguage={primaryLanguage} values={{ fr: copy.fr[field] ?? '', en: copy.en[field] ?? '' }} />)}
+      <Input type="url" autoComplete="off" maxLength={2048} disabled={busy || readOnly}
+        label={t('admin.serviceEditor.bookingUrl')} hint={t('admin.serviceEditor.bookingHint')}
+        {...(bookingInvalid ? { error: t('admin.serviceEditor.bookingInvalid') } : {})}
+        value={draft.bookingUrl} onChange={(event) => { setField('bookingUrl', event.target.value); setSuccess(false); }} />
       <fieldset className="admin-service-framing" disabled={busy || readOnly}>
         <legend>{t('admin.serviceEditor.tariffs')}</legend>
         <p className="field__hint">{t('admin.serviceEditor.tariffsHint')}</p>

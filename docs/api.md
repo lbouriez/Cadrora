@@ -129,3 +129,7 @@ Media variant is one of `thumb`, `small`, `medium`, `large`, `download`, or `ori
 ## Site settings
 
 `GET /api/v1/site` uses a 60-second public cache policy. The public shell reads `themeMode`, `enabledLanguages`, and `defaultLanguage` from this endpoint. One enabled language is enforced with no language button; two expose the visitor choice. If the request fails, the shell preserves its build-time language and visitor-choice fallbacks. Portfolio content and contact details remain build-time static, so an API outage cannot blank the photographer website.
+
+### Session booking
+
+`POST /api/v1/admin/services` accepts bilingual session copy plus optional `bookingUrl`. The same optional field is available on `PATCH /api/v1/admin/services/:id`. Provide a public HTTPS URL of at most 2,048 characters without credentials. The field is independent of translated copy. Omit it to preserve the existing destination on update or send `null` to remove it. Both public and admin service cards expose the URL for visible sessions. Restoring a built-in example clears its booking URL. See [ADR-067](decisions/ADR-067-optional-session-booking.md).

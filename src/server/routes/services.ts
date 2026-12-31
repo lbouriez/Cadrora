@@ -3,7 +3,7 @@ import type { Context, Hono } from 'hono';
 import { ApiException } from '../../shared/errors/ApiError';
 import { MAX_SITE_SERVICES, SERVICE_VARIANT_WIDTHS } from '../../shared/constants';
 import {
-  ServiceCardSchema, ServiceCardsSchema, ServiceCardUpdateSchema, ServiceCopySchema,
+  ServiceCardSchema, ServiceCardsSchema, ServiceCardUpdateSchema, ServiceCopySchema, ServiceCreateSchema,
   ServiceIdSchema, ServiceImageUploadHeadersSchema, ServiceVariantSchema,
   ServiceImageRevisionSchema, ServiceImageUploadResponseSchema,
   HomeHeroImageSourceSchema,
@@ -23,6 +23,7 @@ interface ServiceRow {
   enabled: number;
   show_on_home: number;
   copy_json: string | null;
+  booking_url: string | null;
   image_revision: number;
   pending_image_revision: number | null;
   photo_alignment: string;
@@ -76,6 +77,7 @@ async function listServices(db: D1Database): Promise<ServiceCard[]> {
     const published = variants.results.filter((variant) => variant.service_id === row.id && variant.revision === row.image_revision);
     return {
       id: row.id,
+      bookingUrl: row.booking_url ?? null,
       isBuiltin: row.is_builtin === 1,
       sortOrder: row.sort_order,
       enabled: row.enabled === 1,
@@ -230,16 +232,17 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
   app.post('/api/v1/admin/services', async (context) => {
     requireOwner(context);
     applyCachePolicy(context, 'admin');
-    const input = ServiceCopySchema.safeParse(await context.req.json().catch(() => null));
+    const input = ServiceCreateSchema.safeParse(await context.req.json().catch(() => null));
     if (!input.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
     const count = await context.env.DB.prepare("SELECT COUNT(*) AS value FROM site_services WHERE id NOT IN ('home-hero', 'about-hero')").first<{ value: number }>();
     if ((count?.value ?? 0) >= MAX_SITE_SERVICES) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 409);
     const order = await context.env.DB.prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 AS value FROM site_services WHERE id NOT IN ('home-hero', 'about-hero')").first<{ value: number }>();
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
+    const { bookingUrl, ...copy } = input.data;
     await context.env.DB.prepare(
-      'INSERT INTO site_services (id, is_builtin, sort_order, enabled, show_on_home, copy_json, created_at, updated_at) VALUES (?, 0, ?, 0, 0, ?, ?, ?)',
-    ).bind(id, order?.value ?? 0, JSON.stringify(input.data), now, now).run();
+      'INSERT INTO site_services (id, is_builtin, sort_order, enabled, show_on_home, copy_json, booking_url, created_at, updated_at) VALUES (?, 0, ?, 0, 0, ?, ?, ?, ?)',
+    ).bind(id, order?.value ?? 0, JSON.stringify(copy), bookingUrl ?? null, now, now).run();
     const card = (await listServices(context.env.DB)).find((item) => item.id === id);
     if (!card) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 500);
     return context.json(ServiceCardSchema.parse(card), 201);
@@ -259,12 +262,12 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
     }
     const now = new Date().toISOString();
     await context.env.DB.prepare(
-      'UPDATE site_services SET enabled = ?, show_on_home = ?, sort_order = ?, copy_json = ?, photo_alignment = ?, mobile_photo_alignment = ?, updated_at = ? WHERE id = ?',
+      'UPDATE site_services SET enabled = ?, show_on_home = ?, sort_order = ?, copy_json = ?, photo_alignment = ?, mobile_photo_alignment = ?, booking_url = CASE WHEN ? THEN ? ELSE booking_url END, updated_at = ? WHERE id = ?',
     ).bind(Number(input.data.enabled), Number(input.data.showOnHome), input.data.sortOrder,
       input.data.copy ? JSON.stringify(input.data.copy) : null,
       input.data.photoAlignment ?? previous.photo_alignment,
       input.data.mobilePhotoAlignment === undefined ? previous.mobile_photo_alignment : input.data.mobilePhotoAlignment,
-      now, id.data).run();
+      Number(input.data.bookingUrl !== undefined), input.data.bookingUrl ?? null, now, id.data).run();
     if (previous.is_builtin) await syncLegacyServices(context.env.DB);
     const card = (await listServices(context.env.DB)).find((item) => item.id === id.data);
     if (!card) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 500);
@@ -283,7 +286,7 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
       ...await oldImageCleanup(context.env.DB, id.data, row.image_revision, now),
       ...await oldImageCleanup(context.env.DB, id.data, row.pending_image_revision ?? 0, now),
       context.env.DB.prepare(`UPDATE site_services SET copy_json = NULL, image_revision = ?,
-        pending_image_revision = NULL, photo_alignment = 'center', mobile_photo_alignment = NULL,
+        pending_image_revision = NULL, photo_alignment = 'center', mobile_photo_alignment = NULL, booking_url = NULL,
         updated_at = ? WHERE id = ? AND is_builtin = 1`)
         .bind(Math.max(row.image_revision, row.pending_image_revision ?? 0), now, id.data),
     ]);

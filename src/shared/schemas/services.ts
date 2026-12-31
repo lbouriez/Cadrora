@@ -29,9 +29,21 @@ export const ServiceCopyLanguageSchema = z.object({
   goodToKnow: z.string().max(1000).optional(),
 }).strict();
 export const ServiceCopySchema = z.object({ fr: ServiceCopyLanguageSchema, en: ServiceCopyLanguageSchema }).strict();
+/** Only a user-initiated link. The Worker never fetches the destination. */
+export const ServiceBookingUrlSchema = z.string().trim().max(2048).refine(value => {
+  if (!/^https:\/\/[a-z0-9]/iu.test(value) || /[\s\\]/u.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password
+      && url.hostname.includes('.') && !url.hostname.endsWith('.');
+  } catch { return false; }
+});
+const bookingUrl = ServiceBookingUrlSchema.nullable().optional();
+export const ServiceCreateSchema = ServiceCopySchema.extend({ bookingUrl });
 export const ServiceImageSourceSchema = z.object({ url: z.string().startsWith('/service-media/'), width: z.number().int().positive(), height: z.number().int().positive() }).strict();
 export const ServiceCardSchema = z.object({
   id: ServiceIdSchema,
+  bookingUrl,
   isBuiltin: z.boolean(),
   sortOrder: z.number().int().nonnegative(),
   enabled: z.boolean(),
@@ -44,6 +56,7 @@ export const ServiceCardSchema = z.object({
 }).strict();
 export const ServiceCardsSchema = z.array(ServiceCardSchema).max(MAX_SITE_SERVICES);
 export const ServiceCardUpdateSchema = z.object({
+  bookingUrl,
   enabled: z.boolean(),
   showOnHome: z.boolean(),
   sortOrder: z.number().int().min(0).max(MAX_SITE_SERVICES - 1),
