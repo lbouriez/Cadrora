@@ -75,6 +75,13 @@ function assertReady(data) {
     data.portfolio_photos.every((photo) => photo.state !== 'pending') &&
     data.imports.every((job) => ['completed', 'cancelled'].includes(job.state)),
   'Finish or cancel imports and let pending media maintenance complete before exporting.');
+  // A database predating migration 057 may still have unfinished children
+  // of a cancelled import. The local schema is migrated *before* loading
+  // rows, so silently copying them would recreate a permanently stuck lot.
+  const cancelled = new Set(data.imports.filter((job) => job.state === 'cancelled').map((job) => job.id));
+  assertArchive(!data.photos.some((photo) => cancelled.has(photo.import_id) &&
+    (photo.state === 'pending' || photo.state === 'variants_ready')),
+  'Unfinished photos remain in a cancelled import. Preserve a provider backup, apply migration 057 and let cleanup finish.');
   const credentials = new Set(data.event_credentials.map((entry) => entry.event_id));
   assertArchive(data.events.every((gallery) => gallery.access !== 'protected' || credentials.has(gallery.id)),
     'A protected gallery has no credential. Resolve it before exporting.');
@@ -143,6 +150,15 @@ export async function readSnapshot(source) {
   return data;
 }
 
+// Migration 030 blocks inserting *any* public gallery while the directory
+// is hidden. Reproduce the supported owner order in an empty local target.
+// Migration 037 then rejects an inconsistent snapshot with a live public listing.
+export function insertValues(table, record, columns) {
+  return columns.map((field) => table === 'site_settings' && field === 'gallery_directory_enabled' && record[field] === 0
+    ? 1 : record[field]);
+}
+export const hideDirectory = 'UPDATE site_settings SET gallery_directory_enabled=0 WHERE id=1';
+
 // Build a trusted local schema from the release, never from the archive. This
 // also checks constraints and upgrades absent optional columns using defaults.
 export function validateData(input, { rotateGrants = false } = {}) {
@@ -171,9 +187,10 @@ export function validateData(input, { rotateGrants = false } = {}) {
           assertArchive(Number.isSafeInteger(record.access_version + 1), 'Invalid access version.');
           record.access_version++;
         }
-        insert.run(...columns.map((key) => record[key]));
+        insert.run(...insertValues(table, record, columns));
       }
     }
+    if (data.site_settings[0].gallery_directory_enabled === 0) scratch.exec(hideDirectory);
     assertArchive(!scratch.prepare('PRAGMA foreign_key_check').get(), 'Backup has broken references.');
     const normalized = Object.fromEntries(tables.map((table) =>
       [table, scratch.prepare('SELECT * FROM ' + table + ' ORDER BY ' + primaryKey(table).join(',')).all()]));

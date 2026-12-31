@@ -67,6 +67,18 @@ describe('private, consistent studio snapshots', () => {
     expect(target).not.toHaveProperty('sessions');
   });
 
+  it('replays the hidden directory after unlisted public galleries and enforces the live listing trigger', async () => {
+    db.exec('UPDATE site_settings SET gallery_directory_enabled=1');
+    records(1);
+    db.exec("DELETE FROM event_credentials; UPDATE events SET access='public'; UPDATE site_settings SET gallery_directory_enabled=0");
+    await createArchive(source, archive, 'studio');
+    const { data } = await verifyArchive(archive);
+    expect(data.events[0]).toMatchObject({ access: 'public', visibility: 'unlisted' });
+    expect(data.site_settings[0].gallery_directory_enabled).toBe(0);
+    data.events[0].visibility = 'published';
+    expect(() => validateData(data)).toThrow(/inconsistent/u);
+  });
+
   it('can archive the prior 049 schema using trusted defaults for newly introduced columns', async () => {
     db.close();
     initialize(49);
@@ -76,6 +88,17 @@ describe('private, consistent studio snapshots', () => {
     const { data } = await verifyArchive(archive);
     expect(data.events[0]).toMatchObject({ selection_quota: null, selection_revision: 0, selection_version: 0 });
     expect(data.selection_submissions).toEqual([]);
+  });
+
+  it.each(['pending', 'variants_ready'])('refuses to restore an unresolved legacy cancellation (%s)', async (state) => {
+    db.close();
+    initialize(49);
+    records(1);
+    db.exec("UPDATE imports SET state='cancelled';");
+    db.prepare('UPDATE photos SET state=?').run(state);
+    await expect(createArchive(source, archive, 'studio')).rejects.toThrow(/migration 057/u);
+    expect(existsSync(archive)).toBe(false);
+    expect(db.prepare('SELECT state FROM photos').get().state).toBe(state);
   });
 
   it('refuses ambiguous or unsupported archive data without executing it', async () => {

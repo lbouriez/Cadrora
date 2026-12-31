@@ -136,17 +136,21 @@ export async function createGallery(owner, { title, password, listed, downloads 
 
 export async function selectFiles(owner, count, start = 1) {
   const input = owner.locator('.admin-import input[type=file]:enabled').first();
+  await attachPhotos(input, count, start);
+}
+
+export async function attachPhotos(input, count, start, width = 640, height = 480) {
   await input.waitFor({ state: 'attached' });
   // Construct the files inside Chromium. Large batches must not allocate a duplicate buffer in Node.
-  await input.evaluate(async (element, { count, start }) => {
+  await input.evaluate(async (element, { count, start, width, height }) => {
     const files = new DataTransfer();
     const canvas = document.createElement('canvas');
-    canvas.width = 640;
-    canvas.height = 480;
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext('2d');
     for (let i = start; i < start + count; i++) {
       ctx.fillStyle = 'hsl(' + ((i * 71) % 360) + ',45%,31%)';
-      ctx.fillRect(0, 0, 640, 480);
+      ctx.fillRect(0, 0, width, height);
       ctx.font = 'bold 68px sans-serif';
       ctx.fillStyle = '#fff';
       ctx.fillText('Studio ' + i, 40, 255);
@@ -155,7 +159,7 @@ export async function selectFiles(owner, count, start = 1) {
     }
     element.files = files.files;
     element.dispatchEvent(new Event('change', { bubbles: true }));
-  }, { count, start }, { timeout: 300_000 });
+  }, { count, start, width, height }, { timeout: 300_000 });
 }
 
 export async function importBatch(owner, count, start = 1) {

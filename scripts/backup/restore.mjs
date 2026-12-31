@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import { unstable_splitSqlQuery as splitSql } from 'wrangler';
 import { objectPath, privateDestination, verifyArchive, verifyRestoredMedia } from './archive.mjs';
-import { ArchiveError, assertArchive, clearSeeds, dataHash, digest, localReader, migrationFiles, readSnapshot, tables } from './data.mjs';
+import { ArchiveError, assertArchive, clearSeeds, dataHash, digest, hideDirectory, insertValues, localReader, migrationFiles, readSnapshot, tables } from './data.mjs';
 
 async function step(label, operation) {
   try {
@@ -44,9 +44,10 @@ async function populate(db, data) {
     const size = table === 'selection_submissions' ? 2 : 25;
     for (let index = 0; index < records.length; index += size) {
       await db.batch(records.slice(index, index + size).map((record) =>
-        db.prepare(sql).bind(...fields.map((field) => record[field]))));
+        db.prepare(sql).bind(...insertValues(table, record, fields))));
     }
   }
+  if (data.site_settings[0].gallery_directory_enabled === 0) await db.prepare(hideDirectory).run();
 }
 
 export async function restoreArchive(directory, { db, bucket }, progress = () => {}) {

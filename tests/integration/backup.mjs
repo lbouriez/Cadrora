@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createArchive, objectPath, verifyArchive } from '../../scripts/backup/archive.mjs';
 import { localReader } from '../../scripts/backup/data.mjs';
 import { persistence, restoreArchive, restoreLocal } from '../../scripts/backup/restore.mjs';
+import { editHome, editPortfolio, verifyHome, verifyPortfolio } from './branding.mjs';
 import { buildStudio, createGallery, importBatch, openStudio, publish, request, testIdentity, visit } from './studio.mjs';
 
 async function board(page, root, prior, action) {
@@ -16,7 +17,9 @@ async function board(page, root, prior, action) {
 }
 
 async function sourceGallery(studio, password) {
-  const owner = await studio.login();
+  const owner = await studio.login('fr');
+  const collectionId = await editPortfolio(owner);
+  await editHome(owner);
   const gallery = await createGallery(owner, { title: 'Été à la mer', password, listed: false, originals: true });
   await importBatch(owner, 3);
   await publish(owner, 'unlisted');
@@ -38,7 +41,11 @@ async function sourceGallery(studio, password) {
   // Synthetic references only. A copy must neither export a face nor resume a job against the old account.
   const { db } = studio;
   await db.batch([
-    db.prepare("UPDATE site_settings SET site_name='Atelier de la mer',contact_email='studio@example.org'"),
+    db.prepare("UPDATE site_settings SET gallery_directory_enabled=1"),
+    db.prepare(`INSERT INTO events (id,slug,title,starts_at,timezone,visibility,access,created_at,updated_at)
+      SELECT 'unlisted-public','unlisted-public','Second',starts_at,timezone,'unlisted','public',created_at,updated_at
+        FROM events WHERE id=?`).bind(gallery.id),
+    db.prepare("UPDATE site_settings SET site_name='Atelier de la mer',contact_email='studio@example.org',gallery_directory_enabled=0"),
     db.prepare('UPDATE events SET face_search_enabled=1,nearby_search_enabled=1 WHERE id=?').bind(gallery.id),
     db.prepare("UPDATE photos SET face_state='ready' WHERE id=?").bind(photo.id),
     db.prepare(`INSERT INTO face_partitions (id,event_id,generation,partition_number,face_count,created_at)
@@ -46,7 +53,7 @@ async function sourceGallery(studio, password) {
     db.prepare(`INSERT INTO faces (id,event_id,photo_id,face_number,partition_id,vector_id,model_id,created_at)
       VALUES ('synthetic',?,?,0,'synthetic','never-copy-vector','fake-model',CURRENT_TIMESTAMP)`).bind(gallery.id, photo.id),
   ]);
-  return { gallery, root, admin, photo, state,
+  return { gallery, root, admin, photo, state, collectionId,
     oldGuest: await guest.context().cookies(), oldOwner: await owner.context().cookies() };
 }
 
@@ -71,11 +78,15 @@ async function checkRestored(studio, source, password) {
   assert.deepEqual(current.photos, state.photos);
   assert.equal(current.submittedAt, state.submittedAt);
   const owner = await studio.login();
+  await verifyHome(owner);
+  await verifyPortfolio(owner, source.collectionId);
   assert.deepEqual((await request(owner, admin + '/selection?version=1')).body.photos, state.photos);
-  const record = await studio.db.prepare(`SELECT site_name,contact_email,visibility,access,show_on_gallery_page,
-    face_search_enabled,nearby_search_enabled,face_state FROM site_settings,events,photos WHERE photos.id=?`).bind(photo.id).first();
+  const record = await studio.db.prepare(`SELECT site_name,contact_email,gallery_directory_enabled,visibility,access,show_on_gallery_page,
+    face_search_enabled,nearby_search_enabled,face_state FROM site_settings,events,photos WHERE photos.id=? AND events.id=photos.event_id`).bind(photo.id).first();
   assert.deepEqual(record, { site_name: 'Atelier de la mer', contact_email: 'studio@example.org', visibility: 'unlisted',
-    access: 'protected', show_on_gallery_page: 0, face_search_enabled: 0, nearby_search_enabled: 0, face_state: 'disabled' });
+    access: 'protected', gallery_directory_enabled: 0, show_on_gallery_page: 0, face_search_enabled: 0, nearby_search_enabled: 0, face_state: 'disabled' });
+  assert.deepEqual(await studio.db.prepare("SELECT access,visibility FROM events WHERE id='unlisted-public'").first(),
+    { access: 'public', visibility: 'unlisted' });
   assert.deepEqual(studio.errors, []);
 }
 
@@ -102,7 +113,7 @@ try {
     console.log('Backup verified', manifest.objects, 'objects. Refused restoring over existing data.');
   } finally { await studio.close(); }
   const restored = await restoreLocal(dir, target);
-  assert.deepEqual([restored.galleries, restored.photos, restored.grantsRotated, restored.submissions], [1, 3, 1, 1]);
+  assert.deepEqual([restored.galleries, restored.photos, restored.grantsRotated, restored.submissions], [2, 3, 1, 1]);
   await assert.rejects(restoreLocal(dir, target), /fresh name/u);
   const copy = await openStudio({ identity, initialize: false, storage: persistence(target) });
   try { await checkRestored(copy, source, password); } finally { await copy.close(); }
