@@ -39,8 +39,10 @@ childProcess.spawnSync = (command, args, options) => {
       ['ADMIN_SECRET_HASH', 'AUTH_PEPPER', 'TURNSTILE_SECRET_KEY'].some((name) => secrets[name] !== process.env[name])) {
       throw new Error('Unexpected release secrets');
     }
-    state.annotations = { 'workers/tag': args[args.indexOf('--tag') + 1], 'workers/message': args[args.indexOf('--message') + 1] };
+    const message = Buffer.from(args[args.indexOf('--message') + 1]).subarray(0, 100).toString();
+    state.annotations = { 'workers/tag': args[args.indexOf('--tag') + 1], 'workers/message': message };
     if (process.env.SCENARIO === 'version') state.annotations['workers/tag'] = 'stale';
+    if (process.env.SCENARIO === 'attempt') state.annotations['workers/message'] = message.replace(/\.2$/u, '.1');
     log('publish');
     return success;
   }

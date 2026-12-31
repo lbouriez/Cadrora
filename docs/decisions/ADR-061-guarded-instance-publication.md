@@ -104,5 +104,11 @@ run, attempt and artifact digest. Publish only this opaque ID in a static
 marker excluded from the tree digest to avoid circularity. Verify the marker
 separately before each publication. Compare its live HTTPS response and the
 single active Cloudflare version's tag and message, then retain a receipt.
+Cloudflare truncates `workers/message` at 100 bytes. Store the instance,
+full commit and run attempt as `<instance> <commit> <run>.<attempt>` and
+check the byte count before provisioning. The full SHA-256 stays in the
+receipt and job summary. The opaque `workers/tag` binds that digest to the
+target and run. On resume, PowerShell checks the exact message and compares
+the active tag with the public HTTPS marker.
 A local source archive without Git is identified by its artifact digest.
 This proves release consistency, not trustworthiness of the fork or code.

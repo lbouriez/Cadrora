@@ -30,6 +30,15 @@ async function fixture() {
 afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }); });
 
 describe('tested release artifact', () => {
+  it('retains the full instance, commit, run and attempt inside the 100-byte Worker limit', () => {
+    const release = { instance: 'x'.repeat(30), commit: 'a'.repeat(40), digest: 'b'.repeat(64),
+      run: '9007199254740991', attempt: '1234567890' };
+    const message = releaseMessage(release);
+    expect(Buffer.byteLength(message)).toBeLessThanOrEqual(100);
+    expect(message).toEqual(release.instance + ' ' + release.commit + ' 9007199254740991.1234567890');
+    expect(releaseMessage({ instance: 'studio' })).toBe('studio archive local.1');
+    expect(() => releaseMessage({ ...release, attempt: '1'.repeat(14) })).toThrow('100 bytes');
+  });
   it('uses the built Vite module and the same public profile in preview and deployment', async () => {
     const { root, release, verify } = await fixture();
     expect(await verify()).toEqual(release);
@@ -62,10 +71,19 @@ describe('tested release artifact', () => {
     const deploymentId = '22222222-2222-2222-2222-222222222222';
     const current = { version_id: versionId, percentage: 100 };
     const annotations = { 'workers/tag': release.id, 'workers/message': releaseMessage(release) };
+    const deployments = [{ id: deploymentId, versions: [current] }, { id: 'previous' }];
     const fetcher = vi.fn(async (url) => Response.json({ success: true, result: url.pathname.endsWith('deployments')
-      ? { deployments: [{ id: deploymentId, versions: [current] }] } : { id: versionId, annotations } }));
+      ? { deployments } : { id: versionId, annotations } }));
     const check = () => activeVersion({ fetcher, accountId: 'account', token: 'fixture' }, 'cadrora-studio', release);
     expect(await check()).toEqual({ versionId, deploymentId });
+    await expect(activeVersion({ fetcher }, 'cadrora-sibling', release)).rejects.toThrow('Worker target');
+    fetcher.mockResolvedValueOnce(Response.json({ success: true, result: { deployments: { 0: deployments[0] } } }));
+    await expect(check()).rejects.toThrow('invalid response');
+    fetcher.mockResolvedValueOnce(Response.json({ success: true, result: { deployments }, result_info: { page: 2 } }));
+    await expect(check()).rejects.toThrow('incomplete list');
+    annotations['workers/message'] = releaseMessage({ ...release, attempt: '8' });
+    await expect(check()).rejects.toThrow('verified artifact');
+    annotations['workers/message'] = releaseMessage(release);
     annotations['workers/tag'] = 'old';
     await expect(check()).rejects.toThrow('verified artifact');
     current.percentage = 50;

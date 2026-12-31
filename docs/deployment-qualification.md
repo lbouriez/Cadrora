@@ -61,7 +61,10 @@ Les téléchargements de dépendances ont lieu avant les tests hors ligne.
   exécution doit correspondre à la branche, au SHA et à cette instance.
 - [ ] Vérifiez dans le résumé le SHA du commit publié, l’empreinte de
   l’artefact, la version active à 100 % et la réponse HTTPS de
-  `/cadrora-release.json`. Les deux accès publics R2 sont fermés. Sans
+  `/cadrora-release.json`. Le champ `workers/tag` doit correspondre au
+  marqueur HTTPS. Vérifiez que `workers/message` conserve l’instance, le
+  commit et le numéro de tentative sans coupure, y compris après reprise.
+  Les deux accès publics R2 sont fermés. Sans
   l’option visages, aucun bucket de modèles ni index n’est créé.
 - [ ] Connectez-vous, créez une galerie protégée de test, importez et
   téléchargez une photo fictive. Conservez un réglage modifié pour
@@ -181,7 +184,9 @@ Dependency downloads precede offline testing.
   Interrupt monitoring after the push and resume it. Exactly one run must
   match the branch, commit and selected site.
 - [ ] Compare the run summary, Git SHA, digest, sole active Worker version
-  at 100% and HTTPS marker at `/cadrora-release.json`. Both public R2 access
+  at 100% and HTTPS marker at `/cadrora-release.json`. Match `workers/tag`
+  to that marker. Check that `workers/message` retains the complete instance,
+  commit, run and attempt, including after resume. Both public R2 access
   paths must be closed. An installation without face search creates neither
   a model bucket nor an index.
 - [ ] Sign in and upload and download a fictional image in a protected gallery.

@@ -509,23 +509,44 @@ function Confirm-SetupDependencies {
     }
 }
 
+function Test-SetupReleaseMarker {
+    param([string]$Hostname, [string]$Tag)
+    if ($Hostname -cnotmatch '^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z' -or
+        $Tag -cnotmatch '^[a-f0-9]{32}\z') { return $false }
+    $protocol = [Net.ServicePointManager]::SecurityProtocol
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = $protocol -bor [Net.SecurityProtocolType]::Tls12
+        $page = Invoke-WebRequest -Uri "https://$Hostname/cadrora-release.json?release=$Tag" -UseBasicParsing -TimeoutSec 20 -MaximumRedirection 0 -Headers @{ 'Cache-Control' = 'no-cache' } -ErrorAction Stop
+        if ($page.StatusCode -ne 200 -or $page.Headers['Content-Type'] -notmatch '^application/json(?:;|$)' -or
+            $page.Content.Length -ge 1024) { return $false }
+        $json = if ($page.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($page.Content) } else { $page.Content }
+        $marker = $json | ConvertFrom-Json
+        return $marker.release -is [string] -and $marker.release -ceq $Tag
+    } catch { return $false }
+    finally { [Net.ServicePointManager]::SecurityProtocol = $protocol }
+}
+
 function Get-SetupDeploymentProof {
     param([hashtable]$Cloud, [string]$Hostname, [string]$Instance, [hashtable]$Run = @{})
     $prefix = "accounts/$($Cloud.Account)/workers"
     $deployment = Invoke-SetupCloudflareRead "$prefix/scripts/cadrora-$Instance/deployments" $Cloud.Token
     if (-not $deployment.ok) { return '' }
     try {
+        if ($deployment.result.deployments -isnot [array]) { return '' }
         $latest = $deployment.result.deployments[0]
-        if ($latest.id -cnotmatch '^[a-f0-9-]{36}$') { return '' }
+        $uuid = '^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\z'
+        if ($latest.id -isnot [string] -or $latest.id -cnotmatch $uuid) { return '' }
         if ($Run.ContainsKey('verifiedArtifact') -and $Run.verifiedArtifact) {
-            if ($latest.versions.Count -ne 1 -or $latest.versions[0].percentage -ne 100) { return '' }
+            if ($latest.versions -isnot [array] -or $latest.versions.Count -ne 1 -or $latest.versions[0].percentage -ne 100) { return '' }
             $versionId = $latest.versions[0].version_id
-            if ($versionId -cnotmatch '^[a-f0-9-]{36}$') { return '' }
+            if ($versionId -isnot [string] -or $versionId -cnotmatch $uuid) { return '' }
             $version = Invoke-SetupCloudflareRead "$prefix/scripts/cadrora-$Instance/versions/$versionId" $Cloud.Token
-            if (-not $version.ok -or $version.result.id -ne $versionId) { return '' }
+            if (-not $version.ok -or $version.result.id -cne $versionId) { return '' }
             $annotations = $version.result.annotations
-            $message = '^Cadrora ' + [regex]::Escape($Instance + ' ' + $Run.commit) + ' [a-f0-9]{64} ' + [regex]::Escape("$($Run.runId).$($Run.runAttempt)") + '$'
-            if ($annotations.'workers/tag' -cnotmatch '^[a-f0-9]{32}$' -or $annotations.'workers/message' -cnotmatch $message) { return '' }
+            # Keep the wire format in sync with releaseProof.mjs. Cloudflare truncates the message at 100 bytes.
+            $message = "$Instance $($Run.commit) $($Run.runId).$($Run.runAttempt)"
+            if ($annotations.'workers/message' -isnot [string] -or $annotations.'workers/message' -cne $message -or
+                $annotations.'workers/tag' -isnot [string] -or -not (Test-SetupReleaseMarker $Hostname $annotations.'workers/tag')) { return '' }
         } elseif (-not $Run.Count -and $script:SetupSession) {
             $receiptPath = Join-Path (Split-Path $script:SetupSession.Path) 'release.json'
             if (Test-Path -LiteralPath $receiptPath) {

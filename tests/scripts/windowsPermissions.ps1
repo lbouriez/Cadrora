@@ -40,7 +40,15 @@ $cloud.Turnstile.Dispose()
 if ($script:reads -ne 2 -or $script:asked -ne 1) { throw 'Expected one temporary user token' }
 if ((Get-SetupTokenUrl $cloud.Account) -ne "https://dash.cloudflare.com/$($cloud.Account)/settings/api-tokens") { throw 'Unexpected token page' }
 if ((Get-SetupText 'tokenStep') -notmatch 'Workers Admin' -or (Get-SetupText 'maintenanceTokenStep') -notmatch 'Editor') { throw 'Missing roles' }
-$script:receiptMessage = "Cadrora studio $('a' * 40) $('b' * 64) 41.1"
+$script:receiptMessage = "studio $('a' * 40) 41.1"
+$script:liveTag = 'c' * 32
+function Invoke-WebRequest {
+    param([string]$Uri, [switch]$UseBasicParsing, $TimeoutSec, $MaximumRedirection, $Headers, $ErrorAction)
+    if ($Uri -cne "https://photos.example.com/cadrora-release.json?release=$('c' * 32)" -or
+        $MaximumRedirection -ne 0 -or $Headers.ContainsKey('Authorization')) { throw 'Unexpected marker request' }
+    return @{ StatusCode = 200; Headers = @{ 'Content-Type' = 'application/json; charset=utf-8' }
+        Content = [Text.Encoding]::UTF8.GetBytes((@{ release = $script:liveTag } | ConvertTo-Json)) }
+}
 function Invoke-SetupCloudflareRead {
     param($Path, $Token)
     $version = '11111111-1111-1111-1111-111111111111'
@@ -60,6 +68,9 @@ function Invoke-SetupCloudflareRead {
 }
 $expected = @{ verifiedArtifact = $true; commit = 'a' * 40; runId = 41; runAttempt = 1 }
 if (-not (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected)) { throw 'Expected a matching version' }
+$script:liveTag = 'd' * 32
+if (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected) { throw 'Accepted a different HTTPS release' }
+$script:liveTag = 'c' * 32
 $expected.runAttempt = 2
 if (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected) { throw 'Accepted a version from a previous attempt' }
 # Job links may only point to the reviewed repository, even for a matrix.
