@@ -5,7 +5,7 @@
 -- The 060/065 trigger advances the editor revision on each accepted edit.
 
 UPDATE site_settings
-SET contact_copy = '{"fr":{"notice":"Site en préparation · Dates à confirmer","introduction":"Écrivez-moi pour vérifier la date et les déplacements. Certains forfaits incluent la Rive-Sud.","emailAction":"Écrire à Giulia"},"en":{"notice":"Site in progress · Ask about dates","introduction":"Email me to check dates and travel arrangements. Some packages include travel on the South Shore.","emailAction":"Email Giulia"}}',
+SET contact_copy = '{"fr":{"notice":"Site en préparation · Dates à confirmer","introduction":"Écrivez-moi pour vérifier la date et les conditions de déplacement. Sur la Rive-Sud, le trajet est inclus dans certains forfaits.","emailAction":"Écrire à Giulia"},"en":{"notice":"Site in progress · Ask about dates","introduction":"Email me to check dates and travel arrangements. Some packages include travel on the South Shore.","emailAction":"Email Giulia"}}',
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 WHERE id = 1 AND site_name = 'Atelier Giulia' AND contact_email = 'photos@ateliergiulia.com'
   AND contact_copy IS NULL AND construction_notice_enabled = 1;

@@ -44,6 +44,10 @@ describe('owner-editable Atelier presentation (066)', () => {
     expect(read()).toMatchObject({ image_revision: 6, sort_order: original?.sort_order, enabled: 1, show_on_home: 1,
       mobile_photo_focus: '{"x":58,"y":50}', photo_alignment: 'top', booking_url: 'https://booking.example.test/new' });
     expect(Number(read()?.edit_revision)).toBeGreaterThan(Number(original?.edit_revision));
+    expect(contact().fr.introduction).toBe(
+      'Écrivez-moi pour vérifier la date et les conditions de déplacement. Sur la Rive-Sud, le trajet est inclus dans certains forfaits.',
+    );
+    expect(contact().en.introduction).toContain('Email me to check dates and travel arrangements.');
     expect(contact().fr.emailAction).toBe('Écrire à Giulia');
     expect(contact().en.emailAction).toBe('Email Giulia');
     const applied = [read(), settings()];
