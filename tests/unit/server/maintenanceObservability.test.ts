@@ -89,6 +89,41 @@ describe('maintenance observability', () => {
     expect(sqlite.prepare('SELECT id FROM maintenance_jobs').get()?.id).toBe('keep-job');
   });
 
+  it('applies the same 90-day start cutoff to both overview reads before, during and after catch-up', async () => {
+    const cutoff = new Date(now.getTime() - 90 * 86_400_000);
+    const expired = new Date(cutoff.getTime() - 1);
+    const old = new Date(now.getTime() - 91 * 86_400_000);
+    const run = sqlite.prepare("INSERT INTO maintenance_runs VALUES (?, ?, ?, 'completed', 1)");
+    for (let i = 0; i < 1001; i++) run.run(`old-${i}`, old.toISOString(), old.toISOString());
+    await recordAppLog(db, event, old);
+    expect((await listAppLogs(db, {}, now)).logs).toHaveLength(0);
+    const unknown = { lastRun: null, lastSuccessAt: null };
+    expect(await maintenanceOverview(db, now)).toMatchObject(unknown);
+
+    // Even a run that finished within the window ages out by its start.
+    run.run('spanning', expired.toISOString(), now.toISOString());
+    await purgeAppHistory(db, now);
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM maintenance_runs').get()?.n).toBe(2);
+    expect(await maintenanceOverview(db, now)).toMatchObject(unknown);
+
+    run.run('boundary', cutoff.toISOString(), cutoff.toISOString());
+    await recordAppLog(db, event, cutoff);
+    const visible = { lastRun: { startedAt: cutoff.toISOString() }, lastSuccessAt: cutoff.toISOString() };
+    expect(await maintenanceOverview(db, now)).toMatchObject(visible);
+    await purgeAppHistory(db, now);
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM maintenance_runs').get()?.n).toBe(1);
+    expect(await maintenanceOverview(db, now)).toMatchObject(visible);
+    expect((await listAppLogs(db, {}, now)).logs).toHaveLength(1);
+
+    const later = new Date(now.getTime() + 1);
+    expect(await maintenanceOverview(db, later)).toMatchObject(unknown);
+    expect((await listAppLogs(db, {}, later)).logs).toHaveLength(0);
+    sqlite.prepare("INSERT INTO maintenance_runs VALUES ('failure', ?, ?, 'failed', 0)").run(now.toISOString(), now.toISOString());
+    expect(await maintenanceOverview(db, later)).toMatchObject({ lastRun: { state: 'failed' }, lastSuccessAt: null });
+    await observeMaintenanceRun(db, () => Promise.resolve(1), () => purgeAppHistory(db, later), () => later);
+    expect(await maintenanceOverview(db, later)).toMatchObject({ lastRun: { state: 'completed' }, lastSuccessAt: later.toISOString() });
+  });
+
   it('shows unknown scheduling and real job states without exposing raw failures or payloads', async () => {
     addJob('failed', 'failed'); addJob('stale', 'running'); addJob('pending', 'pending'); addJob('done', 'completed');
     const overview = await maintenanceOverview(db, now);

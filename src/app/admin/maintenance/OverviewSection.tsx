@@ -18,7 +18,7 @@ export function OverviewSection() {
     {data ? <>
       <p>{t('admin.maintenance.observed', { time: date(data.observedAt) })}</p>
       <p>{t('admin.maintenance.runNote')}</p>
-      {!data.lastRun ? <p role="status">{t('admin.maintenance.unknown')}</p> : <>
+      {!data.lastRun ? <p role="status">{t('admin.maintenance.unknown', { days: data.retentionDays })}</p> : <>
         <dl className="maintenance-facts">
           <div><dt>{t('admin.maintenance.lastStart')}</dt><dd>{date(data.lastRun.startedAt)}</dd></div>
           <div><dt>{t('admin.maintenance.status')}</dt><dd>{t(`admin.maintenance.${data.lastRun.state}`)}</dd></div>
