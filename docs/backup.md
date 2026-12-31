@@ -13,6 +13,8 @@ Ce parcours copie les données d’une **instance Cadrora isolée déjà install
 
 Si un envoi bloque la sauvegarde, ouvrez l’importation de la galerie. Reprenez le lot sur l’appareil d’origine si possible. Si la copie de reprise a disparu, cherchez le lot dans **Lots inachevés sur le serveur**. Vérifiez la date, le numéro du lot et les fichiers reçus. Vous pouvez annuler un lot vide ou un remplacement interrompu. Conservez le fichier retouché pour le renvoyer. L’annulation préserve la photo publiée et ses sélections. Attendez la fin du nettoyage avant de relancer la sauvegarde.
 
+Si une suppression de photo reste à examiner, ouvrez **Maintenance → Tâches en arrière-plan** et vérifiez la date de reprise. Une fois le stockage et le service de portraits rétablis, laissez la maintenance planifiée réessayer. Si vous avez déjà supprimé la galerie entière, elle vérifiera la fin du nettoyage. Actualiser relit l’état. Vous pouvez garder la galerie pour résoudre une panne liée à une seule photo. Si le blocage persiste, vérifiez le déclencheur, la référence de la tâche et le journal avec votre opérateur. Conservez les tâches et les références en base. Une réservation d’envoi active bloque aussi la copie jusqu’à la fin du transfert ou à l’expiration de la réservation.
+
 ## 2. Copier la bonne instance
 
 Retrouvez le profil, le nom d’installation et l’hôte exact dans le descripteur `.cadrora/deployments/<installation>.json` ou dans les fichiers privés de l’installation depuis le PC. Pour l’exemple, ces trois valeurs sont `studio`, `luna` et `photos.example.org`. Un profil personnalisé porte son propre nom.
@@ -81,6 +83,8 @@ npx --no-install wrangler d1 execute DB --config wrangler.jsonc --local --persis
 5. Face search and nearby search stay disabled. If allowed, provision separate models and an empty index, reauthorize each gallery and rebuild explicitly. Purge the original index on the source separately when required. Verify cleanup. Never connect the test site to the source index. Remove the private rehearsal copy once the checks are recorded.
 
 If an upload blocks backup, resume it on the original device if possible. If the recovery copy is gone, open the gallery import page and check **Unfinished batches on the server**. Verify the date, batch ID and received files. You can cancel an empty upload or an unfinished replacement. Keep the edit to upload again. The published photo and selections stay in place. Wait for cleanup before retrying backup.
+
+For a failed photo deletion, open **Maintenance → Background jobs** and check the retry time. After storage and any required portrait service recover, allow scheduled maintenance to retry. If the gallery was already removed, maintenance verifies the completed gallery cleanup. Refresh reads the latest status. You can keep the gallery while resolving a single photo failure. If blocked, review the trigger, job reference and logs with the operator. Preserve the job and database references. Active media reservations also block export until upload completion or lease expiry.
 
 If the command flags a legacy cancellation, unfinished photos still belong to a cancelled batch. Secure and verify a provider database recovery point and a matching private R2 copy before upgrading. Complete the [upgrade procedure](upgrading.md) through migration 059 and its Worker. If already applied, allow scheduled maintenance to reconcile the remaining cancellations and finish cleanup, then retry. Export never removes source photos. An unlisted public gallery can be restored with its directory disabled.
 

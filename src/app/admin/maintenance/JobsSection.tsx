@@ -30,8 +30,10 @@ export function JobsSection() {
       <h3>{t(`admin.maintenance.operations.${job.kind}`)}</h3>
       <p><strong>{t(`admin.maintenance.${job.state}`)}</strong> · {t('admin.maintenance.attempts')}: {job.attempts}</p>
       <p>{t('admin.maintenance.updated')}: {date(job.updatedAt)}</p>
-      {job.state === 'pending' ? <p>{t('admin.maintenance.nextAttempt')}: {date(job.availableAt)}</p> : null}
-      <p>{t(`admin.maintenance.${job.leaseExpired ? 'adviceStale' : job.state === 'failed' ? 'adviceFailed'
+      {job.state === 'pending' || (job.state === 'failed' && job.kind === 'delete_photo_media') ? <p>{t('admin.maintenance.nextAttempt')}: {date(job.availableAt)}</p> : null}
+      <p>{t(`admin.maintenance.${job.leaseExpired ? 'adviceStale'
+        : job.state === 'failed' && job.kind === 'delete_photo_media' ? 'advicePhotoFailed'
+        : job.state === 'failed' ? 'adviceFailed'
         : job.state === 'completed' ? 'adviceCompleted' : job.state === 'running' ? 'adviceRunning' : job.hasError ? 'adviceRetry' : 'advicePending'}`)}</p>
       <p>{t('admin.maintenance.reference')}: <code>{job.id}</code></p>
       {job.galleryId ? <Link to={`/admin/galleries/${encodeURIComponent(job.galleryId)}`}>{t('admin.maintenance.gallery')}</Link> : null}

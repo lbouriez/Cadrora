@@ -35,7 +35,7 @@ Event-date directory ordering and bounded, owner-controlled home stories are rec
 Future-import deduplication and bounded variant-upload retry are recorded in [`ADR-014`](../decisions/ADR-014-gallery-scoped-future-import-deduplication.md).
 Admin recovery of unfinished imports from exact original files is recorded in [`ADR-020`](../decisions/ADR-020-admin-import-recovery-from-originals.md).
 Owner-only media inventory and its read-only diagnostics API are recorded in [`ADR-036`](../decisions/ADR-036-owner-media-inventory.md).
-The owner-only Maintenance workspace, typed application events, scheduler evidence and 90-day bounded history cleanup are recorded in [`ADR-053`](../decisions/ADR-053-owner-maintenance-and-application-log.md). The compatibility HTTP-error endpoint retains its response shape; upload recovery and maintenance-job retry semantics remain unchanged.
+The owner-only Maintenance workspace, typed application events, scheduler evidence and 90-day bounded history cleanup are recorded in [`ADR-053`](../decisions/ADR-053-owner-maintenance-and-application-log.md). The compatibility HTTP-error endpoint retains its response shape. [ADR-080](../decisions/ADR-080-verified-photo-cleanup.md) extends scheduled recovery to verified failed photo deletions while keeping the existing maintenance API. Owner review of the retry policy is pending before release.
 
 ## Platform boundaries
 

@@ -42,7 +42,7 @@ for (const language of ['en', 'fr'] as const) {
     await page.locator('.maintenance-section').screenshot({ path: testInfo.outputPath(`maintenance-overview-${language}.png`) });
     const nav = page.getByRole('navigation', { name: /Maintenance sections|Sections de maintenance/ });
     await nav.getByRole('link', { name: /Background jobs|Tâches en arrière-plan/ }).click();
-    await expect(page.getByText(/Automatic attempts exhausted|Tentatives automatiques épuisées/)).toBeVisible();
+    await expect(page.getByText(/Scheduled maintenance checks that deletion|La maintenance planifiée vérifie que la suppression/)).toBeVisible();
     await expect(page.getByRole('link', { name: /Open gallery settings|Ouvrir les réglages de la galerie/ })).toHaveAttribute('href', '/admin/galleries/gallery-1');
     await page.getByRole('combobox', { name: /Status|État/ }).selectOption('failed');
     await expect.poll(() => calls.some((path) => path.includes('state=failed'))).toBe(true);

@@ -57,6 +57,9 @@ export class MaintenanceRunner {
       }
       processed += 1;
     }
+    if (limit > 0) await this.dependencies.repository.reconcileDeletedGalleryPhotos(
+      this.dependencies.now().toISOString(), limit,
+    );
     return processed;
   }
 
@@ -70,10 +73,10 @@ export class MaintenanceRunner {
 
     if (job.kind === 'delete_photo_media') {
       const payload = parseDeletePhotoPayload(job.payload);
-      const cleanup = await this.dependencies.repository.photoCleanupData(payload.photoId);
+      const cleanup = await this.dependencies.repository.photoCleanupData(payload.photoId, payload.eventId);
       await this.dependencies.storage.deleteMany(cleanup.storageKeys);
       await this.dependencies.vectors.deleteMany(cleanup.vectorIds);
-      await this.dependencies.repository.completePhotoDeletion(job.id, payload.photoId, now.toISOString());
+      await this.dependencies.repository.completePhotoDeletion(job, cleanup, now.toISOString());
       return;
     }
 

@@ -2,21 +2,27 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { Hono } from 'hono';
+import { mockAdmin } from '../../../src/server/auth/testContext';
+import { MaintenanceRunner } from '../../../src/server/maintenance/runner';
+import { D1MaintenanceRepository } from '../../../src/server/repositories/maintenanceRepository';
+import { registerAdminEventRoutes } from '../../../src/server/routes/admin/galleries';
+import { registerPublicationRoutes } from '../../../src/server/routes/admin/publication';
+import { galleryDatabase, seedGallery } from '../server/galleryD1';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createArchive, privateDestination, verifyArchive } from '../../../scripts/backup/archive.mjs';
-import { digest, migrationFiles, readSnapshot, referencedObjects, validateData } from '../../../scripts/backup/data.mjs';
+import { digest, readSnapshot, referencedObjects, validateData } from '../../../scripts/backup/data.mjs';
 import { remoteReader } from '../../../scripts/backup/remote.mjs';
 
 const stamp = '2026-10-01T10:00:00.000Z';
 let base;
 let archive;
 let db;
+let binding;
 let source;
 
 function initialize(last = 999) {
-  db = new DatabaseSync(':memory:');
-  for (const { name, sql } of migrationFiles()) if (Number.parseInt(name, 10) <= last) db.exec(sql);
+  ({ db: binding, sqlite: db } = galleryDatabase(last));
   db.exec(readFileSync('sites/studio/initial-settings.sql', 'utf8'));
   source = {
     async query(sql, params = []) { return db.prepare(sql).all(...params); },
@@ -89,6 +95,106 @@ describe('private, consistent studio snapshots', () => {
     expect(data.events[0]).toMatchObject({ selection_quota: null, selection_revision: 0, selection_version: 0 });
     expect(data.selection_submissions).toEqual([]);
   });
+
+  it('preserves a pre-061 Home phone crop and promotes only the legacy default button', async () => {
+    db.close();
+    initialize(60);
+    const copy = { label: 'A', title: 'B', description: 'C', caption: '', imageAlt: 'D' };
+    const button = { labels: { fr: 'Ouvrir la galerie démo', en: 'Open demo gallery' }, href: '#demo', variant: 'primary' };
+    const home = { fr: copy, en: copy, buttons: [button] };
+    const before = JSON.stringify({ ...home, mobilePhotoAlignment: 'right' });
+    db.prepare('UPDATE site_settings SET home_hero_copy=?').run(before);
+    const old = await readSnapshot(source);
+    expect(old.site_settings[0]).not.toHaveProperty('home_hero_demo_buttons');
+    const normalized = validateData(old);
+    expect(normalized.site_settings[0]).toMatchObject({
+      home_hero_copy: JSON.stringify(home), home_hero_mobile_alignment: 'right', home_hero_demo_buttons: '[0]',
+      contact_copy: null,
+    });
+    expect((await readSnapshot(source)).site_settings[0].home_hero_copy).toBe(before);
+    normalized.site_settings[0].home_hero_demo_buttons = '[]';
+    expect(validateData(normalized)).toEqual(normalized);
+    button.labels.fr = 'Section';
+    db.prepare('UPDATE site_settings SET home_hero_copy=?').run(JSON.stringify(home));
+    expect(validateData(await readSnapshot(source)).site_settings[0].home_hero_demo_buttons).toBe('[]');
+  });
+
+  it('checks temporary leases on both passes without exporting them or requiring 063', async () => {
+    db.close();
+    initialize(60);
+    records(1);
+    const idle = await readSnapshot(source);
+    db.exec('CREATE TABLE media_upload_reservations (expires_at INTEGER); INSERT INTO media_upload_reservations VALUES (unixepoch() + 300)');
+    await expect(createArchive(source, archive, 'studio')).rejects.toThrow(/active media uploads/u);
+    expect(existsSync(archive)).toBe(false);
+    db.exec('UPDATE media_upload_reservations SET expires_at = unixepoch()');
+    expect(await readSnapshot(source)).toEqual(idle);
+    await expect(createArchive({ ...source, recheck() {
+      db.exec('INSERT INTO media_upload_reservations VALUES (unixepoch() + 300)');
+    } }, archive, 'studio')).rejects.toThrow(/active media uploads/u);
+    expect(existsSync(join(archive, 'manifest.json'))).toBe(false);
+  });
+
+  it('restores the untouched gallery after five photo failures and a verified gallery sweep', async () => {
+    db.close();
+    initialize(60);
+    records(1);
+    const untouched = await readSnapshot(source);
+    seedGallery(db);
+    db.exec(`UPDATE photo_variants SET storage_key='events/event-1/photos/photo-1/1/' || variant || '.jpg'
+        WHERE photo_id='photo-1';
+      INSERT INTO face_partitions VALUES ('part','event-1',1,0,1,CURRENT_TIMESTAMP);
+      INSERT INTO faces VALUES ('face','event-1','photo-1',0,'part','synthetic','test',NULL,CURRENT_TIMESTAMP)`);
+    const bucket = new Set(db.prepare('SELECT storage_key FROM photo_variants').all().map(row => row.storage_key));
+    const app = new Hono();
+    app.use('*', mockAdmin());
+    registerAdminEventRoutes(app);
+    registerPublicationRoutes(app);
+    const remove = (path, body) => app.request('/api/v1/admin/' + path,
+      { method: 'DELETE', body: JSON.stringify(body) }, { DB: binding });
+    expect((await remove('photos/photo-1')).status).toBe(204);
+    let time = Date.now() + 3600000;
+    let unavailable = true;
+    const deleteMany = vi.fn(async keys => {
+      if (unavailable) throw new Error('unavailable');
+      keys.forEach(key => bucket.delete(key));
+    });
+    const vectors = vi.fn().mockRejectedValueOnce(new Error('delayed')).mockResolvedValue(undefined);
+    const runner = new MaintenanceRunner({
+      now: () => new Date(time), repository: new D1MaintenanceRepository(binding),
+      storage: { deleteMany }, vectors: { deleteMany: vectors },
+    });
+    for (let n = 0; n < 5; n++) {
+      expect(await runner.run(1)).toBe(1);
+      time += 3600001;
+    }
+    const child = () => db.prepare("SELECT state, attempts FROM maintenance_jobs WHERE kind='delete_photo_media'").get();
+    expect(child()).toEqual({ state: 'failed', attempts: 5 });
+    await expect(readSnapshot(source)).rejects.toThrow(/cleanup/u);
+    expect((await remove('galleries/event-1', { confirmation: 'Family day' })).status).toBe(202);
+    unavailable = false;
+    await runner.run(15);
+    expect(vectors).toHaveBeenCalledWith(['synthetic']);
+    expect(child().state).toBe('failed');
+    await expect(readSnapshot(source)).rejects.toThrow(/cleanup/u);
+    time += 3600001;
+    await runner.run(15);
+    expect(child()).toEqual({ state: 'completed', attempts: 5 });
+    expect(await readSnapshot(source)).toEqual(untouched);
+    expect(bucket).toEqual(new Set(referencedObjects(untouched).map(item => item.storage_key)));
+
+    // An existing studio may already have the parent receipt and no live gallery.
+    db.exec("UPDATE maintenance_jobs SET state='failed' WHERE kind='delete_photo_media'");
+    await expect(readSnapshot(source)).rejects.toThrow(/cleanup/u);
+    expect(await runner.run()).toBe(0);
+    expect(child().state).toBe('completed');
+    expect(deleteMany).toHaveBeenCalledTimes(6);
+    expect(vectors).toHaveBeenCalledTimes(2);
+    await createArchive(source, archive, 'studio');
+    const { restoreLocal } = await import('../../../scripts/backup/restore.mjs');
+    const result = await restoreLocal(archive, join(base, 'recovered'));
+    expect(result).toMatchObject({ galleries: 1, photos: 1, objects: 3, bytes: 15, grantsRotated: 1 });
+  }, 150000);
 
   it.each(['pending', 'variants_ready'])('refuses to restore an unresolved legacy cancellation (%s)', async (state) => {
     db.close();
