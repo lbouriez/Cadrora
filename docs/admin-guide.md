@@ -65,6 +65,12 @@ Gallery edits stay in memory in the current tab when you change the cover or rev
 
 After importing, open **Settings → Gallery cover** to choose one of that gallery's ready photos. The selected photo appears on its public card once published and listed, but is not repeated in the compact gallery header. Draft and unlisted galleries remain absent from the public gallery listing. Published password-protected galleries appear as generic locked cards: their title, date, and description are public when listed, while their real cover and photos require a password. Admin cover thumbnails stay behind admin authentication. If no cover is selected, a public card uses a neutral theme-based placeholder. Removing a cover photo from the gallery also clears its selection. Inside a gallery, photos load automatically in bounded groups as visitors scroll; each tile starts with a small blurred preview and sharpens when its larger version arrives.
 
+### Delete one gallery photo
+
+In **Settings → Gallery cover**, choose **Delete one photo**. Select the thumbnail and verify its filename and image in the confirmation. Deleting the current cover clears it. To keep the photo, cancel and return to choosing a cover. Complete any ongoing transfer, replacement or indexing before removing that photo.
+
+After confirmation the photo is hidden and a background job removes its prepared copies, any stored original and its face references. The counts below the cover controls distinguish pending, failed and completed cleanup. Use **Refresh photo cleanup** to check progress and **Maintenance** to investigate a failed job. Keep your own archive. This operation cannot recall copies visitors previously saved.
+
 ## Import and publication sequence
 
 The mounted browser import screen follows this server sequence; any compatible API client must follow it too:

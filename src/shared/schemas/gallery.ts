@@ -41,6 +41,11 @@ export const AdminCoverPhotosSchema = z.object({
     thumbnailUrl: z.string().startsWith('/api/v1/admin/galleries/'),
   })),
   nextOffset: z.number().int().nonnegative().nullable(),
+  cleanup: z.object({
+    pending: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+    completed: z.number().int().nonnegative(),
+  }).optional(),
 });
 
 export const AdminFavoritePhotosQuerySchema = z.object({

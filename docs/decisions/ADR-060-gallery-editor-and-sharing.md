@@ -25,9 +25,25 @@ saved separately and is absent from a settings write. Non-secret inputs stay in
 the current tab through the admin draft mechanism. Passwords remain only in
 the mounted form and clear on save or unmount. Explicit logout clears drafts.
 
+## Removing one photo
+
+Gallery cover settings offer a separate delete mode with a thumbnail,
+filename, cover warning and explicit confirmation. The existing owner DELETE
+accepts ordinary photos from completed imports. Active replacements and
+indexing leases prevent removal. In one D1 batch the photo becomes inaccessible,
+the cover clears if needed, the gallery revision advances and a cleanup job
+records the gallery and photo IDs. The first cover page returns optional
+`cleanup` counts for pending (including running), failed and completed deletions.
+A completion count means the Worker has processed provider deletes and removed
+the stored references. Prior downloads remain outside its control.
+
 ## Verification
 
 The editor tests exercise creation defaults, listing choices, preview before
 copying, a separate cover write, saving the edited title and clearing a draft.
 The lifecycle tests check anonymous directory omission, an available preview,
 a locked photo set and deliberate listing through the API.
+
+Photo deletion tests exercise authorization, cancellation, cover removal,
+blocked reads, provider cleanup and job state using migrated SQLite plus
+simulated storage and vector services.
