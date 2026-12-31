@@ -62,4 +62,18 @@ $expected = @{ verifiedArtifact = $true; commit = 'a' * 40; runId = 41; runAttem
 if (-not (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected)) { throw 'Expected a matching version' }
 $expected.runAttempt = 2
 if (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected) { throw 'Accepted a version from a previous attempt' }
+# Job links may only point to the reviewed repository, even for a matrix.
+$script:opened = ''
+function Get-SetupAnswer { param($Name) if ($Name -eq 'githubRepository') { return 'owner/Cadrora' } }
+function Start-Process { param($Url, $WindowStyle) $script:opened = $Url }
+function Write-SetupText { param($Text, $Color) }
+$expectedUrl = 'https://github.com/owner/Cadrora/actions/runs/42/job/182'
+Open-SetupGitHubRun $expectedUrl
+if ($script:opened -cne $expectedUrl) { throw 'Missing matrix job link' }
+foreach ($url in @($expectedUrl.Replace('owner', 'other'), ($expectedUrl + '/extra'), ($expectedUrl + "`n"))) {
+    $script:opened = ''
+    $rejected = $false
+    try { Open-SetupGitHubRun $url } catch { $rejected = $true }
+    if (-not $rejected -or $script:opened) { throw 'Opened an unexpected GitHub job link' }
+}
 Write-Output 'Windows permissions checks passed'

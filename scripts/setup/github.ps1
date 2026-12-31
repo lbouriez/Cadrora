@@ -165,7 +165,7 @@ function Confirm-SetupGitHubProfile {
 function Open-SetupGitHubRun {
     param([string]$Url)
     $repository = Get-SetupAnswer 'githubRepository'
-    if ($Url -notmatch ('^https://github\.com/' + [regex]::Escape($repository) + '/actions(?:/runs/[0-9]+)?$')) { throw (Get-SetupText 'githubRunInvalid') }
+    if ($Url -notmatch ('^https://github\.com/' + [regex]::Escape($repository) + '/actions(?:/runs/[0-9]+(?:/job/[0-9]+)?)?\z')) { throw (Get-SetupText 'githubRunInvalid') }
     try { Start-Process $Url -WindowStyle Normal } catch { }
     Write-SetupText $Url -Color Blue
 }

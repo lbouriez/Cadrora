@@ -13,6 +13,7 @@ import {
   parseInstanceArguments,
 } from './instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
+import { validAdminPair, validateSavedCredentials, validateTurnstileKeys } from '../setup/instancePreflight.mjs';
 import { prepareRemoteSecrets } from '../release/remoteConfig.mjs';
 import { buildEnvironment } from '../release/buildEnvironment.mjs';
 import { prepareArtifact, applyBuiltWorker, verifyArtifact } from './artifact.mjs';
@@ -54,17 +55,6 @@ function parseJson(output, label) {
   }
 }
 
-function parseEnvironment(content) {
-  const values = new Map();
-  for (const rawLine of content.split(/\r?\n/u)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const separator = line.indexOf('=');
-    if (separator > 0) values.set(line.slice(0, separator), line.slice(separator + 1));
-  }
-  return values;
-}
-
 function requiredEnvironment(name) {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`Missing ${name}. Configure it before provisioning an instance.`);
@@ -76,9 +66,8 @@ async function ensureCredentials(instanceDirectory) {
   const environmentPepper = process.env.AUTH_PEPPER?.trim();
   if (environmentHash || environmentPepper) {
     if (!environmentHash || !environmentPepper) throw new Error('ADMIN_SECRET_HASH and AUTH_PEPPER must be supplied together.');
-    if (!/^hmac-sha256\$[A-Za-z0-9_-]+\$[A-Za-z0-9_-]+$/u.test(environmentHash)
-      || Buffer.byteLength(environmentPepper, 'utf8') < 32) {
-      throw new Error('Deployment credentials have an invalid format. Regenerate them outside CI without printing their values.');
+    if (!validAdminPair(environmentHash, environmentPepper)) {
+      throw new Error('Deployment credentials have an invalid format. Restore the matching credential pair outside CI without printing its values.');
     }
     return { adminHash: environmentHash, authPepper: environmentPepper, credentialsPath: null };
   }
@@ -89,13 +78,7 @@ async function ensureCredentials(instanceDirectory) {
   if (!existsSync(credentialsPath)) {
     run(process.execPath, ['scripts/setup/adminCredentials.mjs', '--output', credentialsPath]);
   }
-  const values = parseEnvironment(await readFile(credentialsPath, 'utf8'));
-  const authPepper = values.get('AUTH_PEPPER');
-  const adminHash = values.get('ADMIN_SECRET_HASH');
-  if (!authPepper || !adminHash || !values.get('ADMIN_PASSWORD')) {
-    throw new Error(`Private credentials are incomplete at ${credentialsPath}.`);
-  }
-  return { adminHash, authPepper, credentialsPath };
+  return { ...validateSavedCredentials(await readFile(credentialsPath, 'utf8')), credentialsPath };
 }
 
 const argumentsList = process.argv.slice(2);
@@ -114,6 +97,7 @@ try {
   const apiToken = requiredEnvironment('CLOUDFLARE_API_TOKEN');
   requiredEnvironment('VITE_TURNSTILE_SITE_KEY');
   const turnstileSecret = requiredEnvironment('TURNSTILE_SECRET_KEY');
+  validateTurnstileKeys(process.env);
   const names = instanceResourceNames(target.instance);
   const auth = { accountId, token: apiToken };
   const host = await inspectHostname(auth, target.hostname, names.worker);

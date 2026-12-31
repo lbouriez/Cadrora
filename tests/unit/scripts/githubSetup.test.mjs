@@ -390,6 +390,22 @@ describe('profile and GitHub deployment setup', () => {
     expect(f.service().status(f.config).runId).toBe(42);
     expect(JSON.parse(readFileSync(path, 'utf8')).runId).toBe(42);
   });
+  it('links to the selected matrix job and never retries sibling sites', () => {
+    const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config); f.service().publish(f.config);
+    f.remote.runs = [{ id: 42, head_sha: f.remote.head, head_branch: 'main', event: 'push', status: 'completed', conclusion: 'failure', run_attempt: 1 }];
+    f.remote.jobs = [
+      { id: 181, name: 'publish (other-site) / Publication / other-site', conclusion: 'failure' },
+      { id: 182, name: 'publish (my-studio-production) / Publication / my-studio-production',
+        conclusion: 'success', steps: [{ name: 'Publish the selected site', conclusion: 'success' }] },
+    ];
+    const status = f.service().status(f.config);
+    expect(status.conclusion).toBe('success');
+    expect(status.url).toBe('https://github.com/photographer/Cadrora/actions/runs/42/job/182');
+    f.remote.jobs[1].conclusion = 'failure';
+    expect(f.service().retry(f.config).status).toBe('queued');
+    expect(f.remote.dispatch.inputs.environment).toBe(f.config.environment);
+    expect(f.remote.events).not.toContain('retry');
+  });
   it('waits for an active run and refuses key refresh if the remote branch has advanced', () => {
     const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config); f.service().publish(f.config);
     f.remote.runs = [{ id: 42, head_sha: f.remote.head, head_branch: 'main', event: 'push', status: 'in_progress', run_attempt: 1 }];

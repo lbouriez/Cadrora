@@ -11,7 +11,7 @@ function publish(scenario) {
   const root = mkdtempSync(join(tmpdir(), 'cadrora-cli-test-'));
   folders.push(root);
   for (const path of ['scripts/instances', 'scripts/config', 'scripts/release', 'scripts/models/manifest.json',
-    'scripts/sites', 'sites/studio', 'wrangler.jsonc']) cpSync(path, join(root, path), { recursive: true });
+    'scripts/sites', 'scripts/setup/instancePreflight.mjs', 'sites/studio', 'wrangler.jsonc']) cpSync(path, join(root, path), { recursive: true });
   for (const path of ['dist/client', 'dist/cadrora', 'node_modules/wrangler/bin']) mkdirSync(join(root, path), { recursive: true });
   const write = (path, value) => writeFileSync(join(root, path), value);
   write('node_modules/wrangler/bin/wrangler.js', 'throw new Error("offline only")');
@@ -33,7 +33,7 @@ function publish(scenario) {
   if (scenario === 'tamper') write('dist/client/index.html', 'changed after tests');
   Object.assign(env, { CADRORA_VERIFIED_ARTIFACT: readFileSync(join(root, 'output'), 'utf8').trim().split('=')[1],
     CLOUDFLARE_API_TOKEN: 'fixture-token', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
-    ADMIN_SECRET_HASH: 'hmac-sha256$fixture$salted', AUTH_PEPPER: 'p'.repeat(40), TURNSTILE_SECRET_KEY: 'private-key' });
+    ADMIN_SECRET_HASH: scenario === 'credentials' ? 'invalid' : 'hmac-sha256$' + 's'.repeat(43) + '$' + 'a'.repeat(43), AUTH_PEPPER: 'p'.repeat(40), TURNSTILE_SECRET_KEY: 'private-key' });
   const result = run('deploy', '--instance', env.CADRORA_INSTANCE, '--hostname', env.CADRORA_HOSTNAME, '--confirm');
   expect(result.stdout + result.stderr).not.toMatch(/fixture-token|private-key|hmac-sha256|p{40}/u);
   return { ...result, root, receipt: resolve(root, '.artifacts/instances/fixture/release.json') };
@@ -52,11 +52,11 @@ describe.skipIf(process.platform === 'win32')('isolated CLI and offline Cloudfla
     });
     expect(readFileSync(join(result.root, 'summary'), 'utf8')).toContain('Worker version');
   }, 40_000);
-  it.each(['download', 'tamper', 'stale', 'version'])('refuses %s and never reports success', (scenario) => {
+  it.each(['credentials', 'download', 'tamper', 'stale', 'version'])('refuses %s and never reports success', (scenario) => {
     const result = publish(scenario);
     expect(result.status, result.stderr).toBe(2);
     expect(existsSync(result.receipt)).toBe(false);
-    if (scenario === 'download' || scenario === 'tamper') expect(result.stdout).not.toMatch(/offline (write|d1-|publish)/u);
+    if (['credentials', 'download', 'tamper'].includes(scenario)) expect(result.stdout).not.toMatch(/offline (write|d1-|publish)/u);
     if (scenario === 'download') expect(result.stdout).toContain('offline download');
     if (scenario === 'stale') expect(result.stderr).toContain('not serving');
     if (scenario === 'version') expect(result.stdout).not.toContain('offline write records');
