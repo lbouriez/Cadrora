@@ -65,7 +65,7 @@ for (const language of ['fr', 'en']) {
           expect(selected).toHaveLength(1);
           expect(photos.filter(response => !response.url().endsWith('/preview'))).toHaveLength(1);
           if (preloads) await expect(page.locator('[data-home-photo-preload]')).toHaveAttribute('imagesizes', sizes);
-          const bytes = await selected[0]!.body();
+          const bytes = await selected[0].body();
           const { width: pixels, height, format } = await sharp(bytes).metadata();
           await info.attach('cover.json', { contentType: 'application/json',
             body: JSON.stringify({ src, frame, sizes, pixels, height, bytes: bytes.length }) });
@@ -76,7 +76,7 @@ for (const language of ['fr', 'en']) {
           expect(bytes.equals(readFileSync(existsSync(variant) ? variant : file))).toBe(true);
           const minimum = width === 390 ? [640, 960] : width === 1000 && split ? [640, 1280]
             : width === 1000 || split ? [960, 1280] : [1280, 1280];
-          expect(pixels).toBeGreaterThanOrEqual(minimum[dpr - 1]!);
+          expect(pixels).toBeGreaterThanOrEqual(minimum[dpr - 1]);
           if (!split) expect(frame[0]).toBe(width);
         } finally {
           await context.close();
@@ -132,6 +132,9 @@ for (const width of [320, 390, 768, 1000, 1440]) {
         await page.goto(`${baseURL}/fr/`, { waitUntil: 'commit' });
         if (preloads) await expect.poll(() => photoBeforeBundle).toBe(true);
         releaseBundle();
+        // The navigation stopped at commit so we could observe the preload.
+        // Wait for the deferred application module before checking React output.
+        await page.waitForLoadState('domcontentloaded');
         await expect(page.locator('.public-brand__name')).toHaveText('Published owner');
         expect(bundleReleased).toBe(true);
         const photo = page.locator('.site-hero__art .progressive-photo__optimized');
