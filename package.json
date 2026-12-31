@@ -31,6 +31,7 @@
     "backup:create": "node scripts/backup/cli.mjs create",
     "backup:verify": "node scripts/backup/cli.mjs verify",
     "backup:restore": "node scripts/backup/cli.mjs restore",
+    "test:artifact": "node --experimental-strip-types tests/integration/artifact.mjs",
     "test:owner": "node --experimental-strip-types tests/integration/owner.mjs",
     "test:pilot": "node tests/integration/worksheet.mjs && node --experimental-strip-types tests/integration/pilot.mjs",
     "test:backup": "node --experimental-strip-types tests/integration/backup.mjs",

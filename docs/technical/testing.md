@@ -35,6 +35,7 @@ Use Node and dependencies from the release, then install Chromium with `npm run 
 | Command | Exercise |
 | --- | --- |
 | `npm run test:studio` | Public and unlisted deliveries, adding photos and retrying, expiry with prior access and retained objects |
+| `npm run test:artifact` | Wrangler dry runs on two temporary copies of the Studio build, with and without the portrait bindings, literal test credentials and byte comparison of the Worker |
 | `npm run test:recovery` | Session interruption, import recovery, local source cleanup, interrupted acknowledgements and cancellation |
 | `npm run test:owner` | Cover and unsaved title, two real ZIP downloads with 100 and 1 entries, cancellation, replacement retry after a 503 |
 | `npm run test:selection` | Two guests, conflicting writes, 12 choices, notes, versioned submissions and exact downloads |
