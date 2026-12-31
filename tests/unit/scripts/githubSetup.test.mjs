@@ -346,7 +346,7 @@ describe('profile and GitHub deployment setup', () => {
     expect(f.remote.events).not.toContain('dispatch');
     expect(JSON.parse(readFileSync(join(f.directory, 'github-state.json'), 'utf8')).pushedCommit).toBe(f.remote.head);
   });
-  it.each(['Studio\nLumière', 'Studio\rLumière', 'Studio\0Lumière', '  '])('refuses an edited profile name %j before any remote write', (name) => {
+  it.each(['Studio\nLumière', 'Studio\rLumière', 'Studio\0Lumière', '  ', 'A'.repeat(121)])('refuses an edited profile name %j before any remote write', (name) => {
     const f = fixture();
     f.service().prepare(f.config);
     const path = join(f.root, 'sites/my-studio/profile.json');

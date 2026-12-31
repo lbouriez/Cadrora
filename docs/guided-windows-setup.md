@@ -32,9 +32,10 @@ The assistant guides you through creating the Cloudflare API token and Turnstile
 1. Checks Node.js and offers a new profile copied from `studio`, or an existing personal profile.
    The upstream `cadrora` and `atelier-giulia` examples are not adopted as customer
    targets. New profiles have bilingual copy, a shared editorial layout, semantic
-   theme tokens, a guarded settings seed and a customization README. Keep the
-   name in `profile.json` on one line. The installer checks this even for
-   hand-edited profiles before writing to GitHub. Once you enter the hostname,
+   theme tokens, a guarded settings seed and a customization README. The assistant
+   accepts up to 80 characters when creating a profile. For a hand-edited
+   `profile.json`, keep `name` on one line and within the 120-character limit
+   for site settings. The installer checks this before writing to GitHub. Once you enter the hostname,
    the assistant checks your profile, installation name and exact hostname
    against the pinned profiles in this checkout before signing in to GitHub.
 2. Checks Git and GitHub CLI. Installs missing tools, or opens the official

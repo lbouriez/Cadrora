@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { initialSettingsSql } from '../../../scripts/instances/instanceConfig.mjs';
 import { copyStudio } from '../../fixtures/instances/renderedSite.mjs';
 import { createStudioProfile } from '../../../scripts/setup/siteProfile.mjs';
+import { loadSiteProfile } from '../../../scripts/sites/loadProfile.mjs';
+import { SITE_SETTINGS_SELECT, siteSettingsFromRow } from '../../../src/server/routes/siteSettings.ts';
 
 const seed = readFileSync('sites/studio/initial-settings.sql', 'utf8');
 
@@ -18,6 +20,28 @@ function createDatabase() {
 }
 
 describe('new Studio session placement', () => {
+  it('seeds a hand-edited name up to the settings limit while keeping the wizard limit', () => {
+    const root = mkdtempSync(join(tmpdir(), 'cadrora-profile-name-'));
+    const db = createDatabase();
+    try {
+      copyStudio(root);
+      const create = name => createStudioProfile(root, { id: 'lumen', name, language: 'en' });
+      expect(() => create('A'.repeat(81))).toThrow('profileInvalid');
+      const profile = create('A'.repeat(80));
+      const edit = name => {
+        writeFileSync(join(root, 'sites/lumen/profile.json'), JSON.stringify({ ...profile, name, deployment: undefined }));
+        return loadSiteProfile('lumen', root);
+      };
+      const name = 'É'.repeat(120);
+      db.exec(initialSettingsSql(edit(name), undefined, { workerExists: false }));
+      expect(siteSettingsFromRow(db.prepare(SITE_SETTINGS_SELECT).get()).siteName).toBe(name);
+      expect(() => edit(name + 'e')).toThrow('profileNameInvalid');
+    } finally {
+      db.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('uses the profile identity only for an unpublished site without a declared seed', () => {
     const profile = { name: "L'atelier $&; Portraits", defaultLanguage: 'en' };
     const db = createDatabase();
