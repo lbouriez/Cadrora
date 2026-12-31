@@ -223,7 +223,7 @@ export class ImportPipeline {
         await this.finish({ ...job, totalPhotos: remote.totalPhotos }, remote.state, signal);
         return;
       }
-      await this.process(job, signal);
+      await this.process(job, signal, remote.completedPhotos);
     } catch (error) {
       if (signal.aborted) return;
       this.processActive = false;
@@ -331,7 +331,7 @@ export class ImportPipeline {
     return { accepted, rejected };
   }
 
-  private async process(job: ImportJournalJob, signal: AbortSignal): Promise<void> {
+  private async process(job: ImportJournalJob, signal: AbortSignal, remoteCompleted: number): Promise<void> {
     const importId = job.id;
     const encoder = this.createEncoder();
     const uploadLimiter = new ConcurrencyLimiter(3);
@@ -359,23 +359,35 @@ export class ImportPipeline {
         // A previous Worker may already have accepted the last bytes. Only
         // retry variants D1 still needs, even if the encoder has since changed.
         const missing = new Map<string, RecoverablePhoto['missingVariants']>();
-        if (interrupted && !job.replacementPhotoId) {
-          const recovery = await this.options.api.getRecoverablePhotos?.(job.eventId);
+        const confirmFirst = new Set<string>();
+        if (interrupted) {
+          const recovery = job.replacementPhotoId ? [] : await this.options.api.getRecoverablePhotos(job.eventId);
           signal.throwIfAborted();
-          for (const row of recovery ?? []) {
-            if (chunk.photos.some(photo => photo.id === row.id && photo.sourceSha256 === row.sourceSha256)) {
-              missing.set(row.id, row.missingVariants);
+          const unconfirmed = new Map(chunk.photos.filter(photo => photo.state !== 'finalized').map(photo => [photo.id, photo]));
+          for (const row of recovery) {
+            const photo = unconfirmed.get(row.id);
+            if (!photo?.sourceSha256) continue;
+            if (photo.sourceSha256 !== row.sourceSha256) {
+              throw new ImportRequestError(409, 'PHOTO_ID_CONFLICT', 'Import source changed.');
+            }
+            missing.set(photo.id, row.missingVariants);
+            unconfirmed.delete(photo.id);
+          }
+          // The recovery list omits finished photos. A higher server count
+          // can mean D1 finalized a photo before its reply reached us.
+          for (const photo of unconfirmed.values()) {
+            if (job.replacementPhotoId || !photo.sourceSha256 || remoteCompleted > this.completedPhotos) {
+              confirmFirst.add(photo.id);
             }
           }
         }
         // Native File records are lazy. Read byte-backed files only when one
         // of the two encoders is free, never all 50 buffers up front.
-        const files = chunk.sourceStorage === 'bytes' ? undefined : await this.options.journal.getFiles(
-          importId,
-          chunk.photos.filter((photo) => photo.state !== 'finalized' && missing.get(photo.id)?.length !== 0)
-            .map((photo) => photo.sourceIndex),
-        );
-        const result = await this.processChunk(chunk, files, encoder, uploadLimiter, signal, job, interrupted, missing);
+        const indexes = chunk.photos.filter(photo => photo.state !== 'finalized'
+          && !confirmFirst.has(photo.id) && missing.get(photo.id)?.length !== 0).map(photo => photo.sourceIndex);
+        const files = chunk.sourceStorage === 'bytes' || !indexes.length ? undefined
+          : await this.options.journal.getFiles(importId, indexes);
+        const result = await this.processChunk(chunk, files, encoder, uploadLimiter, signal, job, confirmFirst, missing);
         signal.throwIfAborted();
         if (result.errors > 0) {
           chunk.state = 'failed';
@@ -411,7 +423,7 @@ export class ImportPipeline {
     uploadLimiter: ConcurrencyLimiter,
     signal: AbortSignal,
     job: ImportJournalJob,
-    interrupted: boolean,
+    confirmFirst: Set<string>,
     missing: Map<string, RecoverablePhoto['missingVariants']>,
   ): Promise<{ errors: number; blockingError?: ImportRequestError }> {
     const candidates = chunk.photos.filter((photo) => photo.state !== 'finalized');
@@ -421,10 +433,11 @@ export class ImportPipeline {
       try {
         await this.waitForCheckpoint(signal);
         const needed = missing.get(photo.id);
-        // Older journals and replacement uploads have no recovery hashes.
-        // Finalization is idempotent, so probe before transferring them again.
+        // A counter alone cannot confirm which photo succeeded. Only an
+        // explicit incomplete response permits a transfer after this check.
+        const confirm = confirmFirst.has(photo.id);
         let finalized = false;
-        if (interrupted && (job.replacementPhotoId || !photo.sourceSha256)) {
+        if (confirm) {
           try {
             await this.options.api.finalizePhoto(photo.id, signal);
             finalized = true;
@@ -433,7 +446,7 @@ export class ImportPipeline {
           }
         }
         if (!finalized && needed?.length !== 0) {
-          const sources = files ?? await this.options.journal.getFiles(chunk.importId, [photo.sourceIndex]);
+          const sources = files && !confirm ? files : await this.options.journal.getFiles(chunk.importId, [photo.sourceIndex]);
           signal.throwIfAborted();
           const file = sources.get(photo.sourceIndex);
           if (!file) throw new ImageProcessingError('CORRUPT_IMAGE', 'The source file is no longer available for resume.');

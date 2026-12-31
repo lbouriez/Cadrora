@@ -56,8 +56,9 @@ class MemoryImportJournal implements ImportJournal {
       : undefined);
   }
 
-  saveChunk(chunk: ImportJournalChunk): Promise<void> {
+  saveChunk(chunk: ImportJournalChunk, releasedSourceIndex?: number): Promise<void> {
     this.chunks.set(chunk.number, chunk);
+    if (releasedSourceIndex !== undefined) this.files.delete(releasedSourceIndex);
     return Promise.resolve();
   }
 
@@ -307,6 +308,107 @@ describe('ImportPipeline chunk journal and resume', () => {
     expect(snapshots.at(-1)).toMatchObject({ completedPhotos: 1, failedPhotos: 0, state: 'completed' });
     expect(api.declared).toHaveLength(1);
     expect(api.uploaded).toHaveLength(1);
+  });
+
+  it('confirms a lost acknowledgement in the first chunk before continuing with the next 50 photos', async () => {
+    const { journal, api, snapshots, pipeline, encoder } = localImport();
+    const finalize = vi.spyOn(api, 'finalizePhoto').mockRejectedValueOnce(new TypeError('Connection closed after commit'));
+    const { importId } = await pipeline.start('event-1', makeFiles(100));
+    expect(journal.files.size).toBe(51);
+    expect(snapshots.at(-1)).toMatchObject({ completedPhotos: 49, state: 'paused' });
+    vi.spyOn(api, 'createImport').mockResolvedValueOnce({
+      id: importId!, eventId: 'event-1', createdAt: TIMESTAMP, updatedAt: TIMESTAMP,
+      totalPhotos: 100, completedPhotos: 50, state: 'processing',
+    });
+    const reads = vi.spyOn(journal, 'getFiles');
+    const recovery = vi.spyOn(api, 'getRecoverablePhotos');
+    const encode = vi.spyOn(encoder, 'encode');
+    finalize.mockClear();
+    await pipeline.resume(importId!);
+    expect(api.declared.map(row => row.chunkNumber)).toEqual([0, 0, 1]);
+    expect(recovery).toHaveBeenCalledOnce();
+    expect(finalize).toHaveBeenCalledTimes(51);
+    expect(reads.mock.calls.flatMap(([, indexes]) => indexes)).toEqual(Array.from({ length: 50 }, (_, n) => n + 50));
+    expect(encode).toHaveBeenCalledTimes(50);
+    expect(api.uploaded).toHaveLength(100);
+    expect(journal.files.size).toBe(0);
+    expect(snapshots.at(-1)).toMatchObject({ completedPhotos: 100, failedPhotos: 0, state: 'completed' });
+  });
+
+  it('finishes at full storage when only the second photo still appears in the recovery list', async () => {
+    const { journal, api, snapshots, pipeline } = localImport();
+    vi.spyOn(api, 'finalizePhoto').mockRejectedValueOnce(new TypeError('Lost reply')).mockRejectedValueOnce(new TypeError('Offline'));
+    const { importId } = await pipeline.start('event-1', makeFiles(2));
+    const chunk = journal.chunks.get(0)!;
+    chunk.sourceStorage = 'bytes';
+    const { id, filename, sourceSha256 } = chunk.photos[1]!;
+    vi.spyOn(api, 'createImport').mockResolvedValueOnce({
+      id: importId!, eventId: 'event-1', createdAt: TIMESTAMP, updatedAt: TIMESTAMP,
+      totalPhotos: 2, completedPhotos: 1, state: 'processing',
+    });
+    vi.spyOn(api, 'getRecoverablePhotos').mockResolvedValueOnce([{
+      id, filename, keepOriginals: false, sourceSha256: sourceSha256!, missingVariants: [],
+    }]);
+    const upload = vi.spyOn(api, 'uploadVariant').mockRejectedValue(new ImportRequestError(413, 'STORAGE_QUOTA_EXCEEDED', 'Full'));
+    const reads = vi.spyOn(journal, 'getFiles');
+    await pipeline.resume(importId!);
+    expect(reads).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+    expect(journal.files.size).toBe(0);
+    expect(snapshots.at(-1)).toMatchObject({ completedPhotos: 2, failedPhotos: 0, state: 'completed' });
+  });
+
+  it('keeps a real conflict pending while confirming a lost reply in the same chunk', async () => {
+    const { journal, api, snapshots, pipeline } = localImport();
+    const finalize = vi.spyOn(api, 'finalizePhoto').mockRejectedValueOnce(new TypeError('Lost reply'))
+      .mockRejectedValueOnce(new TypeError('Offline'));
+    const { importId } = await pipeline.start('event-1', makeFiles(2));
+    const [first, second] = journal.chunks.get(0)!.photos;
+    vi.spyOn(api, 'createImport').mockResolvedValueOnce({
+      id: importId!, eventId: 'event-1', createdAt: TIMESTAMP, updatedAt: TIMESTAMP,
+      totalPhotos: 2, completedPhotos: 1, state: 'processing',
+    });
+    vi.spyOn(api, 'getRecoverablePhotos').mockResolvedValueOnce([{
+      id: second!.id, filename: second!.filename, sourceSha256: second!.sourceSha256!,
+      keepOriginals: false, missingVariants: ['thumb'],
+    }]);
+    const upload = vi.spyOn(api, 'uploadVariant').mockRejectedValue(new ImportRequestError(409, 'VARIANT_CONFLICT', 'Conflict'));
+    finalize.mockClear();
+    await pipeline.resume(importId!);
+    expect(finalize).toHaveBeenCalledExactlyOnceWith(first!.id, expect.any(AbortSignal));
+    expect(upload).toHaveBeenCalledExactlyOnceWith(second!.id, expect.objectContaining({ name: 'thumb' }), expect.any(AbortSignal));
+    expect([...journal.files.keys()]).toEqual([second!.sourceIndex]);
+    expect(snapshots.at(-1)).toMatchObject({ completedPhotos: 1, failedPhotos: 1, state: 'paused' });
+  });
+
+  it('requires the matching source before trusting a pending variant list', async () => {
+    const { journal, api, pipeline } = localImport();
+    vi.spyOn(api, 'finalizePhoto').mockRejectedValueOnce(new TypeError('Offline'));
+    const { importId } = await pipeline.start('event-1', makeFiles(1));
+    const { id, filename } = journal.chunks.get(0)!.photos[0]!;
+    vi.spyOn(api, 'getRecoverablePhotos').mockResolvedValueOnce([{
+      id, filename, sourceSha256: '0'.repeat(64), keepOriginals: false, missingVariants: [],
+    }]);
+    await expect(pipeline.resume(importId!)).rejects.toMatchObject({ status: 409, code: 'PHOTO_ID_CONFLICT' });
+    expect(api.finalizePhoto).toHaveBeenCalledOnce();
+    expect(journal.files.size).toBe(1);
+  });
+
+  it('reads a legacy source only after D1 reports incomplete variants', async () => {
+    const { journal, api, pipeline } = localImport();
+    vi.spyOn(api, 'uploadVariant').mockRejectedValueOnce(new TypeError('Offline'));
+    const { importId } = await pipeline.start('event-1', makeFiles(1));
+    delete journal.chunks.get(0)!.photos[0]!.sourceSha256;
+    const reads = vi.spyOn(journal, 'getFiles');
+    const finalize = vi.spyOn(api, 'finalizePhoto').mockRejectedValueOnce(
+      new ImportRequestError(409, 'VARIANTS_INCOMPLETE', 'Incomplete'),
+    );
+    await pipeline.resume(importId!);
+    expect(finalize).toHaveBeenCalledBefore(reads);
+    expect(finalize).toHaveBeenCalledTimes(2);
+    expect(api.uploaded).toHaveLength(1);
+    expect(journal.files.size).toBe(0);
+    expect(journal.job?.state).toBe('completed');
   });
 
   it('resumes after the last upload without encoding or sending already accepted bytes', async () => {
