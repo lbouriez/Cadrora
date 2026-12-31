@@ -22,7 +22,7 @@ export function GalleryFaceIndexPanel({ event }: { event: AdminEvent }) {
   const [start] = useState(Date.now);
   const [progress, setProgress] = useState<FaceProgress | null>(null);
   const index = useQuery({
-    queryKey: ['admin-face-index', event.id],
+    queryKey: ['admin-face-index', event.id, event.faceSearchEnabled],
     queryFn: ({ signal }) => getOwnerFaceIndex(event.id, signal),
     enabled: !readOnly && (event.faceSearchEnabled || event.faceSearchAvailable !== undefined),
     retry: false,
@@ -33,7 +33,7 @@ export function GalleryFaceIndexPanel({ event }: { event: AdminEvent }) {
     },
   });
   const status = index.data;
-  useEffect(() => () => { current.current?.abort(); }, []);
+  useEffect(() => () => { current.current?.abort(); }, [event.faceSearchEnabled]);
   useEffect(() => {
     if (window.location.hash === '#face-index' && panel.current) panel.current.focus();
   }, [index.isPending]);

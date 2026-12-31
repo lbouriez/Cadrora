@@ -19,6 +19,21 @@ const tinyPng = Buffer.from(
   'base64',
 );
 
+test('removes capture controls when the portrait index expires during the visit', async ({ page }) => {
+  const start = new Date('2027-01-20T10:00:00Z');
+  const faceSearchExpiresAt = new Date(start.getTime() + 300_000).toISOString();
+  await page.clock.install({ time: start });
+  await page.route('**/api/v1/galleries/mariage-lumiere', (route) => route.fulfill({
+    json: { ...publicEvent, faceSearchExpiresAt },
+  }));
+  await page.goto('/e/mariage-lumiere/find');
+  await expect(page.getByRole('checkbox')).toBeVisible();
+  await expect(page.locator('.face-find__intro')).toContainText('128');
+  await page.clock.fastForward(300_001);
+  await expect(page.getByRole('alert')).toContainText(/indisponible|unavailable/i);
+  await expect(page.locator('input[type="file"]')).toHaveCount(0);
+});
+
 test('garde la photo locale avant toute recherche faciale', async ({ page }) => {
   const faceApiRequests: string[] = [];
   page.on('request', (request) => {
@@ -39,6 +54,9 @@ test('garde la photo locale avant toute recherche faciale', async ({ page }) => 
 
   await expect(page.getByRole('img', { name: /photo choisie pour la recherche faciale|photo selected for face search/i })).toBeVisible();
   await expect(page.getByRole('button', { name: /trouver un visage|find a face/i })).toBeVisible();
+  await page.getByRole('checkbox').uncheck();
+  await expect(fileInput).toHaveValue('');
+  await expect(page.locator('.face-find__preview')).toHaveCount(0);
   expect(faceApiRequests).toEqual([]);
 });
 

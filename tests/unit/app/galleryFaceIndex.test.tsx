@@ -74,6 +74,23 @@ function mount(readOnly = false) {
 }
 
 describe('manual portrait indexing', () => {
+  it('offers indexing immediately after the owner saves the opt-in', async () => {
+    const calls = backend();
+    calls.mockResolvedValueOnce(Response.json({ ...initial, state: 'disabled', candidates: [] }));
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    const view = (enabled: boolean) => <QueryClientProvider client={client}>
+      <AdminAccessProvider readOnly={false}>
+        <GalleryFaceIndexPanel event={{ ...gallery, faceSearchEnabled: enabled }} />
+      </AdminAccessProvider>
+    </QueryClientProvider>;
+    const { rerender } = render(view(false));
+    await waitFor(() => expect(calls).toHaveBeenCalledOnce());
+    expect(screen.queryByText('Index portraits')).toBeNull();
+    rerender(view(true));
+    expect(await screen.findByText('Index portraits')).toBeDisabled();
+    expect(calls).toHaveBeenCalledTimes(2);
+  });
+
   it('requires separate permission, sends only the pattern with its expiry, and confirms a purge', async () => {
     const fetchMock = backend();
     mount();
