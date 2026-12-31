@@ -496,7 +496,7 @@ function Get-SetupReleaseEvidence {
 }
 
 function Invoke-CadroraSetup {
-    param([string]$Root, [string]$Language, [switch]$Diagnose, [switch]$UseSavedLanguage, [switch]$EditAnswers, [switch]$ReplaceToken, [switch]$Preview, [switch]$Local)
+    param([string]$Root, [string]$Language, [switch]$Diagnose, [switch]$UseSavedLanguage, [switch]$EditAnswers, [switch]$ReplaceToken, [switch]$Preview, [switch]$FaceSearch, [switch]$Local)
     $script:SetupText = Get-Content -LiteralPath (Join-Path $Root "scripts/setup/messages.$Language.json") -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($Preview) { Show-SetupPreview; return }
     if ($env:OS -ne 'Windows_NT') { throw (Get-SetupText 'windowsOnly') }
@@ -540,6 +540,13 @@ function Invoke-CadroraSetup {
         }
         Set-SetupAnswer 'language' $Language
         if ($EditAnswers -and -not (Reset-SetupTargetAnswers)) { return }
+        if (-not (Get-SetupAnswer 'faceSearch') -and
+            -not (Test-Path -LiteralPath (Join-Path $directory 'github-state.json')) -and
+            -not (Test-Path -LiteralPath (Join-Path $directory 'manifest.json')) -and
+            $script:SetupSession.State.publication.Count -eq 0) {
+            Set-SetupAnswer 'faceSearch' $FaceSearch.IsPresent.ToString().ToLowerInvariant()
+        }
+        if ($FaceSearch -and (Get-SetupAnswer 'faceSearch') -eq 'false') { throw (Get-SetupText 'targetChanged') }
         # Old local publications retain their recovery path. New installations
         # always use the user's fork and Actions unless -Local is explicit.
         $useGitHub = -not $Local -and ((Get-SetupAnswer 'githubRepository') -or $script:SetupSession.State.publication.Count -eq 0)
@@ -622,7 +629,7 @@ function Invoke-CadroraSetup {
             Set-SetupStep 'approval' 'completed' $approvalFingerprint
         }
 
-        $names = @('PATH', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY', 'CLOUDFLARE_EMAIL', 'CLOUDFLARE_ENV', 'ADMIN_SECRET_HASH', 'AUTH_PEPPER', 'TURNSTILE_SECRET_KEY', 'VITE_TURNSTILE_SITE_KEY', 'VITE_APP_NAME', 'VITE_PHOTOGRAPHER_NAME', 'VITE_SITE_DEFAULT_LANG', 'CADRORA_SITE', 'CADRORA_SEED_DEMO', 'CADRORA_D1_LOCATION', 'CI', 'GITHUB_ACTIONS')
+        $names = @('PATH', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY', 'CLOUDFLARE_EMAIL', 'CLOUDFLARE_ENV', 'ADMIN_SECRET_HASH', 'AUTH_PEPPER', 'TURNSTILE_SECRET_KEY', 'VITE_TURNSTILE_SITE_KEY', 'VITE_APP_NAME', 'VITE_PHOTOGRAPHER_NAME', 'VITE_SITE_DEFAULT_LANG', 'CADRORA_SITE', 'CADRORA_FACE_SEARCH', 'CADRORA_SEED_DEMO', 'CADRORA_D1_LOCATION', 'CI', 'GITHUB_ACTIONS')
         $saved = @{}
         foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
         Push-Location $Root
@@ -644,6 +651,7 @@ function Invoke-CadroraSetup {
             $env:CLOUDFLARE_ACCOUNT_ID = $account
             $env:VITE_TURNSTILE_SITE_KEY = $siteKey
             $env:CADRORA_SITE = 'studio'
+            $env:CADRORA_FACE_SEARCH = Get-SetupAnswer 'faceSearch'
             $env:CADRORA_SEED_DEMO = 'false'
             Set-SetupSecret 'CLOUDFLARE_API_TOKEN' $cloud.Token
             Set-SetupSecret 'TURNSTILE_SECRET_KEY' $cloud.Turnstile

@@ -141,6 +141,17 @@ describe('profile and GitHub deployment setup', () => {
     expect(() => validateWorkflowEnvironment(f.root, { ...environment, CADRORA_HOSTNAME: 'other.example.com' })).toThrow('githubConfigConflict');
     expect(() => validateDeployment({ ...f.config, branch: 'main\nrun evil' })).toThrow('githubConfigInvalid');
   });
+  it.each([false, true])('binds the face-search choice to the profile descriptor and CI variables: %s', (faceSearch) => {
+    const f = fixture();
+    const config = { ...f.config, faceSearch };
+    f.service().prepare(config); f.service().configure(config);
+    const environment = Object.fromEntries(f.variables.map((item) => [item.name, item.value]));
+    Object.assign(environment, { GITHUB_REPOSITORY: config.repository, GITHUB_REF_NAME: 'main', CADRORA_ENVIRONMENT: config.environment });
+    expect(environment.CADRORA_FACE_SEARCH).toBe(String(faceSearch));
+    expect(validateWorkflowEnvironment(f.root, environment)).toEqual(config);
+    delete environment.CADRORA_FACE_SEARCH;
+    expect(() => validateWorkflowEnvironment(f.root, environment)).toThrow('githubConfigConflict');
+  });
   it('stores private values only through stdin and rechecks before reusing remote configuration', () => {
     const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);
     expect(f.secrets.map((item) => item.name).sort()).toEqual(['ADMIN_SECRET_HASH', 'AUTH_PEPPER', 'CLOUDFLARE_API_TOKEN', 'TURNSTILE_SECRET_KEY']);

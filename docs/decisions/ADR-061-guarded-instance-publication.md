@@ -63,3 +63,20 @@ Use a fresh dispatch for an approved key update on the current synchronized
 commit. Persist a unique request ID before posting. Correlate the run,
 environment and matching publication job instead of assuming a SHA identifies
 one site. The workflow still refuses obsolete commits at publication time.
+
+## Biometric capability
+
+New isolated sites omit both `FACE_INDEX` and `MODELS_BUCKET` unless the
+owner requests face search at installation. The assistant saves the choice
+in its descriptor, progress file and public GitHub environment variable.
+An older descriptor without that field follows the existing Worker bindings.
+An in-place switch is refused to avoid abandoning biometric data and purge
+jobs. Individual galleries remain responsible for activation and consent.
+
+For an opted-in target, prepare checksum-pinned models before provisioning
+and verify the uploaded objects before migration. Record a fingerprint of
+the expected checksums, object keys, sizes, ETags and last modification times
+in the Worker. Matching object inventories avoid repeat transfers. Changed
+metadata requires verifying the bytes again. A changed immutable object or
+a failed download stops publication. The showcase also prepares its demo
+models before D1 migration.

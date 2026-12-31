@@ -94,6 +94,16 @@ branch. To receive upstream improvements, synchronize your fork first. Changes m
 in the site's administration are stored directly in D1 and do not need a Git push.
 These owner settings remain authoritative across later releases.
 
+## Optional face search
+
+Without `-FaceSearch`, a new site needs no Vectorize index, model download or
+model bucket. If you have reviewed the privacy and retention requirements,
+append `-FaceSearch` to the first setup command to provision this capability.
+The wizard saves the choice in the public descriptor and the
+`CADRORA_FACE_SEARCH` environment variable. Each gallery still needs its own
+authorization. Existing installations retain their original bindings. Always
+review stored biometric data and pending purges before changing the deployment.
+
 ## Stop, resume and diagnostics
 
 Run the same command and choose the same installation name. Progress lives in

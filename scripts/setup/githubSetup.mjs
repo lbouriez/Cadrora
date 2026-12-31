@@ -117,6 +117,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
   function desiredVariables(config) {
     const desired = { CADRORA_SITE: config.profile, CADRORA_INSTANCE: config.instance, CADRORA_HOSTNAME: config.hostname,
       CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID, VITE_TURNSTILE_SITE_KEY: env.VITE_TURNSTILE_SITE_KEY };
+    if (config.faceSearch !== undefined) desired.CADRORA_FACE_SEARCH = String(config.faceSearch);
     if (!/^[a-f0-9]{32}$/u.test(desired.CLOUDFLARE_ACCOUNT_ID ?? '') || !/^[A-Za-z0-9_-]{10,100}$/u.test(desired.VITE_TURNSTILE_SITE_KEY ?? '')
       || !env.CLOUDFLARE_API_TOKEN || !env.TURNSTILE_SECRET_KEY) throw new Error('githubSecretsMissing');
     return desired;
@@ -169,7 +170,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     const secretList = existing ? read() : [];
     const oldVariables = Object.fromEntries(variables.map((item) => [item.name, item.value]));
     const desired = desiredVariables(config);
-    for (const key of ['CADRORA_SITE', 'CADRORA_INSTANCE', 'CADRORA_HOSTNAME', 'CLOUDFLARE_ACCOUNT_ID']) {
+    for (const key of ['CADRORA_SITE', 'CADRORA_INSTANCE', 'CADRORA_HOSTNAME', 'CLOUDFLARE_ACCOUNT_ID', 'CADRORA_FACE_SEARCH']) {
       if (oldVariables[key] && oldVariables[key] !== desired[key]) throw new Error('githubTargetChanged');
     }
     if (secretList.length && !oldVariables.CADRORA_INSTANCE) throw new Error('githubEnvironmentInUse');

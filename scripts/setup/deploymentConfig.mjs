@@ -13,9 +13,12 @@ export function validateDeployment(config) {
     || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/u.test(config.hostname ?? '')
     || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,180}$/u.test(config.branch ?? '')
     || /\.\.|\/\/|\/$|\.lock(?:\/|$)/u.test(config.branch)) throw new Error('githubConfigInvalid');
+  if (config.faceSearch !== undefined && typeof config.faceSearch !== 'boolean') throw new Error('githubConfigInvalid');
   // Canonical order matters for restart-safe JSON fingerprints (PowerShell
   // hashtable property order is not stable across processes).
-  return Object.fromEntries(['schemaVersion', 'repository', 'branch', 'profile', 'instance', 'hostname', 'environment'].map((key) => [key, config[key]]));
+  const descriptor = Object.fromEntries(['schemaVersion', 'repository', 'branch', 'profile', 'instance', 'hostname', 'environment'].map((key) => [key, config[key]]));
+  if (config.faceSearch !== undefined) descriptor.faceSearch = config.faceSearch;
+  return descriptor;
 }
 
 export function readDeployments(root) {
@@ -39,11 +42,13 @@ export function deploymentMatrix(root, repository, branch, selectedEnvironment =
 }
 
 export function validateWorkflowEnvironment(root, env) {
+  if (env.CADRORA_FACE_SEARCH && !['true', 'false'].includes(env.CADRORA_FACE_SEARCH)) throw new Error('githubConfigInvalid');
   const config = validateDeployment({ schemaVersion: 1, repository: env.GITHUB_REPOSITORY, branch: env.GITHUB_REF_NAME,
-    profile: env.CADRORA_SITE, instance: env.CADRORA_INSTANCE, hostname: env.CADRORA_HOSTNAME, environment: env.CADRORA_ENVIRONMENT });
+    profile: env.CADRORA_SITE, instance: env.CADRORA_INSTANCE, hostname: env.CADRORA_HOSTNAME, environment: env.CADRORA_ENVIRONMENT,
+    faceSearch: env.CADRORA_FACE_SEARCH ? env.CADRORA_FACE_SEARCH === 'true' : undefined });
   const saved = readDeployments(root).find((item) => item.environment === config.environment);
   if (saved) {
-    for (const key of Object.keys(config)) if (saved[key] !== config[key]) throw new Error('githubConfigConflict');
+    if (JSON.stringify(saved) !== JSON.stringify(config)) throw new Error('githubConfigConflict');
   } else if (env.CADRORA_LEGACY_TARGET !== 'true') throw new Error('githubConfigInvalid');
   assertSiteTarget(loadSiteProfile(config.profile, root), { instance: config.instance, hostname: config.hostname }, false, listSiteProfiles(root));
   return config;

@@ -64,9 +64,9 @@ function Add-SetupEvent {
 function Set-SetupAnswer {
     param([string]$Name, [string]$Value)
     if (-not $script:SetupSession) { return }
-    if ($Name -notin @('hostname', 'accountId', 'siteKey', 'language', 'githubRepository', 'githubBranch', 'githubEnvironment', 'profile', 'profilePendingId', 'profileName', 'profileLanguage', 'profileCreated')) { throw 'Unsupported public setup answer.' }
+    if ($Name -notin @('faceSearch', 'hostname', 'accountId', 'siteKey', 'language', 'githubRepository', 'githubBranch', 'githubEnvironment', 'profile', 'profilePendingId', 'profileName', 'profileLanguage', 'profileCreated')) { throw 'Unsupported public setup answer.' }
     $answers = $script:SetupSession.State.answers
-    if ($Name -in @('hostname', 'accountId', 'githubRepository', 'githubBranch', 'githubEnvironment', 'profile') -and $answers.ContainsKey($Name) -and $answers[$Name] -ne $Value) {
+    if ($Name -in @('faceSearch', 'hostname', 'accountId', 'githubRepository', 'githubBranch', 'githubEnvironment', 'profile') -and $answers.ContainsKey($Name) -and $answers[$Name] -ne $Value) {
         throw (Get-SetupText 'targetChanged')
     }
     $answers[$Name] = $Value
@@ -138,7 +138,7 @@ function Assert-SetupState {
     if ($State.schemaVersion -ne 1 -or $State.instance -ne $Instance -or $State.answers -isnot [hashtable] -or
         $State.steps -isnot [hashtable] -or $State.history -isnot [array] -or -not $State.ContainsKey('secretRevision') -or
         -not $State.ContainsKey('currentStep')) { throw (Get-SetupText 'stateInvalid') }
-    $patterns = @{ hostname = '^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$';
+    $patterns = @{ faceSearch = '^(true|false)$'; hostname = '^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$';
         accountId = '^[a-f0-9]{32}$'; siteKey = '^[A-Za-z0-9_-]{10,100}$'; language = '^(en|fr)$';
         githubRepository = '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'; githubBranch = '^[A-Za-z0-9][A-Za-z0-9._/-]{0,180}$';
         githubEnvironment = '^[a-z0-9][a-z0-9-]{0,60}$'; profile = '^[a-z0-9]+(?:-[a-z0-9]+)*$';
