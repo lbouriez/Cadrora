@@ -141,6 +141,7 @@ export const SiteSettingsSchema = z.object({
 });
 
 export const UpdateSiteSettingsSchema = z.object({
+  expectedUpdatedAt: IsoDateTimeSchema.optional(),
   analyticsMeasurementId: AnalyticsMeasurementIdSchema,
   siteName: z.string().min(1).max(120),
   siteCopy: SiteCopySchema.optional(),

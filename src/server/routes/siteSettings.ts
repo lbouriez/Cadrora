@@ -2,6 +2,11 @@ import { SiteSettingsSchema } from '../../shared/schemas';
 import { previewIdentity } from '../http/previewIdentity';
 import { readIntroduction } from './homeHeroStorage';
 
+/** The form uses updated_at as its version. Advance it in the same statement
+ * even when two writes share a millisecond or a restored clock is ahead. */
+export const NEXT_SITE_UPDATE = `MAX(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+  strftime('%Y-%m-%dT%H:%M:%fZ', updated_at, '+0.001 seconds'))`;
+
 export interface SiteSettingsRow {
   analytics_measurement_id: string | null;
   contact_address: string | null;

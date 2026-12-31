@@ -1,17 +1,16 @@
-import { apiFetch } from '../apiFetch';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { contactPhoneHref } from '../../shared/contactPhone';
-import { AdminSiteSettingsSchema, ApiErrorSchema, LanguageSchema, ThemeModeSchema } from '../../shared/schemas';
-import type { AdminSiteSettings, ContactCopy, Language, UpdateSiteSettingsSchema } from '../../shared/schemas';
+import { AdminSiteSettingsSchema, LanguageSchema, ThemeModeSchema } from '../../shared/schemas';
+import type { AdminSiteSettings, ContactCopy, Language } from '../../shared/schemas';
 import { Button, Input, MultiSelect, Select, Spinner } from '../components';
 import { homeHasGalleries as hasGallerySection, homePresentation, siteProfile } from '../public/siteProfile';
 import { useAdminAccess } from './AdminAccessContext';
 import { CatalogDraftConflict } from './CatalogDraftConflict';
-import { useCatalogDraft } from './useCatalogDraft';
+import { catalogJson, useCatalogDraft } from './useCatalogDraft';
 import { SettingsNavigation } from './SettingsNavigation';
 import { decimalGigabytes, siteSettingsFields, siteSettingsInput, type SiteSettingsFields } from './siteSettingsFields';
 import { CitySearch } from './CitySearch';
@@ -23,18 +22,15 @@ import { HomeSlidesPreview } from './HomeSlidesPreview';
 import { HomeHeroEditor } from './HomeHeroEditor';
 import { getAdminSiteSettings } from './adminSiteApi';
 
-async function updateAdminSiteSettings(input: ReturnType<typeof UpdateSiteSettingsSchema.parse>) {
-  const response = await apiFetch('/api/v1/admin/site', {
-    body: JSON.stringify(input),
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    method: 'PATCH',
-  });
-  if (!response.ok) {
-    const error = ApiErrorSchema.safeParse(await response.json().catch(() => null));
-    throw new Error(error.success ? error.data.code : `Site settings update returned ${response.status}`);
-  }
-  return AdminSiteSettingsSchema.parse(await response.json());
+function conflictLabel(path: string) {
+  const [group, , field] = path.split('.');
+  if (group === 'contactCopy') return `contactCopy.${field}`;
+  if (group === 'siteCopy') return field === 'description' ? 'siteDescription' : 'footerTagline';
+  const names: Record<string, string> = {
+    aboutEnabled: 'aboutPageEnabled', defaultLanguage: 'language', enabledLanguages: 'languages',
+    homeGalleryLimit: 'homeGalleriesLimit', mapRadiusKm: 'mapRadius', storageLimitGb: 'storageLimit',
+  };
+  return names[path] ?? path;
 }
 
 export function AdminSiteSettingsPage() {
@@ -42,16 +38,19 @@ export function AdminSiteSettingsPage() {
   const settings = useQuery({ queryFn: getAdminSiteSettings, queryKey: ['admin-site-settings'] });
   if (!settings.data) return settings.isPending
     ? <Spinner label={t('admin.settings.loading')} /> : <p role="alert">{t('admin.settings.error')}</p>;
-  return <SiteSettingsForm settings={settings.data} />;
+  return <SiteSettingsForm settings={settings.data} read={async () => {
+    const result = await settings.refetch({ throwOnError: true });
+    return AdminSiteSettingsSchema.parse(result.data);
+  }} />;
 }
 
-function SiteSettingsForm({ settings }: { settings: AdminSiteSettings }) {
+function SiteSettingsForm({ settings, read }: { settings: AdminSiteSettings; read: () => Promise<AdminSiteSettings> }) {
   const { i18n, t } = useTranslation();
   const { readOnly } = useAdminAccess();
   const queryClient = useQueryClient();
-  const [saved, setSaved] = useState(false);
-  const [formError, setFormError] = useState(false);
-  const update = useMutation({ mutationFn: updateAdminSiteSettings });
+  // Keep the form disabled through the conflict read and the one permitted retry.
+  const update = useMutation({ mutationFn: (save: () => Promise<boolean>) => save() });
+  const formError = update.error?.message === 'INVALID_SETTINGS';
   const draft = useCatalogDraft('site-settings', settings, siteSettingsFields, readOnly, update.isPending);
   // Read-only visitors can try the controls without ever retaining a draft.
   const [demo, setDemo] = useState<Partial<SiteSettingsFields>>({});
@@ -62,9 +61,7 @@ function SiteSettingsForm({ settings }: { settings: AdminSiteSettings }) {
   const adminLanguage = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
   const primaryLanguage = enabledLanguages.includes(adminLanguage) ? adminLanguage : defaultLanguage;
   const change = (patch: Partial<SiteSettingsFields>) => {
-    setSaved(false);
-    setFormError(false);
-    if (update.isError) update.reset();
+    if (update.isError || update.isSuccess) update.reset();
     if (readOnly) setDemo(previous => ({ ...previous, ...patch }));
     else draft.change(patch);
   };
@@ -93,18 +90,18 @@ function SiteSettingsForm({ settings }: { settings: AdminSiteSettings }) {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (readOnly || draft.conflict || update.isPending) return;
-    setSaved(false);
-    const input = siteSettingsInput(settings, fields);
-    setFormError(!input.success);
-    if (!input.success) return;
-    void draft.save(async () => {
-      const result = await update.mutateAsync(input.data);
+    update.mutate(() => draft.save(async (row, value) => {
+      const input = siteSettingsInput(row, value);
+      if (!input.success) throw new Error('INVALID_SETTINGS');
+      const result = await catalogJson('/api/v1/admin/site', AdminSiteSettingsSchema, {
+        body: JSON.stringify(input.data), headers: { 'Content-Type': 'application/json' }, method: 'PATCH',
+      });
       if (draft.isCurrent()) {
         queryClient.setQueryData(['admin-site-settings'], result);
         void queryClient.invalidateQueries({ queryKey: ['public-site-settings'] });
       }
       return result;
-    }).then(setSaved, () => setSaved(false));
+    }, read));
   };
 
   return (
@@ -123,7 +120,10 @@ function SiteSettingsForm({ settings }: { settings: AdminSiteSettings }) {
         <a href="#admin-settings-footer">{t('admin.settings.footerSection')}</a>
       </nav>
       <form className="admin-event-form" onSubmit={submit}>
-        <CatalogDraftConflict busy={update.isPending} labels={draft.conflict ? [t('admin.settings.title')] : []} resolve={draft.resolve} />
+        <CatalogDraftConflict busy={update.isPending} labels={draft.conflicts.map(path => {
+          const language = path.split('.')[1];
+          return t(`admin.settings.${conflictLabel(path)}`) + (language ? ' · ' + language.toUpperCase() : '');
+        })} resolve={draft.resolve} />
         <fieldset className="admin-settings-section" disabled={update.isPending || draft.conflict} id="admin-settings-website">
           <legend tabIndex={-1}>{t('admin.settings.websiteSection')}</legend>
           <Input label={t('admin.settings.siteName')} maxLength={120} {...text('siteName')} required />
@@ -299,8 +299,8 @@ function SiteSettingsForm({ settings }: { settings: AdminSiteSettings }) {
         {readOnly ? <p className="admin-card__description">{t('admin.settings.readOnly')}</p> : null}
         <div className="admin-settings-save">
           {formError ? <p role="alert">{t('admin.settings.formError')}</p> : null}
-          {update.isError ? <p className="admin-settings-alert" role="alert">{t(update.error.message === 'PUBLIC_GALLERIES_REMAIN' ? 'admin.settings.publicGalleriesRemain' : 'admin.settings.error')}</p> : null}
-          {saved && !draft.dirty ? <p role="status">{t('admin.settings.saved')}</p> : null}
+          {update.isError && !formError ? <p className="admin-settings-alert" role="alert">{t(update.error.message === 'PUBLIC_GALLERIES_REMAIN' ? 'admin.settings.publicGalleriesRemain' : 'admin.settings.error')}</p> : null}
+          {update.data && !draft.dirty ? <p role="status">{t('admin.settings.saved')}</p> : null}
           {draft.dirty && !formError && !update.isError ? <span className="field__hint">{t('admin.settings.draft.title')}</span> : null}
           <Button disabled={readOnly || update.isPending || draft.conflict} type="submit">{t('admin.settings.save')}</Button>
         </div>

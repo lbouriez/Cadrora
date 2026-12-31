@@ -6,6 +6,7 @@ import { requestId } from '../../../src/server/middleware/requestId';
 import { createAdminSiteRoutes } from '../../../src/server/routes/admin/site';
 import { AdminSiteSettingsSchema } from '../../../src/shared/schemas';
 import type { AppEnv } from '../../../src/server/types';
+import { galleryDatabase } from './galleryD1';
 
 const row = {
   analytics_measurement_id: null,
@@ -57,6 +58,55 @@ function appWith() {
 }
 
 describe('admin site settings routes', () => {
+  it('guards the D1 write after preflight, advances even a future timestamp and distinguishes a missing site', async () => {
+    const { db, sqlite } = galleryDatabase();
+    const app = appWith();
+    const path = '/api/v1/admin/site';
+    const bindings = { ...quotaBindings, DB: db };
+    const input = {
+      analyticsMeasurementId: null, contactAddress: null, contactEmail: 'studio@example.org', contactPhone: null,
+      defaultLanguage: 'fr', enabledLanguages: ['fr', 'en'], enabledServices: ['wedding'],
+      galleryDirectoryEnabled: false, homeGalleries: { enabled: true, limit: 6 },
+      map: { centerLatitude: null, centerLongitude: null, radiusKm: null },
+      quotas: { faceLimit: 39000, storageLimitBytes: 9900000000 }, serviceArea: null,
+      siteName: 'Studio', themeMode: 'both',
+    };
+    const save = (expectedUpdatedAt?: string) => app.request(path, {
+      body: JSON.stringify({ ...input, expectedUpdatedAt }), headers: { 'Content-Type': 'application/json' }, method: 'PATCH',
+    }, bindings);
+    const read = async () => AdminSiteSettingsSchema.parse(await (await app.request(path, undefined, bindings)).json());
+    try {
+      const first = await read();
+      expect((await save('not-a-date')).status).toBe(400);
+      const prepare = db.prepare.bind(db);
+      db.prepare = sql => {
+        if (sql.startsWith('UPDATE site_settings')) {
+          db.prepare = prepare;
+          sqlite.exec(`UPDATE site_settings SET about_enabled = 0, contact_email = 'other@example.org',
+            updated_at = '2099-01-01T00:00:00.999Z' WHERE id = 1`);
+        }
+        return prepare(sql);
+      };
+      const stale = await save(first.updatedAt);
+      expect(stale.status).toBe(409);
+      expect(await stale.json()).toMatchObject({ code: 'CATALOG_REVISION_CONFLICT' });
+      const latest = await read();
+      expect(latest).toMatchObject({ contactEmail: 'other@example.org', aboutEnabled: false, siteName: first.siteName,
+        updatedAt: '2099-01-01T00:00:00.999Z' });
+      const saved = await save(latest.updatedAt);
+      expect(saved.status).toBe(200);
+      expect(await saved.json()).toMatchObject({ contactEmail: input.contactEmail, aboutEnabled: false,
+        updatedAt: '2099-01-01T00:00:01.000Z' });
+      expect((await save(latest.updatedAt)).status).toBe(409);
+      expect((await save()).status).toBe(200);
+      expect((await read()).updatedAt).toBe('2099-01-01T00:00:01.001Z');
+      sqlite.exec('DELETE FROM site_settings');
+      const missing = await save(latest.updatedAt);
+      expect(missing.status).toBe(404);
+      expect(await missing.json()).toMatchObject({ code: 'SITE_SETTINGS_NOT_FOUND' });
+    } finally { sqlite.close(); }
+  });
+
   it('allows hiding Galleries once public galleries are unlisted, draft, expired or offline', async () => {
     let blockingPublicGallery = true;
     let directoryEnabled = 1;
@@ -141,6 +191,7 @@ describe('admin site settings routes', () => {
     const writes: string[] = [];
     const database = {
       prepare: vi.fn((query: string) => ({
+        query,
         bind: (...values: unknown[]) => ({
           first: () => Promise.resolve(query.includes('FROM site_services WHERE id = ?')
             ? { image_revision: 3, pending_image_revision: null }
@@ -234,7 +285,7 @@ describe('admin site settings routes', () => {
       'bonjour@example.test', '+1 514 555-0142', 'Montréal, Québec', 'Greater Montréal',
       45.5019, -73.5674, 125, '["wedding","corporate"]', 'Studio North', 0, 4,
       JSON.stringify({ fr: { description: 'Studio du Nord.', footerTagline: 'Des souvenirs durables.' }, en: { description: 'Northern studio.', footerTagline: 'Memories that last.' } }),
-      expect.any(String),
+      null,
       1,
       null,
       null,

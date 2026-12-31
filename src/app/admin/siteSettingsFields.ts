@@ -53,6 +53,7 @@ export function siteSettingsInput(settings: AdminSiteSettings, fields: SiteSetti
   }));
   const coordinate = (value: string) => value.trim() ? Number(value) : null;
   return UpdateSiteSettingsSchema.safeParse({
+    expectedUpdatedAt: settings.updatedAt,
     siteName: fields.siteName.trim(), siteCopy,
     ...(JSON.stringify(fields.contactCopy) !== JSON.stringify(base.contactCopy) ? { contactCopy: fields.contactCopy } : {}),
     contactEmail: fields.contactEmail.trim(), contactPhone: fields.contactPhone.trim(),

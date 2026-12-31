@@ -16,6 +16,7 @@ import { forReader } from '../http/responseFormat';
 import { CURRENT_FORMAT, FORMAT_HEADER, TARIFF_IDS_HEADER } from '../../shared/responseFormat';
 import { readServiceCopy, writeServiceCopy } from '../services/sessionTariffs';
 import { catalogConflict, catalogUpdate, checkCatalogRevision } from '../repositories/catalogEdits';
+import { NEXT_SITE_UPDATE } from './siteSettings';
 import { applyCachePolicy } from '../middleware/cacheHeaders';
 import { contentTypeWithoutParameters } from '../services/imageUpload';
 import { writeCatalogVariant } from '../services/mediaCapacity';
@@ -134,7 +135,7 @@ function syncLegacyServices(db: D1Database) {
     NULLIF((SELECT json_group_array(id) FROM (SELECT id FROM site_services
       WHERE is_builtin = 1 AND enabled = 1 AND id NOT IN ('home-hero', 'about-hero') ORDER BY sort_order, id)), '[]'),
     (SELECT json_array(id) FROM site_services WHERE is_builtin = 1 AND id NOT IN ('home-hero', 'about-hero') ORDER BY sort_order, id LIMIT 1),
-    enabled_services) WHERE id = 1 AND changes() > 0`);
+    enabled_services), updated_at = ${NEXT_SITE_UPDATE} WHERE id = 1 AND changes() > 0`);
 }
 
 async function updateCard(db: D1Database, previous: ServiceRow, input: ReturnType<typeof ServiceCardUpdateSchema.parse>) {
@@ -459,12 +460,12 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
       ...await oldImageCleanup(context.env.DB, id.data, row.image_revision, now),
       context.env.DB.prepare('UPDATE site_services SET image_revision = ?, pending_image_revision = NULL, updated_at = ? WHERE id = ? AND pending_image_revision = ?')
         .bind(revision, now, id.data, revision),
-      ...(id.data === 'home-hero' ? [context.env.DB.prepare(`UPDATE site_settings SET home_hero_image_enabled = 1, updated_at = ?
+      ...(id.data === 'home-hero' ? [context.env.DB.prepare(`UPDATE site_settings SET home_hero_image_enabled = 1, updated_at = ${NEXT_SITE_UPDATE}
         WHERE id = 1 AND EXISTS (SELECT 1 FROM site_services WHERE id = 'home-hero' AND image_revision = ?)`)
-        .bind(now, revision)] : []),
-      ...(id.data === 'about-hero' ? [context.env.DB.prepare(`UPDATE site_settings SET about_image_enabled = 1, updated_at = ?
+        .bind(revision)] : []),
+      ...(id.data === 'about-hero' ? [context.env.DB.prepare(`UPDATE site_settings SET about_image_enabled = 1, updated_at = ${NEXT_SITE_UPDATE}
         WHERE id = 1 AND EXISTS (SELECT 1 FROM site_services WHERE id = 'about-hero' AND image_revision = ?)`)
-        .bind(now, revision)] : []),
+        .bind(revision)] : []),
     ]);
     if (isReservedOwner(id.data)) return context.json(ServiceImageRevisionSchema.parse({ revision }));
     const card = (await listServices(context.env.DB, false, includeTariffIds(context))).find((item) => item.id === id.data);

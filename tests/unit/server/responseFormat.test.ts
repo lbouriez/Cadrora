@@ -156,6 +156,23 @@ describe('compatible reads during a release', () => {
     expect((await pair('site')).current).not.toHaveProperty('contactCopy');
   });
 
+  it('advances the settings version on legacy service sync and on independent editor saves', async () => {
+    data.sqlite.exec("UPDATE site_settings SET updated_at = '2099-01-01T00:00:00.000Z'");
+    const readTime = () => data.sqlite.prepare('SELECT updated_at FROM site_settings WHERE id = 1').get()?.updated_at;
+    const patch = (path: string, payload: object) => request(path, {
+      method: 'PATCH', headers: modern, body: JSON.stringify(payload),
+    });
+    const revision = data.sqlite.prepare("SELECT edit_revision AS n FROM site_services WHERE id = 'family'").get()?.n;
+    expect((await patch('admin/services/family', { enabled: false, expectedRevision: revision })).status).toBe(200);
+    expect(readTime()).toBe('2099-01-01T00:00:00.001Z');
+    const text = { title: 'Studio', body: 'Portraits', imageAlt: 'Portrait' };
+    expect((await patch('admin/site/about', { enabled: false, copy: { fr: text, en: text } })).status).toBe(200);
+    expect(readTime()).toBe('2099-01-01T00:00:00.002Z');
+    const hero = { label: 'Studio', title: 'Family', description: 'Story', imageAlt: 'Photo', caption: '' };
+    expect((await patch('admin/site/home-hero', { fr: hero, en: hero, buttons: [] })).status).toBe(200);
+    expect(readTime()).toBe('2099-01-01T00:00:00.003Z');
+  });
+
   it('converts the introduction for the old reader and keeps the new controls on reload', async () => {
     const language = { label: 'Studio', title: 'Famille', description: 'Petits gestes', imageAlt: 'Photo', caption: '' };
     const button = { labels: { fr: 'Photos', en: 'Gallery' }, variant: 'primary', href: '#demo-gallery' };
