@@ -25,6 +25,18 @@ export function gitReview(root, git, scope) {
   if (fields.length % 2) throw new Error('githubGitFailed');
   const changes = [];
   for (let i = 0; i < fields.length; i += 2) changes.push([fields[i], fields[i + 1]]);
+  // A staged edit can be hidden by restoring the working copy to HEAD.
+  // git write-tree still includes it, whereas commit --only would exclude it.
+  // Reject that discrepancy before configuring the GitHub environment.
+  const staged = git('diff', '--cached', '--name-status', '--no-renames', '-z', 'HEAD', '--').split('\0');
+  if (staged.at(-1) === '') staged.pop();
+  const reviewed = new Map(changes.map(([action, path]) => [path, action]));
+  for (let i = 0; i < staged.length; i += 2) {
+    const path = staged[i + 1];
+    if (!path) throw new Error('githubGitFailed');
+    if (path !== scope[0] && !path.startsWith(scope[1] + '/')) throw new Error('githubUnrelatedChanges');
+    if (reviewed.get(path) !== staged[i]) throw new Error('githubFilesChanged');
+  }
   for (const path of git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean)) changes.push(['A', path]);
   changes.sort((a, b) => a[1].localeCompare(b[1]));
   const files = [];

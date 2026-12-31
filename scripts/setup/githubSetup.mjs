@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFil
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { availableProfiles, createStudioProfile } from './siteProfile.mjs';
-import { readDeployments, validateDeployment, workflowFile } from './deploymentConfig.mjs';
+import { readDeployments, setupCommitMessage, validateDeployment, workflowFile } from './deploymentConfig.mjs';
 import { validateSavedCredentials, validateTurnstileKeys } from './instancePreflight.mjs';
 import { assertSiteTarget } from '../instances/instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
@@ -246,7 +246,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
       // The process may have stopped between committing and saving its SHA.
       if ((state.commit && head !== state.commit) || (remote !== state.baseCommit && remote !== head)
         || (head !== state.baseCommit && (git('rev-parse', 'HEAD^') !== state.baseCommit
-          || !git('log', '-1', '--format=%B').split('\n').includes('Cadrora-Setup: ' + config.environment)
+          || git('log', '-1', '--format=%B').replaceAll('\r\n', '\n') !== setupCommitMessage(config)
           || (state.reviewedTree && git('rev-parse', 'HEAD^{tree}') !== state.reviewedTree)))) throw new Error('githubRemoteChanged');
       if (files.length) throw new Error('githubFilesChanged');
       state.commit = head; save();
@@ -271,11 +271,10 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
         state.reviewedTree = git('write-tree');
         review(config, scope);
         save();
-        const marker = 'Cadrora-Setup: ' + config.environment;
         const user = api('user');
         if (!/^[A-Za-z0-9-]+$/u.test(user.login) || !Number.isSafeInteger(user.id)) throw new Error('githubPermissions');
         git('-c', `user.name=${user.login}`, '-c', `user.email=${user.id}+${user.login}@users.noreply.github.com`,
-          'commit', '--only', '-m', `Set up ${config.instance}\n\n${marker}`, '--', ...scope);
+          'commit', '--only', '-m', setupCommitMessage(config), '--', ...scope);
       }
       state.commit = git('rev-parse', 'HEAD'); save();
     }

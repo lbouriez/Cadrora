@@ -35,10 +35,21 @@ export function readDeployments(root) {
   return configurations;
 }
 
-export function deploymentMatrix(root, repository, branch, selectedEnvironment = '') {
-  return readDeployments(root).filter((item) => item.repository.toLowerCase() === repository.toLowerCase()
-    && item.branch === branch && (!selectedEnvironment || item.environment === selectedEnvironment))
-    .map(({ environment }) => ({ environment }));
+export function setupCommitMessage(config) {
+  return `Set up ${config.instance}\n\nCadrora-Setup: ${config.environment}`;
+}
+
+export function deploymentMatrix(root, repository, branch, selectedEnvironment = '', pushMessage = '') {
+  const candidates = readDeployments(root).filter((item) => item.repository.toLowerCase() === repository.toLowerCase()
+    && item.branch === branch && (!selectedEnvironment || item.environment === selectedEnvironment));
+  // The wizard approves one hostname. An invalid or stale installation marker
+  // must never turn that scoped push into a release of every site on the branch.
+  if (/^Cadrora-Setup:/mu.test(pushMessage)) {
+    const selected = candidates.find((item) => setupCommitMessage(item) === pushMessage.trim().replaceAll('\r\n', '\n'));
+    if (!selected) throw new Error('githubConfigConflict');
+    return [{ environment: selected.environment }];
+  }
+  return candidates.map(({ environment }) => ({ environment }));
 }
 
 export function validateWorkflowEnvironment(root, env) {
@@ -57,7 +68,11 @@ export function validateWorkflowEnvironment(root, env) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const root = process.cwd();
   if (process.argv[2] === 'matrix') {
-    const include = deploymentMatrix(root, process.env.GITHUB_REPOSITORY, process.env.GITHUB_REF_NAME, process.env.CADRORA_SELECTED_ENVIRONMENT);
+    const pushMessage = process.env.GITHUB_EVENT_NAME === 'push'
+      ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).head_commit?.message : '';
+    if (typeof pushMessage !== 'string') throw new Error('githubConfigInvalid');
+    const include = deploymentMatrix(root, process.env.GITHUB_REPOSITORY, process.env.GITHUB_REF_NAME,
+      process.env.CADRORA_SELECTED_ENVIRONMENT, pushMessage);
     appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include })}\ncount=${include.length}\n`);
   } else if (process.argv[2] === 'verify') {
     const config = validateWorkflowEnvironment(root, process.env);

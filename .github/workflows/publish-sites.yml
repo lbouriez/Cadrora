@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   plan:
-    if: vars.CADRORA_DEPLOY_ENABLED == 'true' && github.ref_type == 'branch'
+    if: vars.CADRORA_DEPLOY_ENABLED == 'true' && github.ref_type == 'branch' && github.event.deleted != true
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.targets.outputs.matrix }}
