@@ -7,6 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { i18n } from '../../../src/app/i18n';
 import { AboutPage } from '../../../src/app/public/AboutPage';
+import { HomePage } from '../../../src/app/public/HomePage';
 import { installPublicResources } from '../../../src/app/public/i18n';
 import { siteProfile } from '../../../src/app/public/siteProfile';
 
@@ -37,6 +38,18 @@ function renderPage(page: ReactNode, options: object, path: string) {
 }
 
 describe('independent combinations of presentation and content', () => {
+  for (const language of ['fr', 'en']) {
+    it.each([true, false])(`links to a real page when Home omits Sessions in ${language}, page enabled=%s`, async enabled => {
+      await i18n.changeLanguage(language);
+      const { container } = renderPage(<HomePage />, { sessionsPageEnabled: enabled }, `/${language}/`);
+      expect(container.querySelector('#services')).toBeNull();
+      expect(container.querySelector('.site-hero .site-actions a')).toHaveAttribute('href', `/${language}/${enabled ? 'services' : 'contact'}`);
+      for (const link of container.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')) {
+        expect(container.querySelector(link.hash), link.hash).not.toBeNull();
+      }
+    });
+  }
+
   for (const presentation of ['split', 'immersive', 'standard']) {
     it.each([false, true])(`only waits for a mounted portrait with ${presentation} and an owner upload=%s`, async (uploaded) => {
       Object.assign(siteProfile.about!, { presentation });

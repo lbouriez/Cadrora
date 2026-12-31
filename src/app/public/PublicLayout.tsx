@@ -54,6 +54,7 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
     revealFocus();
   }, [revealFocus]);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const menuLinks = useRef<HTMLElement>(null);
   const { pathname, search, hash } = useLocation();
   const navigate = useNavigate();
   const routeLanguage = /^\/(fr|en)(?:\/|$)/u.exec(pathname)?.[1] as 'fr' | 'en' | undefined;
@@ -124,7 +125,12 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
   const links = useStudioLinks(settings.data);
   const productHome = siteProfile.home.layout === 'product' && marketingPath === '/';
   const productMenu = (['demo', 'examples', 'hosting', 'installation'] as const)
-    .filter(item => item !== 'demo' || (siteProfile.demo.enabled && galleryDirectoryEnabled));
+    .filter(item => {
+      const { sections, featuredSites } = siteProfile.home;
+      if (item === 'demo') return sections.includes('demo') && siteProfile.demo.enabled && galleryDirectoryEnabled;
+      if (item === 'examples') return sections.includes('featuredSites') && Boolean(featuredSites?.length);
+      return sections.includes(item === 'installation' ? 'stack' : item);
+    });
   const navigation: readonly NavigationItem[] = siteProfile.navigation ?? ['home', 'services', 'portfolio', 'galleries', 'about', 'contact'];
   const navigationTarget: Record<NavigationItem, { href: string; label: string }> = {
     home: { href: `/${language}`, label: t('gallery.home') },
@@ -249,33 +255,34 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
 
   useEffect(() => {
     if (!menuOpen) return;
+    const mobile = window.matchMedia('(max-width: 54rem)');
+    const closeOnDesktop = () => {
+      if (!mobile.matches) setMenuOpen(false);
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       setMenuOpen(false);
       menuButton.current?.focus();
     };
     window.addEventListener('keydown', onKeyDown);
-    if (siteProfile.home.presentation !== 'session-slides') {
-      return () => window.removeEventListener('keydown', onKeyDown);
-    }
-    const mobile = window.matchMedia('(max-width: 54rem)');
-    const content = document.querySelectorAll<HTMLElement>('.public-main, .public-footer');
+    mobile.addEventListener('change', closeOnDesktop);
+    // The links precede their trigger in DOM order, so Tab alone would skip them.
+    if (mobile.matches) menuLinks.current?.querySelector('a')?.focus();
+    const content = overlayMenu && mobile.matches
+      ? [...(shell.current?.querySelectorAll<HTMLElement>('.public-main, .public-footer') ?? [])] : [];
     const previousOverflow = document.body.style.overflow;
-    const previousInert = [...content].map((element) => element.inert);
-    const syncMenu = () => {
-      document.body.style.overflow = mobile.matches ? 'hidden' : previousOverflow;
-      content.forEach((element, index) => { element.inert = mobile.matches || previousInert[index] === true; });
-    };
-    syncMenu();
-    if (mobile.matches) document.querySelector<HTMLAnchorElement>('#public-navigation a')?.focus();
-    mobile.addEventListener('change', syncMenu);
+    const previousInert = content.map(element => element.inert);
+    if (content.length) {
+      document.body.style.overflow = 'hidden';
+      content.forEach(element => { element.inert = true; });
+    }
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      mobile.removeEventListener('change', syncMenu);
-      document.body.style.overflow = previousOverflow;
+      mobile.removeEventListener('change', closeOnDesktop);
+      if (content.length) document.body.style.overflow = previousOverflow;
       content.forEach((element, index) => { element.inert = previousInert[index] === true; });
     };
-  }, [menuOpen]);
+  }, [menuOpen, overlayMenu]);
 
   return (
     <div ref={shell} onFocusCapture={revealFocus} className={`public-shell${editorial ? ' public-shell--editorial' : ''}${overlayMenu ? ' public-shell--overlay-menu' : ''}${immersiveHome ? ' public-shell--immersive' : ''}${(immersiveHome ? compactHeader : scrolled) ? ' public-shell--compact-header' : ''}${immersiveHome && immersiveFooterVisible ? ' public-shell--footer-visible' : ''}${marketingPath === '/contact' ? ' public-shell--contact' : ''}${marketingPath === '/about' ? ' public-shell--about' : ''}${menuOpen ? ' public-shell--menu-open' : ''}`}>
@@ -287,9 +294,19 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
           {siteProfile.logoUrl ? <BrandPhoto alt="" className="public-brand__logo" fit="contain" height={256} immediate sizes="40px" src={siteProfile.logoUrl} width={256} /> : null}
           <span className="public-brand__name">{siteName}</span>
         </Link>
-        <div className="public-header__actions">
-          <nav aria-label={t('gallery.primaryNavigation')} className={`public-nav${menuOpen ? ' public-nav--open' : ''}`} id="public-navigation">
-            {productHome ? productMenu.map(item => <a href={`#${item}`} key={item} onClick={() => setMenuOpen(false)}>
+        <div className="public-header__actions" onBlur={event => {
+          if (menuOpen && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+        }}>
+          <nav aria-label={t('gallery.primaryNavigation')} className={`public-nav${menuOpen ? ' public-nav--open' : ''}`}
+            id="public-navigation" ref={menuLinks} onKeyDown={event => {
+              if (menuOpen && !overlayMenu && event.key === 'Tab' && !event.shiftKey
+                && event.target === event.currentTarget.lastElementChild) {
+                event.preventDefault();
+                setMenuOpen(false);
+                menuButton.current?.focus();
+              }
+            }}>
+            {productHome && productMenu.length ? productMenu.map(item => <a href={`#${item}`} key={item} onClick={() => setMenuOpen(false)}>
               {t(`gallery.productNav.${item}`)}
             </a>) : navigation.filter((item) => (item !== 'galleries' || links.galleries)
               && (item !== 'portfolio' || links.portfolio)

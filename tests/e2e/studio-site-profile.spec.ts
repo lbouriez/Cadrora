@@ -143,3 +143,61 @@ test('owner text, phone focal point, saved contact preference and booking link s
   await expect(page.getByRole('dialog').locator('a')).toHaveAttribute('href', 'https://booking.example.org/wedding');
   await assertNoHorizontalOverflow(page);
 });
+
+for (const language of ['fr', 'en']) {
+  for (const target of ['contact', 'sessions', 'sessions-with-contact']) {
+    test(`late work preserves the focused ${target} link in ${language}`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const copy = { title: 'Studio', label: 'Studio', description: 'Portraits', caption: '', imageAlt: 'Photo' };
+      const homeHeroCopy = { fr: copy, en: copy, buttons: [
+        { href: '/portfolio', labels: { fr: 'Portfolio', en: 'Portfolio' }, variant: 'primary' },
+        { href: '/contact', labels: { fr: 'Écrire', en: 'Write' }, variant: 'secondary' },
+      ] };
+      const owner = target === 'contact' ? { ...contactSettings, homeHeroCopy } : target === 'sessions' ? settings : contactSettings;
+      await page.route('**/api/v1/site', route => route.fulfill({ json: owner }));
+      let release = () => {};
+      const pending = new Promise<void>(resolve => { release = resolve; });
+      await page.route('**/api/v1/portfolio', async route => { await pending; await route.fulfill({ json: [work] }); });
+      const href = target === 'contact' ? `/${language}/contact` : '#services';
+      const chosen = page.locator(`.site-hero__copy a[href="${href}"]`);
+      try {
+        await page.goto(`/${language}/`);
+        await expect(chosen).toBeVisible();
+        for (let i = 0; i < 12 && !await chosen.evaluate(el => el === document.activeElement); i++) {
+          await page.keyboard.press('Tab');
+        }
+        await expect(chosen).toBeFocused();
+      } finally { release(); }
+      await expect(page.locator('.studio-work')).toBeVisible();
+      await expect(chosen).toBeFocused();
+      await page.keyboard.press('Enter');
+      if (target === 'contact') await expect(page).toHaveURL(new RegExp(href + '$'));
+      else await expect(page).toHaveURL(/#services$/u);
+    });
+  }
+
+  for (const published of [true, false]) {
+    test(`late portfolio success=${published} preserves the Sessions reading position in ${language}`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      let release = () => {};
+      const pending = new Promise<void>(resolve => { release = resolve; });
+      await page.route('**/api/v1/portfolio', async route => {
+        await pending;
+        await route.fulfill(published ? { json: [work] } : { status: 503 });
+      });
+      const y = () => page.locator('#services-title').evaluate(title => title.getBoundingClientRect().top);
+      let before: number;
+      try {
+        await page.goto(`/${language}/`);
+        await expect(page.locator('.studio-work__loading')).toBeAttached();
+        await page.locator('.site-hero__copy a[href="#services"]').click();
+        await expect(page.locator('#services-title')).toBeInViewport();
+        before = await y();
+      } finally { release(); }
+      await expect(page.locator('.studio-work__loading')).toHaveCount(0);
+      await expect(page.locator('.studio-work')).toHaveCount(Number(published));
+      await expect.poll(async () => Math.abs(await y() - before)).toBeLessThan(2);
+    });
+  }
+}

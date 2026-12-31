@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GalleryApiError, getPublicServices } from '../../../src/app/public/api';
+import { GalleryApiError, getPublicCollections, getPublicServices } from '../../../src/app/public/api';
 import { takeInitialPublicRequest } from '../../../src/app/public/initialPublicRequests';
 
 const bootstrap = readFileSync(new URL('../../../public/public-requests.js', import.meta.url), 'utf8');
@@ -23,12 +23,12 @@ describe('early public metadata', () => {
     expect(await (await takeInitialPublicRequest('/api/v1/site'))?.json()).toEqual({ siteName: 'Owner' });
     expect(snapshot.remove).toHaveBeenCalledTimes(2);
   });
-  it('waits for the owner response and aborts a stalled read only at the deadline', async () => {
+  it.each([getPublicServices, getPublicCollections])('waits for %s and aborts a stalled read only at the deadline', async read => {
     vi.useFakeTimers();
     const fetch = vi.fn(() => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetch);
     const settled = vi.fn();
-    const result = getPublicServices().catch((error: unknown) => { settled(); return error; });
+    const result = read().catch((error: unknown) => { settled(); return error; });
     await vi.advanceTimersByTimeAsync(14_999);
     expect(settled).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
