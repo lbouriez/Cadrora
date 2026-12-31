@@ -2,6 +2,10 @@ import type { i18n } from 'i18next';
 
 export const publicationResources = {
   en: { publication: {
+    preview: 'Visible before the password',
+    previewPrivacy: 'When this gallery is online, anyone with the link can read these saved details, even if it is unlisted. Photos require the password.',
+    listingOff: 'Listing is turned off. This link will work once published. Enable listing in the gallery and site settings to show a card.',
+    listingOption: 'Published — follow directory settings',
     publishedPhotos: 'Photos published',
     publishAdditions_one: 'Publish the new photo', publishAdditions_other: 'Publish {{count}} new photos',
     additionsHint: 'Your gallery will keep its current visibility and access settings.',
@@ -37,6 +41,10 @@ export const publicationResources = {
     },
   } },
   fr: { publication: {
+    preview: 'Visible avant le mot de passe',
+    previewPrivacy: 'Une fois la galerie en ligne, toute personne ayant le lien peut lire ces informations enregistrées, même si la galerie est non répertoriée. Seules les photos nécessitent le mot de passe.',
+    listingOff: 'L’affichage dans l’annuaire est désactivé. Le lien fonctionnera après publication. Activez l’affichage dans les réglages de la galerie et du site pour y faire apparaître la carte.',
+    listingOption: 'Publiée — selon les réglages de l’annuaire',
     publishedPhotos: 'Photos publiées',
     publishAdditions_one: 'Publier la nouvelle photo', publishAdditions_other: 'Publier les {{count}} nouvelles photos',
     additionsHint: 'La galerie conservera sa visibilité et ses conditions d’accès actuelles.',

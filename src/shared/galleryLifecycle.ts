@@ -2,6 +2,11 @@ import type { Event } from './schemas/event';
 
 export const DAY_MS = 86_400_000;
 export const MAX_GALLERY_INSTANT = Date.parse('9999-12-31T23:59:59.999Z');
+
+/** Listing a password-protected gallery requires an explicit owner decision. */
+export function galleryListingDefault(access: Event['access']): boolean {
+  return access === 'public';
+}
 type Window = Pick<Event, 'startsAt' | 'retentionDays'>;
 type State = Window & Pick<Event, 'visibility' | 'offlineAt' | 'deletingAt'>;
 

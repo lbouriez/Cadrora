@@ -22,6 +22,8 @@ Post-plan extension (2026-09-25): ADR-015 adds browser-local public hearts acros
 
 Post-plan extension (2026-09-26): ADR-021 changes public directory card ordering to event date and adds owner-controlled home stories visibility and a 1–12 card limit across PB, admin site settings, shared schemas, and D1 migration 024. Acceptance includes mixed public/protected order, a bounded home section, disabled-section behavior, FR/EN admin copy, and unchanged full-directory visibility.
 
+[ADR-060](decisions/ADR-060-gallery-editor-and-sharing.md) unifies gallery settings, defaults to hidden protected deliveries and places the saved guest preview before link sharing. Acceptance covers the API default, anonymous listing, owner choice, draft preservation and logout.
+
 [ADR-058](decisions/ADR-058-gallery-access-deadline.md) adds a single exclusive visitor deadline to gallery settings, list and detail responses, protected grants, search, photo choices and media. Verify a real signed grant, page boundaries and access before and at the cutoff. The gallery and all its files remain available to its owner.
 
 Post-plan extension (2026-09-26): ADR-022 adds bounded keyset pagination to the combined public/protected directory and an optional gallery service across PB, admin gallery forms, shared schemas, and D1 migration 025. Acceptance includes correct event-date order across page boundaries, a bounded home request, scroll-triggered loading with manual fallback, localized category labels, and no private media in protected previews.

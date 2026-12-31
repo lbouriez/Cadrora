@@ -1,4 +1,5 @@
-import { AdminEventListSchema, AdminEventSchema } from '../../shared/schemas';
+import { AdminEventListSchema, AdminEventSchema, DeleteGalleryResponseSchema, EventSchema } from '../../shared/schemas';
+import type { Event } from '../../shared/schemas';
 import { AdminCoverPhotosSchema, AdminFavoritePhotosSchema, AdminGalleryViewResponseSchema, AdminOriginalsStatusSchema, ReplacePhotoResponseSchema } from '../../shared/schemas/gallery';
 
 export async function getAdminEventPage(cursor?: string) {
@@ -63,4 +64,37 @@ export async function abandonOriginalImports(eventId: string) {
   });
   if (!response.ok) throw new Error(`Abandoning original imports returned ${response.status}`);
   return AdminOriginalsStatusSchema.parse(await response.json());
+}
+
+export async function createEvent(payload: unknown): Promise<Event> {
+  const response = await fetch('/api/v1/admin/galleries', {
+    body: JSON.stringify(payload),
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+  });
+  if (!response.ok) throw new Error(`Event creation returned ${response.status}`);
+  return EventSchema.parse(await response.json());
+}
+
+export async function updateEvent(eventId: string, payload: unknown): Promise<Event> {
+  const response = await fetch(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}`, {
+    body: JSON.stringify(payload),
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    method: 'PATCH',
+  });
+  if (!response.ok) throw new Error(`Event update returned ${response.status}`);
+  return EventSchema.parse(await response.json());
+}
+
+export async function deleteGallery(eventId: string, confirmation: string): Promise<void> {
+  const response = await fetch(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}`, {
+    body: JSON.stringify({ confirmation }),
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    method: 'DELETE',
+  });
+  if (!response.ok) throw new Error(`Gallery deletion returned ${response.status}`);
+  DeleteGalleryResponseSchema.parse(await response.json());
 }
