@@ -62,19 +62,13 @@ export function GalleryPhotosPanel({ event }: { event: Event }) {
     else update.mutate(id);
   };
   return (
-    <section aria-labelledby="gallery-cover-title" className="admin-card admin-cover">
+    <section aria-labelledby="gallery-cover-title" className="admin-card admin-cover" data-mode={deleteMode ? 'delete' : 'cover'}>
       <h2 className="admin-card__title" id="gallery-cover-title">{t('admin.events.coverTitle')}</h2>
-      <p className="admin-card__description">{t('admin.events.coverDescription')}</p>
+      {deleteMode ? <p role="status">{t('admin.events.photoDeletePick')}</p>
+        : <p className="admin-card__description">{t('admin.events.coverDescription')}</p>}
       {!readOnly ? photos.map((photo) => photo.pendingReplacement
         ? <ReviewReplacement key={photo.id} eventId={event.id} target={photo} pending={photo.pendingReplacement} />
         : null) : null}
-      {!readOnly && photos.length > 0 ? <div>
-        <Button aria-pressed={deleteMode} disabled={update.isPending || deletion.isPending} onClick={() => setDeleteMode(!deleteMode)}
-          type="button" variant={deleteMode ? 'secondary' : 'danger'}>
-          {t(deleteMode ? 'admin.events.photoDeleteCancel' : 'admin.events.photoDeleteMode')}
-        </Button>
-        {deleteMode ? <p role="status">{t('admin.events.photoDeletePick')}</p> : null}
-      </div> : null}
       {cleanup?.pending ? <p role="status">{t('admin.events.photoCleanupPending', { count: cleanup.pending })}</p> : null}
       {cleanup?.failed ? <p role="alert">{t('admin.events.photoCleanupFailed', { count: cleanup.failed })}</p> : null}
       {cleanup && (cleanup.pending || cleanup.failed) ? <Button disabled={candidates.isFetching}
@@ -92,6 +86,12 @@ export function GalleryPhotosPanel({ event }: { event: Event }) {
         }} onSelect={select} selectedId={deleteMode ? null : selectedId} showEmpty={!candidates.isPending} />
       {candidates.hasNextPage ? <Button disabled={candidates.isFetchingNextPage} onClick={() => void candidates.fetchNextPage()} type="button" variant="secondary">{t('admin.events.coverMore')}</Button> : null}
       {update.isError ? <p role="alert">{t('admin.events.coverSaveError')}</p> : null}
+      {!readOnly && photos.length > 0 ? <div className="admin-cover__mode">
+        <Button aria-pressed={deleteMode} disabled={update.isPending || deletion.isPending}
+          onClick={() => setDeleteMode(!deleteMode)} type="button" variant="secondary">
+          {t(deleteMode ? 'admin.events.photoDeleteCancel' : 'admin.events.photoDeleteMode')}
+        </Button>
+      </div> : null}
       <ConfirmDialog cancelLabel={t('admin.events.deleteCancel')} closeLabel={t('admin.events.deleteCancel')}
         confirmLabel={t('admin.events.photoDeleteConfirm')} isConfirming={deletion.isPending}
         onCancel={() => { if (!deletion.isPending) setTarget(null); }}

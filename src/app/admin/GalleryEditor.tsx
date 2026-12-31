@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { useLayoutEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
 import { galleryListingDefault } from '../../shared/galleryLifecycle';
@@ -63,6 +65,26 @@ export function GalleryEditor({ event, faceSearchAvailable }: { event?: Event; f
   const site = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'] });
   const directory = site.data?.galleryDirectoryEnabled === true;
   const { fields, change, password, setPassword, save, unsaved, conflict, conflicts, resolve } = useGalleryEditor(event, directory, readOnly);
+  const created = event ? undefined : save.data;
+  const confirmation = useRef<HTMLElement>(null);
+  const title = useRef<HTMLInputElement>(null);
+  const startAnother = useRef(false);
+  useLayoutEffect(() => {
+    if (created) {
+      confirmation.current?.focus({ preventScroll: true });
+      confirmation.current?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+    } else if (startAnother.current) {
+      startAnother.current = false;
+      title.current?.focus();
+    }
+  }, [created]);
+  if (created) return <section aria-labelledby="draft-created-title" className="admin-card admin-draft-created"
+    ref={confirmation} tabIndex={-1}>
+    <h2 className="admin-card__title" id="draft-created-title">{t('admin.events.created', { title: created.title })}</h2>
+    <Link className="button button--primary" to={`/admin/galleries/${encodeURIComponent(created.id)}/import`}>{t('admin.events.import')}</Link>
+    <Link className="button button--secondary" to={`/admin/galleries/${encodeURIComponent(created.id)}`}>{t('admin.events.settings')}</Link>
+    <Button variant="secondary" onClick={() => { startAnother.current = true; save.reset(); }}>{t('admin.events.createAnother')}</Button>
+  </section>;
   const heading = event ? 'event-settings-title' : 'event-create-title';
   return <section aria-labelledby={heading} className={event ? 'admin-card admin-event-settings' : 'admin-card'}>
     <h2 className="admin-card__title" id={heading}>{t(event ? 'admin.events.settingsSectionTitle' : 'admin.events.createTitle')}</h2>
@@ -81,7 +103,7 @@ export function GalleryEditor({ event, faceSearchAvailable }: { event?: Event; f
         </div>
       </div> : null}
       <fieldset className="admin-event-form__fields" disabled={save.isPending || conflict}>
-        <Input label={t('admin.events.title')} maxLength={160} name="title" required value={fields.title}
+        <Input inputRef={title} label={t('admin.events.title')} maxLength={160} name="title" required value={fields.title}
           onChange={(e) => change({ title: e.target.value })} />
         <GalleryAccessWindow event={event} value={fields.window} onChange={(window) => change({ window })} />
         <Textarea className="admin-event-form__textarea" label={t('admin.events.description')} maxLength={5000}

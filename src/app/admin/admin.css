@@ -30,10 +30,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-3) 0 var(--space-5);
+  padding: 0 0 var(--space-3);
 }
 
 .admin-shell__brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min-size);
   color: var(--color-text);
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -229,13 +232,51 @@
 
 .admin-workspace__heading h1 {
   margin: 0;
-  font-size: var(--text-xl);
-  line-height: 1.08;
+  font-size: clamp(1.375rem, 3vw, 2.25rem);
+  overflow-wrap: anywhere;
+  line-height: 1.15;
 }
 
 .admin-workspace > .publish-panel {
   grid-column: 1 / -1;
 }
+
+.admin-workspace--gallery > .publish-panel { grid-column: auto; }
+.admin-workspace--gallery > .admin-event-settings { grid-row: span 4; }
+.admin-workspace--gallery > .admin-workspace__heading {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-4);
+  align-items: center;
+}
+.admin-workspace--gallery .admin-workspace__heading > :first-child { grid-column: 1 / -1; justify-self: start; }
+.admin-workspace--gallery > .admin-cover { max-height: max(36rem, 85vh); overflow: auto; }
+.admin-cover__mode { padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
+.admin-cover[data-mode="delete"] [role="status"]:first-of-type {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+.admin-cover[data-mode="delete"] .admin-cover__choice { border-color: var(--color-danger); }
+.admin-draft-created {
+  display: grid;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.admin-import {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-3);
+  padding: clamp(var(--space-3), 3vw, var(--space-5));
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+}
+.admin-import h1 { font-size: clamp(1.375rem, 3vw, 2.25rem); margin: 0; overflow-wrap: anywhere; }
+.admin-import p { margin-block: 0; }
+.admin-import__complete { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.admin-import__complete p { font-weight: 700; color: var(--color-success); }
+.admin-import__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.admin-import__actions:empty { display: none; }
 
 .admin-workspace > .admin-danger-zone {
   align-self: start;
@@ -339,6 +380,8 @@
 .admin-event-form__option-with-info--dependent {
   padding-left: var(--space-5);
 }
+
+.admin-event-list:empty { display: none; }
 
 .admin-event-list {
   display: grid;
@@ -640,11 +683,36 @@
   }
 }
 
-@media (max-width: 30rem) {
-  .admin-shell__header {
-    align-items: flex-start;
-    flex-direction: column;
+@media (max-width: 40rem) {
+  .admin-shell { padding: var(--space-2); }
+  .admin-shell__header { gap: var(--space-1); padding-bottom: var(--space-2); }
+  .admin-shell__controls { display: contents; }
+  .admin-shell__controls .button { flex: 1 1 40%; padding-inline: var(--space-2); font-size: var(--text-sm); }
+  .admin-shell__identity { flex: 1 0 60%; justify-content: end; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  .admin-shell__nav {
+    margin-bottom: var(--space-3);
+    padding: var(--space-1);
+    display: grid;
+    grid-template-columns: minmax(0, 0.88fr) minmax(0, 1fr) minmax(0, 1.12fr);
+    gap: var(--space-1);
   }
+  .admin-shell__nav-link {
+    justify-content: center;
+    text-align: center;
+    font-size: var(--text-sm);
+    line-height: 1.2;
+    padding: var(--space-1);
+    overflow-wrap: anywhere;
+  }
+  .admin-events__list > p { margin: var(--space-1) 0 0; }
+  .admin-events .admin-card__description { margin-block: var(--space-2); font-size: var(--text-sm); }
+  .admin-card { padding: var(--space-3); border-radius: var(--radius-md); box-shadow: none; }
+  .admin-events, .admin-workspace { gap: var(--space-3); }
+  .admin-workspace--gallery > .admin-workspace__heading { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .admin-site-settings .admin-settings-section { padding-inline: var(--space-2); }
+  .admin-site-settings .admin-service-editor { padding-inline: var(--space-1); }
+  .admin-event-form { margin-top: var(--space-3); }
+  .admin-cover__grid { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); }
 }
 
 @media (max-width: 60rem) {
@@ -656,7 +724,11 @@
     grid-template-columns: 1fr;
   }
 
+  /* A gallery list refresh must not move the focused confirmation below the fold. */
+  .admin-events > .admin-draft-created { grid-row: 1; }
   .admin-workspace > .publish-panel { grid-column: auto; }
+  .admin-workspace--gallery > .admin-event-settings { grid-row: auto; }
+  .admin-workspace--gallery > .admin-cover { max-height: none; overflow: visible; }
   .admin-workspace__heading { grid-column: auto; }
 
   .admin-quota-fields,

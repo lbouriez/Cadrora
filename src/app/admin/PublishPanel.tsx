@@ -101,7 +101,7 @@ export function PublishPanel({ eventId, gallery, slug, onChanged, readOnly = fal
     <section aria-labelledby="publication-title" className="publish-panel">
       <div className="publish-panel__heading">
         <div>
-          <h2 id="publication-title">{t('publication.title')}</h2>
+          <h2 id="publication-title" tabIndex={-1}>{t('publication.title')}</h2>
           <p>{t('publication.description')}</p>
         </div>
         <Badge variant={expired ? 'danger' : badgeVariant}>{expired ? t('admin.events.expired') : t(`publication.state.${state}`)}</Badge>
@@ -133,16 +133,19 @@ export function PublishPanel({ eventId, gallery, slug, onChanged, readOnly = fal
       <div className="publish-panel__share">
         {gallery ? <GallerySharePreview gallery={gallery} /> : null}
         <label htmlFor={`gallery-share-${eventId}`}>{t('publication.shareLink')}</label>
+        <p className="publish-panel__link-state" id={`gallery-link-state-${eventId}`}>
+          {t(expired ? 'publication.linkExpired' : `publication.shareHint.${state}`)}
+          {gallery ? ' · ' + t(`publication.password.${gallery.access}`) : null}
+        </p>
         <div className="publish-panel__share-controls">
-          <input id={`gallery-share-${eventId}`} onFocus={(event) => event.currentTarget.select()} readOnly type="url" value={shareUrl} />
-          <Button onClick={() => {
+          <input aria-describedby={`gallery-link-state-${eventId}`} id={`gallery-share-${eventId}`} onFocus={(event) => event.currentTarget.select()} readOnly type="url" value={shareUrl} />
+          <Button aria-describedby={`gallery-link-state-${eventId}`} onClick={() => {
             setCopyState(null);
             if (!navigator.clipboard?.writeText) { setCopyState('failed'); return; }
             void navigator.clipboard.writeText(shareUrl).then(() => setCopyState('copied')).catch(() => setCopyState('failed'));
           }} type="button" variant="secondary">{t('publication.copyLink')}</Button>
         </div>
         {copyState ? <p role="status">{t(`publication.${copyState}`)}</p> : null}
-        {!expired ? <p className="publish-panel__note">{t(`publication.shareHint.${state}`)}</p> : null}
       </div>
       <Select
         hint={listingOff && target === 'published'
@@ -151,8 +154,7 @@ export function PublishPanel({ eventId, gallery, slug, onChanged, readOnly = fal
         onChange={(event) => setChoice({ from: state, to: event.target.value as PublicationState })}
         value={target}
       >
-        <option value="published">{t(gallery?.access === 'protected' || listingOff
-          ? 'publication.listingOption' : 'publication.target.published')}</option>
+        <option value="published">{t('publication.target.published')}</option>
         <option value="unlisted">{t('publication.target.unlisted')}</option>
         <option disabled={state === 'draft'} value="offline">{t('publication.target.offline')}</option>
       </Select>

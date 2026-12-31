@@ -43,7 +43,9 @@ export function useGalleryEditor(event: Event | undefined, directory: boolean, r
       draft.rebase(saved, saved);
       const keys = [['admin-events'], ['admin-event', updated.id], ['publication-summary', updated.id], ['admin-face-index', updated.id],
         ['public-event'], ['public-photos'], ['protected-gallery-preview'], ['public-events'], ['public-gallery-index']];
-      await Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey })));
+      const refresh = Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey })));
+      // Creation is already confirmed, even if the gallery is outside the first page.
+      if (event) await refresh;
     },
   });
   const resolve = (keepLocal: boolean) => {

@@ -130,10 +130,12 @@ export function AdminEventSettingsPage({ eventId }: { eventId: string }) {
   const event = eventQuery.data;
   if (eventQuery.isError || publication.isError || !event || !publication.data) return <p role="alert">{t('admin.events.notFound')}</p>;
   return (
-    <div className="admin-workspace">
+    <div className="admin-workspace admin-workspace--gallery">
       <header className="admin-workspace__heading">
         <BackLink to="/admin/galleries">{t('admin.events.back')}</BackLink>
         <h1>{t('admin.events.settingsTitle', { title: event.title })}</h1>
+        {!readOnly && !event.deletingAt ? <Link className="button button--primary"
+          to={`/admin/galleries/${encodeURIComponent(event.id)}/import`}>{t('admin.events.import')}</Link> : null}
       </header>
       <PublishPanel
         eventId={eventId}
@@ -143,11 +145,11 @@ export function AdminEventSettingsPage({ eventId }: { eventId: string }) {
         readOnly={readOnly}
         summary={publication.data}
       />
+      <GalleryPhotosPanel event={event} key={`photos-${event.id}`} />
       <GalleryEditor event={event} faceSearchAvailable={event.faceSearchAvailable} key={event.id} />
       <GalleryFaceIndexPanel event={event} key={`index-${event.id}`} />
       {event.access === 'protected' ? <section className="admin-card"><h2 className="admin-card__title">{t('admin.favorites.sectionTitle')}</h2><p className="admin-card__description">{t('admin.favorites.sectionDescription')}</p><Link className="button button--secondary" to={`/admin/galleries/${event.id}/selections`}>{t('admin.favorites.open')}</Link></section> : null}
       <OriginalsCleanupPanel event={event} />
-      <GalleryPhotosPanel event={event} key={`photos-${event.id}`} />
       <DeleteGalleryPanel event={event} />
     </div>
   );
