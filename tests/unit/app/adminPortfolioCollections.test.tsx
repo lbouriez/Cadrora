@@ -4,10 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { clearAdminDrafts } from '../../../src/app/admin/useAdminDraft';
 import { AdminPortfolioPage } from '../../../src/app/admin/AdminPortfolioPage';
 import { portfolioResources } from '../../../src/app/admin/portfolioResources';
 import { i18n } from '../../../src/app/i18n';
 import { installPublicResources } from '../../../src/app/public/i18n';
+
+vi.mock('../../../src/app/admin/uploadMarketingPhoto', () => ({ uploadMarketingPhoto: vi.fn().mockResolvedValue(undefined) }));
 
 beforeAll(() => {
   installPublicResources(i18n);
@@ -16,7 +19,7 @@ beforeAll(() => {
   }
   void i18n.changeLanguage('fr');
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); clearAdminDrafts(); vi.unstubAllGlobals(); });
 
 describe('admin portfolio collections', () => {
   it('adds an independent bilingual category from the collection selector', async () => {
@@ -80,6 +83,36 @@ describe('admin portfolio collections', () => {
     } }));
     expect(await screen.findByText('Ajoutez une photo avant de publier cette collection.')).toBeTruthy();
     expect(document.querySelector('input[type="file"][multiple]')).not.toBeNull();
+  });
+
+  it('keeps a pending description while the first portfolio photo is added', async () => {
+    const photo = { id: 'item-1', collectionId: 'collection-1', alt: { fr: 'Photo', en: 'Photo' }, sortOrder: 0,
+      state: 'published', imageSources: [{ url: '/portfolio-media/item-1/small', width: 640, height: 426 }] };
+    let uploaded = false;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/categories')) return Promise.resolve(Response.json([{ id: 'family', copy: { fr: 'Famille', en: 'Family' } }]));
+      if (url.endsWith('/portfolio')) { uploaded = true; return Promise.resolve(Response.json(photo)); }
+      if (url.endsWith('/collection-1')) return Promise.resolve(Response.json({
+        id: 'collection-1', slug: 'familles', categoryId: 'family', sortOrder: 0,
+        copy: { fr: { title: 'Familles', description: '' }, en: { title: 'Families', description: '' } },
+        published: false, coverPhotoId: null, coverSources: [], photoCount: Number(uploaded), photos: uploaded ? [photo] : [],
+      }));
+      return Promise.reject(new Error('Unknown test request'));
+    }));
+    const { container } = render(<QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/admin/portfolio/collection-1']}>
+        <Routes><Route element={<AdminPortfolioPage />} path="/admin/portfolio/:id" /></Routes>
+      </MemoryRouter>
+    </QueryClientProvider>);
+    const field = { name: 'Description de la collection en français' };
+    fireEvent.change(await screen.findByRole('textbox', field), { target: { value: 'Brouillon à conserver' } });
+    fireEvent.change(container.querySelector('input[type="file"][multiple]')!,
+      { target: { files: [new File(['test'], 'frame.jpg', { type: 'image/jpeg' })] } });
+    await screen.findByRole('button', { name: 'Utiliser Photo comme couverture' });
+    expect(screen.getByRole('textbox', field)).toHaveValue('Brouillon à conserver');
+    const leave = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(true);
   });
 
   it('selects a published photo as the collection card cover', async () => {

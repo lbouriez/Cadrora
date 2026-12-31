@@ -5,6 +5,12 @@
 export const adminResourceFragment = {
   en: {
     admin: {
+      session: {
+        unavailable: 'We couldn’t check your session',
+        explanation: 'The studio isn’t responding. Check your connection and try again.',
+        retry: 'Try again',
+        logoutFailed: 'We could not confirm sign-out. Try again before leaving this device.',
+      },
       photoCompression: {
         label: 'Photo optimization',
         balanced: 'Balanced (recommended)',
@@ -293,6 +299,12 @@ export const adminResourceFragment = {
   },
   fr: {
     admin: {
+      session: {
+        unavailable: 'Impossible de vérifier votre session',
+        explanation: 'Le studio ne répond pas. Vérifiez votre connexion et réessayez.',
+        retry: 'Réessayer',
+        logoutFailed: 'La déconnexion n’a pas pu être confirmée. Réessayez avant de quitter cet appareil.',
+      },
       photoCompression: {
         label: 'Optimisation des photos',
         balanced: 'Équilibrée (recommandée)',

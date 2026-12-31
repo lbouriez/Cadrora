@@ -8,6 +8,7 @@ import {
   expiredSessionCookie,
   isAuthPepper,
   isPasswordHashFormat,
+  readSessionToken,
   revokePasswordSession,
   rotatePasswordSession,
   sessionCookie,
@@ -121,9 +122,11 @@ export function createAdminAuthRouter(
     if (!current) throw new ApiException('ADMIN_AUTH_REQUIRED', 'errors.adminAuthRequired', 401);
     if (current.authMode !== 'password') return context.json(AdminSessionResponseSchema.parse(current));
 
-    const rotated = await dependencies.rotateSession(context.env.DB, current, context.env.SESSION_TTL_H, dependencies.now());
+    const rotated = await dependencies.rotateSession(context.env.DB, current, context.env.SESSION_TTL_H,
+      readSessionToken(context.req.header('Cookie')), dependencies.now());
     if (!rotated) {
-      context.header('Set-Cookie', expiredSessionCookie());
+      // A parallel refresh may have replaced the shared browser cookie.
+      // Never clear that newer cookie from the losing request.
       throw new ApiException('ADMIN_AUTH_REQUIRED', 'errors.adminAuthRequired', 401);
     }
     context.header('Set-Cookie', sessionCookie(rotated.token, rotated.session.expiresAt, dependencies.now()));

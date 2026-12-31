@@ -5,7 +5,7 @@ import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-
 
 import { AdminSessionResponseSchema } from '../../shared/schemas';
 import type { Session } from '../../shared/schemas';
-import { Spinner } from '../components';
+import { Button, Spinner } from '../components';
 import { i18n } from '../i18n';
 import { TurnstileChallenge } from '../security';
 import type { TurnstileChallengeHandle } from '../security';
@@ -49,6 +49,14 @@ for (const language of ['en', 'fr'] as const) {
   i18n.addResourceBundle(language, 'translation', maintenanceResources[language], true, true);
 }
 
+function forgetOwnerData(client: ReturnType<typeof useQueryClient>) {
+  syncAdminDraftSession(null);
+  client.removeQueries({ predicate: ({ queryKey }) => {
+    const name = queryKey[0];
+    return typeof name === 'string' && (name.startsWith('admin-') || name === 'publication-summary');
+  } });
+}
+
 async function getSession(): Promise<Session | null> {
   const response = await fetch('/api/v1/admin/session', { credentials: 'same-origin' });
   if (response.status === 401) {
@@ -63,6 +71,8 @@ async function getSession(): Promise<Session | null> {
 
 function AdminFrame({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const client = useQueryClient();
+  const [logoutFailed, setLogoutFailed] = useState(false);
   const session = useQuery({ queryFn: getSession, queryKey: ['admin-session'], retry: false });
 
   useEffect(() => {
@@ -70,12 +80,26 @@ function AdminFrame({ children }: { children: ReactNode }) {
   }, [navigate, session.data]);
 
   if (session.isPending) return <main className="admin-login"><Spinner label="Cadrora" /></main>;
-  if (session.isError || !session.data) return null;
+  if (session.isError) return (
+    <main className="admin-login">
+      <div className="admin-card">
+        <h1 className="admin-card__title">{i18n.t('admin.session.unavailable')}</h1>
+        <p role="alert">{i18n.t('admin.session.explanation')}</p>
+        <Button disabled={session.isFetching} onClick={() => void session.refetch()}>{i18n.t('admin.session.retry')}</Button>
+      </div>
+    </main>
+  );
+  if (!session.data) return <main className="admin-login"><Spinner label="Cadrora" /></main>;
 
   const logout = session.data.authMode === 'password' || session.data.authMode === 'demo' ? async () => {
-    await fetch('/api/v1/admin/logout', { credentials: 'same-origin', method: 'POST' });
-    syncAdminDraftSession(null);
-    await navigate('/admin/login', { replace: true });
+    try {
+      const response = await fetch('/api/v1/admin/logout', { credentials: 'same-origin', method: 'POST' });
+      if (!response.ok && response.status !== 401) { setLogoutFailed(true); return; }
+      forgetOwnerData(client);
+      await navigate('/admin/login', { replace: true });
+    } catch {
+      setLogoutFailed(true);
+    }
   } : undefined;
   const layoutProps = {
     readOnly: session.data.access === 'read-only',
@@ -86,6 +110,7 @@ function AdminFrame({ children }: { children: ReactNode }) {
   return (
     <AdminAccessProvider key={`${session.data.id}:${session.data.subject}:${session.data.access}`} readOnly={session.data.access === 'read-only'}>
       <AdminLayout {...layoutProps}>
+        {logoutFailed ? <p role="alert">{i18n.t('admin.session.logoutFailed')}</p> : null}
         {children}
       </AdminLayout>
     </AdminAccessProvider>
@@ -93,13 +118,14 @@ function AdminFrame({ children }: { children: ReactNode }) {
 }
 
 export function AdminLoginRoute() {
+  const client = useQueryClient();
   const navigate = useNavigate();
   const challenge = useRef<TurnstileChallengeHandle>(null);
   return (
     <>
       <AdminLoginPage
         demoMode={siteProfile.demo.enabled && new URLSearchParams(window.location.search).get('demo') === '1'}
-        onAuthenticated={() => { void navigate('/admin/galleries', { replace: true }); }}
+        onAuthenticated={() => { forgetOwnerData(client); void navigate('/admin/galleries', { replace: true }); }}
         requestTurnstileToken={() => challenge.current?.requestToken() ?? Promise.reject(new Error('TURNSTILE_UNAVAILABLE'))}
       />
       <TurnstileChallenge ref={challenge} />

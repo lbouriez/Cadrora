@@ -133,14 +133,23 @@ export async function revokePasswordSession(database: D1Database, sessionId: str
   return result.meta.changes === 1;
 }
 
+/** Keep the login id stable. A single compare-and-swap invalidates the previous
+ * opaque token without losing the login if the database write fails. */
 export async function rotatePasswordSession(
   database: D1Database,
   current: Session,
   ttlSetting: string | undefined,
+  previousToken: string | null,
   now = new Date(),
 ): Promise<CreatedSession | null> {
-  if (current.authMode !== 'password') return null;
-  const revoked = await revokePasswordSession(database, current.id, now);
-  if (!revoked) return null;
-  return createPasswordSession(database, ttlSetting, current.subject, now);
+  const ttlHours = sessionTtlHours(ttlSetting);
+  if (current.authMode !== 'password' || !previousToken || !TOKEN_PATTERN.test(previousToken) || ttlHours === null) return null;
+  const token = newToken();
+  const expiresAt = sessionExpiry(ttlHours, now).toISOString();
+  const result = await database.prepare(
+    `UPDATE sessions SET token_hash = ?1, expires_at = ?2
+     WHERE id = ?3 AND token_hash = ?4 AND auth_mode = 'password' AND revoked_at IS NULL AND expires_at > ?5`,
+  ).bind(await tokenHash(token), expiresAt, current.id, await tokenHash(previousToken), now.toISOString()).run();
+  if (result.meta.changes !== 1) return null;
+  return { session: { ...current, expiresAt }, token };
 }

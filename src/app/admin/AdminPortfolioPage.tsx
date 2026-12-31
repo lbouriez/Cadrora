@@ -10,6 +10,7 @@ import {
 } from '../../shared/schemas';
 import type { PortfolioCategory, PortfolioCollectionDetail, PortfolioItem } from '../../shared/schemas';
 import { BackLink, Button, ConfirmDialog, Dropzone, Input, Select, Spinner, Textarea } from '../components';
+import { useAdminDraft } from './useAdminDraft';
 import { useAdminAccess } from './AdminAccessContext';
 import { AdminCoverPhotoPicker } from './AdminCoverPhotoPicker';
 import { uploadMarketingPhoto } from './uploadMarketingPhoto';
@@ -227,15 +228,15 @@ function CollectionEditor({ id, categories }: { id: string; categories: Portfoli
   if (detail.isPending) return <Spinner label={t('admin.portfolio.loading')} />;
   if (detail.isError || !detail.data) return <p role="alert">{t('admin.portfolio.error')}</p>;
   return <CollectionFields collection={detail.data} error={error} busy={busy} progress={progress}
-    key={`${id}:${detail.data.photos.map((photo) => photo.id).join(',')}`}
+    key={id}
     categories={categories} language={language} readOnly={readOnly} confirmDelete={confirmDelete}
     onConfirmDelete={setConfirmDelete} onSave={async (updated) => {
       setBusy(true); setError(false);
       try {
         await apiJson(`/api/v1/admin/portfolio/collections/${id}`, PortfolioCollectionDetailSchema, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated),
-        }); await refresh();
-      } catch { setError(true); } finally { setBusy(false); }
+        }); await refresh(); return true;
+      } catch { setError(true); return false; } finally { setBusy(false); }
     }} onUpload={async (files, compression) => {
       if (!files.length || busy || readOnly) return;
       setBusy(true); setError(false); setProgress({ done: 0, total: files.length });
@@ -255,8 +256,8 @@ function CollectionEditor({ id, categories }: { id: string; categories: Portfoli
       setBusy(true); setError(false);
       try {
         await apiJson(`/api/v1/admin/portfolio/collections/${id}`, DeletePortfolioItemResponseSchema, { method: 'DELETE' });
-        await refresh(); void navigate('/admin/portfolio');
-      } catch { setError(true); } finally { setBusy(false); setConfirmDelete(false); }
+        await refresh(); void navigate('/admin/portfolio'); return true;
+      } catch { setError(true); return false; } finally { setBusy(false); setConfirmDelete(false); }
     }} refresh={refresh} />;
 }
 
@@ -266,43 +267,45 @@ function CollectionFields({ collection, categories, language, readOnly, busy, er
   busy: boolean; error: boolean; progress: { done: number; total: number } | null; confirmDelete: boolean;
   onConfirmDelete: (open: boolean) => void;
   onSave: (value: { slug: string; categoryId: string; copy: PortfolioCollectionDetail['copy']; sortOrder: number;
-    published: boolean; coverPhotoId: string | null }) => Promise<void>;
-  onUpload: (files: File[], compression: MarketingPhotoCompression) => Promise<void>; onDelete: () => Promise<void>;
+    published: boolean; coverPhotoId: string | null }) => Promise<boolean>;
+  onUpload: (files: File[], compression: MarketingPhotoCompression) => Promise<void>; onDelete: () => Promise<boolean>;
   refresh: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [titleFr, setTitleFr] = useState(collection.copy.fr.title);
-  const [titleEn, setTitleEn] = useState(collection.copy.en.title);
-  const [descriptionFr, setDescriptionFr] = useState(collection.copy.fr.description);
-  const [descriptionEn, setDescriptionEn] = useState(collection.copy.en.description);
-  const [slug, setSlug] = useState(collection.slug);
-  const [categoryId, setCategoryId] = useState(collection.categoryId);
-  const [sortOrder, setSortOrder] = useState(collection.sortOrder);
-  const [published, setPublished] = useState(collection.published);
-  const [coverPhotoId, setCoverPhotoId] = useState(collection.coverPhotoId ?? '');
+  const { value: draft, setValue, markSaved } = useAdminDraft('portfolio-collection-' + collection.id, {
+    titleFr: collection.copy.fr.title, titleEn: collection.copy.en.title,
+    descriptionFr: collection.copy.fr.description, descriptionEn: collection.copy.en.description,
+    slug: collection.slug, categoryId: collection.categoryId, sortOrder: collection.sortOrder,
+    published: collection.published, coverPhotoId: collection.coverPhotoId ?? '',
+  }, !readOnly);
+  const { titleFr, titleEn, descriptionFr, descriptionEn, slug, categoryId, sortOrder } = draft;
+  const available = collection.photos.filter((photo) => photo.state === 'published');
+  const coverPhotoId = available.some((photo) => photo.id === draft.coverPhotoId) ? draft.coverPhotoId : '';
+  const published = available.length > 0 && draft.published;
+  const change = (patch: Partial<typeof draft>) => setValue((previous) => ({ ...previous, ...patch }));
   const [compression, setCompression] = useState<MarketingPhotoCompression>('balanced');
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     void onSave({ slug, categoryId, sortOrder, published, coverPhotoId: coverPhotoId || null,
       copy: { fr: { title: titleFr.trim(), description: descriptionFr.trim() },
-        en: { title: titleEn.trim(), description: descriptionEn.trim() } } });
+        en: { title: titleEn.trim(), description: descriptionEn.trim() } } }).then((saved) => { if (saved) markSaved(draft); });
   };
   return <div className="admin-workspace admin-portfolio-workspace">
     <BackLink to="/admin/portfolio">{t('admin.portfolio.back')}</BackLink>
     <section className="admin-card">
       <h1 className="admin-card__title">{collection.copy[language].title}</h1>
       <form className="admin-event-form" onSubmit={save}>
-        <Input label={t('admin.portfolio.titleFr')} maxLength={160} onChange={(event) => setTitleFr(event.target.value)} required value={titleFr} />
-        <Input label={t('admin.portfolio.titleEn')} maxLength={160} onChange={(event) => setTitleEn(event.target.value)} required value={titleEn} />
-        <Input label={t('admin.portfolio.slug')} maxLength={80} onChange={(event) => setSlug(slugify(event.target.value))} required value={slug} />
-        <Textarea label={t('admin.portfolio.descriptionFr')} maxLength={2000} onChange={(event) => setDescriptionFr(event.target.value)} value={descriptionFr} />
-        <Textarea label={t('admin.portfolio.descriptionEn')} maxLength={2000} onChange={(event) => setDescriptionEn(event.target.value)} value={descriptionEn} />
-        <PortfolioCategoryField categories={categories} disabled={busy || readOnly} language={language} onChange={setCategoryId} value={categoryId} />
-        <Input label={t('admin.portfolio.collectionOrder')} min="0" onChange={(event) => setSortOrder(Number(event.target.value))} required type="number" value={sortOrder} />
+        <Input label={t('admin.portfolio.titleFr')} maxLength={160} onChange={(event) => change({ titleFr: event.target.value })} required value={titleFr} />
+        <Input label={t('admin.portfolio.titleEn')} maxLength={160} onChange={(event) => change({ titleEn: event.target.value })} required value={titleEn} />
+        <Input label={t('admin.portfolio.slug')} maxLength={80} onChange={(event) => change({ slug: slugify(event.target.value) })} required value={slug} />
+        <Textarea label={t('admin.portfolio.descriptionFr')} maxLength={2000} onChange={(event) => change({ descriptionFr: event.target.value })} value={descriptionFr} />
+        <Textarea label={t('admin.portfolio.descriptionEn')} maxLength={2000} onChange={(event) => change({ descriptionEn: event.target.value })} value={descriptionEn} />
+        <PortfolioCategoryField categories={categories} disabled={busy || readOnly} language={language} onChange={(id) => change({ categoryId: id })} value={categoryId} />
+        <Input label={t('admin.portfolio.collectionOrder')} min="0" onChange={(event) => change({ sortOrder: Number(event.target.value) })} required type="number" value={sortOrder} />
         <div className="admin-cover">
           <h2 className="admin-card__title">{t('admin.portfolio.cover')}</h2>
           <p className="admin-card__description">{t('admin.portfolio.coverDescription')}</p>
-          <AdminCoverPhotoPicker choices={collection.photos.filter((photo) => photo.state === 'published')
+          <AdminCoverPhotoPicker choices={available
             .map((photo) => ({
               id: photo.id, label: photo.alt[language],
               thumbnailUrl: `/api/v1/admin/portfolio/${encodeURIComponent(photo.id)}/image/small`,
@@ -310,11 +313,11 @@ function CollectionFields({ collection, categories, language, readOnly, busy, er
               choose: (filename) => t('admin.portfolio.coverChoose', { filename }),
               clear: t('admin.portfolio.firstPhoto'), current: t('admin.portfolio.coverCurrent'),
               empty: t('admin.portfolio.coverEmpty'),
-            }} onSelect={(id) => setCoverPhotoId(id ?? '')} selectedId={coverPhotoId || null} />
+            }} onSelect={(id) => change({ coverPhotoId: id ?? '' })} selectedId={coverPhotoId || null} />
         </div>
         <label className="admin-portfolio-visibility"><input checked={published}
           disabled={busy || readOnly || !collection.photos.some((photo) => photo.state === 'published')}
-          onChange={(event) => setPublished(event.target.checked)} type="checkbox" /> {t('admin.portfolio.visible')}</label>
+          onChange={(event) => change({ published: event.target.checked })} type="checkbox" /> {t('admin.portfolio.visible')}</label>
         {!collection.photos.some((photo) => photo.state === 'published') ? <p className="field__hint">{t('admin.portfolio.publishHint')}</p> : null}
         <div className="admin-portfolio-item__actions">
           <Button disabled={busy || readOnly || !categoryId} type="submit">{t('admin.portfolio.save')}</Button>
@@ -335,7 +338,7 @@ function CollectionFields({ collection, categories, language, readOnly, busy, er
     </section>
     <ConfirmDialog cancelLabel={t('admin.portfolio.cancel')} closeLabel={t('admin.portfolio.cancel')}
       confirmLabel={t('admin.portfolio.deleteCollection')} isConfirming={busy} onCancel={() => onConfirmDelete(false)}
-      onConfirm={() => { void onDelete(); }} open={confirmDelete} title={t('admin.portfolio.deleteCollectionTitle')}>
+      onConfirm={() => { void onDelete().then((deleted) => { if (deleted) markSaved(draft); }); }} open={confirmDelete} title={t('admin.portfolio.deleteCollectionTitle')}>
       <p>{t('admin.portfolio.deleteCollectionBody')}</p>
     </ConfirmDialog>
   </div>;

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { clearAdminDrafts } from '../../../src/app/admin/useAdminDraft';
 import { HomeHeroEditor } from '../../../src/app/admin/HomeHeroEditor';
 import { homeHeroResources } from '../../../src/app/admin/homeHeroResources';
 import { adminResourceFragment } from '../../../src/app/admin/resources';
@@ -21,6 +22,8 @@ const settings = AdminSiteSettingsSchema.parse({
   quotas: { faceLimit: 39000, storageLimitBytes: 9900000000 }, usage: { faces: 0, storageBytes: 0 },
 });
 
+vi.mock('../../../src/app/admin/uploadMarketingPhoto', () => ({ uploadMarketingPhoto: vi.fn().mockResolvedValue(undefined) }));
+
 beforeAll(() => {
   installPublicResources(i18n);
   for (const language of ['fr', 'en'] as const) {
@@ -28,9 +31,25 @@ beforeAll(() => {
     i18n.addResourceBundle(language, 'translation', homeHeroResources[language], true, true);
   }
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); clearAdminDrafts(); vi.unstubAllGlobals(); });
 
 describe('Home introduction editor', () => {
+  it('publishes the image separately and preserves the unsaved introduction', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><HomeHeroEditor enabledLanguages={['fr', 'en']}
+      primaryLanguage="fr" readOnly={false} settings={settings} /></QueryClientProvider>);
+    fireEvent.click(screen.getByText('Introduction de l’accueil'));
+    const field = screen.getByRole('textbox', { name: 'Titre · Français' });
+    fireEvent.change(field, { target: { value: 'Mon titre provisoire' } });
+    fireEvent.change(container.querySelector('input[type=file]')!, { target: { files: [new File(['test'], 'pic.jpg')] } });
+    expect(await screen.findByText('Photo de l’introduction publiée.')).toBeVisible();
+    expect(screen.getByText(/Des textes ou boutons restent/)).toBeVisible();
+    expect(screen.queryByText('Introduction enregistrée.')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(field).toHaveValue('Mon titre provisoire');
+  });
+
   it('opens on demand, saves both languages, and restores the compiled example', async () => {
     let savedBody: unknown = null;
     const fetchMock = vi.fn((url: string, init?: RequestInit) => {

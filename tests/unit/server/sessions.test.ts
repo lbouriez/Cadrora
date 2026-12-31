@@ -60,6 +60,13 @@ class FakeSessionDatabase {
             }
             return Promise.resolve({ meta: { changes: 1 } } as unknown as D1Result<unknown>);
           }
+          if (query.startsWith('UPDATE sessions SET token_hash')) {
+            const [hash, expiry, id, previousHash, now] = values.map(String);
+            const row = this.rows.get(id!);
+            const rotate = !!row && row.token_hash === previousHash && row.revoked_at === null && row.expires_at > now!;
+            if (rotate) { row.token_hash = hash!; row.expires_at = expiry!; }
+            return Promise.resolve({ meta: { changes: Number(rotate) } } as unknown as D1Result<unknown>);
+          }
           if (query.startsWith('UPDATE')) {
             const [revokedAt, id] = values;
             const row = typeof id === 'string' ? this.rows.get(id) : undefined;
@@ -101,9 +108,12 @@ describe('opaque password sessions', () => {
     const created = await createPasswordSession(fake.database, '8', 'admin', now);
     if (!created) throw new Error('Expected a session');
 
-    const rotated = await rotatePasswordSession(fake.database, created.session, '8', now);
+    const rotated = await rotatePasswordSession(fake.database, created.session, '8', created.token, now);
     if (!rotated) throw new Error('Expected a rotated session');
     expect(rotated.token).not.toBe(created.token);
+    expect(rotated.session.id).toBe(created.session.id);
+    expect(fake.rows.size).toBe(1);
+    await expect(rotatePasswordSession(fake.database, created.session, '8', created.token, now)).resolves.toBeNull();
     await expect(getPasswordSession(fake.database, created.token, now)).resolves.toBeNull();
     await expect(getPasswordSession(fake.database, rotated.token, now)).resolves.toMatchObject({ id: rotated.session.id });
   });

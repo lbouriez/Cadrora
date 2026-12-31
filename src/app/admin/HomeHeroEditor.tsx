@@ -8,6 +8,7 @@ import type { AdminSiteSettings, HomeHeroCopy, Language } from '../../shared/sch
 import { Button, Select } from '../components';
 import { siteProfile } from '../public/siteProfile';
 import { LocalizedTextField } from './LocalizedTextField';
+import { useAdminDraft } from './useAdminDraft';
 import { uploadMarketingPhoto } from './uploadMarketingPhoto';
 import { PhotoCompressionField } from './PhotoCompressionField';
 import type { MarketingPhotoCompression } from '../../browser/images/marketingCompression';
@@ -53,28 +54,29 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
   const { i18n, t } = useTranslation();
   const queryClient = useQueryClient();
   const translate = (language: Language, key: string) => i18n.getFixedT(language)(key);
-  const [copy, setCopy] = useState<HomeHeroCopy>(() => settings.homeHeroCopy ?? defaultCopy(translate));
+  const { value: copy, setValue: setCopy, dirty, markSaved } = useAdminDraft<HomeHeroCopy>(
+    'home-introduction', settings.homeHeroCopy ?? defaultCopy(translate), !readOnly);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<'text' | 'photo' | null>(null);
   const [compression, setCompression] = useState<MarketingPhotoCompression>('balanced');
   const destinations = HomeHeroDestinationSchema.options.filter((destination) =>
     destination !== '/e/find-your-photos/find' || siteProfile.home.primaryAction.href === destination);
   const updateField = (language: Language, field: HeroField, value: string) => {
     setCopy((previous) => ({ ...previous, [language]: { ...previous[language], [field]: value } }));
-    setSaved(false);
+    setSaved(null);
   };
   const updateButton = (index: number, change: Partial<HomeHeroCopy['buttons'][number]>) => {
     setCopy((previous) => ({ ...previous, buttons: previous.buttons.map((button, position) => position === index ? { ...button, ...change } : button) }));
-    setSaved(false);
+    setSaved(null);
   };
   const addButton = () => {
     setCopy((previous) => ({ ...previous, buttons: [...previous.buttons, { labels: { fr: '', en: '' }, href: '/contact', variant: 'secondary' }] }));
-    setSaved(false);
+    setSaved(null);
   };
   const removeButton = (index: number) => {
     setCopy((previous) => ({ ...previous, buttons: previous.buttons.filter((_, position) => position !== index) }));
-    setSaved(false);
+    setSaved(null);
   };
   const refresh = async (result?: AdminSiteSettings) => {
     if (result) queryClient.setQueryData(['admin-site-settings'], result);
@@ -92,7 +94,7 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
       buttons: copy.buttons.map((button) => ({ ...button, labels: { fr: button.labels.fr.trim(), en: button.labels.en.trim() } })),
     };
     const parsed = HomeHeroCopySchema.safeParse(normalized);
-    setError(false); setSaved(false);
+    setError(false); setSaved(null);
     if (!parsed.success) { setError(true); return; }
     setBusy(true);
     try {
@@ -100,29 +102,32 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(parsed.data),
       });
       setCopy(parsed.data);
+      markSaved(parsed.data);
       await refresh(result);
-      setSaved(true);
+      setSaved('text');
     } catch { setError(true); } finally { setBusy(false); }
   };
   const reset = async () => {
     if (busy || readOnly) return;
-    setBusy(true); setError(false); setSaved(false);
+    setBusy(true); setError(false); setSaved(null);
     try {
       const result = await apiJson('/api/v1/admin/site/home-hero/reset', AdminSiteSettingsSchema, { method: 'POST' });
-      setCopy(defaultCopy(translate));
+      const defaults = defaultCopy(translate);
+      setCopy(defaults);
+      markSaved(defaults);
       await refresh(result);
-      setSaved(true);
+      setSaved('text');
     } catch { setError(true); } finally { setBusy(false); }
   };
   const upload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || busy || readOnly) return;
-    setBusy(true); setError(false); setSaved(false);
+    setBusy(true); setError(false); setSaved(null);
     try {
       await uploadMarketingPhoto(file, { kind: 'home-hero' }, compression);
       await refresh();
-      setSaved(true);
+      setSaved('photo');
     } catch { setError(true); } finally { setBusy(false); }
   };
   return <details className="admin-service-editor">
@@ -166,7 +171,9 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
         <Button disabled={busy || readOnly} onClick={() => { void reset(); }} variant="secondary">{t('admin.settings.restoreExample')}</Button>
       </div>
       {error ? <p role="alert">{t('admin.homeHero.error')}</p> : null}
-      {saved ? <p role="status">{t('admin.homeHero.saved')}</p> : null}
+      {saved === 'photo' ? <p role="status">{t('admin.homeHero.photoSaved')}</p> : null}
+      {saved === 'text' && !dirty ? <p role="status">{t('admin.homeHero.saved')}</p> : null}
+      {dirty ? <p className="field__hint">{t('admin.homeHero.unsavedText')}</p> : null}
     </div>
   </details>;
 }
