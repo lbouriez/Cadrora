@@ -154,7 +154,9 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
   }, [hash, i18n, marketingPath, navigate, routeLanguage, search, settings.data]);
 
   useEffect(() => {
+    const profileSuffix = ` | ${siteProfile.siteName}`;
     const title = pageTitle ? `${pageTitle} | ${siteName}`
+      : siteProfile.generatedSeo && seoCopy?.title.endsWith(profileSuffix) ? seoCopy.title.slice(0, -profileSuffix.length) + ` | ${siteName}`
       : siteName === siteProfile.siteName ? seoCopy?.title ?? siteName : siteName;
     const ownerDescription = siteProfile.demo.enabled ? undefined : settings.data?.siteCopy?.[language].description;
     const summary = (pageDescription || (ownerDescription && ownerDescription !== siteProfile.siteDescription[language]

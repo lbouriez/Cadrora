@@ -2,10 +2,13 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
-import { loadSiteProfile } from './scripts/sites/loadProfile.mjs';
+import { buildMetadata, loadSiteProfile } from './scripts/sites/loadProfile.mjs';
 
 const siteId = process.env.CADRORA_SITE?.trim() || 'cadrora';
 const site = loadSiteProfile(siteId);
+const metadata = buildMetadata(site, process.env.CADRORA_HOSTNAME);
+const escapeHtml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+  .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const showcaseDemo = process.env.CADRORA_SEED_DEMO?.trim().toLowerCase() === 'true';
 if (showcaseDemo && site.allowShowcase !== true) throw new Error('This site profile does not allow the showcase demo.');
 
@@ -19,6 +22,7 @@ export default defineConfig(({ command, isPreview }) => ({
   },
   define: {
     __CADRORA_SHOWCASE_DEMO__: JSON.stringify(showcaseDemo),
+    __CADRORA_BUILD_METADATA__: JSON.stringify(metadata),
     __CADRORA_SITE_ID__: JSON.stringify(siteId),
     __CADRORA_SITE_DEFAULT_LANG__: JSON.stringify(site.defaultLanguage ?? 'fr'),
   },
@@ -31,8 +35,8 @@ export default defineConfig(({ command, isPreview }) => ({
         const iconType = icon?.endsWith('.svg') ? 'image/svg+xml' : 'image/png';
         const documentHtml = html
           .replace('<html lang="fr">', `<html lang="${site.defaultLanguage ?? 'fr'}" data-site="${siteId}">`)
-          .replace(/<title>[^<]*<\/title>/u, `<title>${site.name}</title>`)
-          .replace(/(<meta\s+name="description"\s+content=")[^"]*("\s*\/>)/u, `$1${site.document.description}$2`)
+          .replace(/<title>[^<]*<\/title>/u, () => `<title>${escapeHtml(site.name)}</title>`)
+          .replace(/(<meta\s+name="description"\s+content=")[^"]*("\s*\/>)/u, (_, start: string, end: string) => start + escapeHtml(site.document.description) + end)
           .replace(/(<meta name="theme-color" content=")[^"]*(" \/>)/u, `$1${site.document.themeColor}$2`)
           .replace(/\s*<link rel="(?:icon|apple-touch-icon)"[^>]*\/>/gu, '')
           .replace('  </head>', `${icon ? `    <link rel="icon" href="${icon}" type="${iconType}" />\n${iconType === 'image/png' ? `    <link rel="apple-touch-icon" href="${icon}" />\n` : ''}` : ''}  </head>`);
