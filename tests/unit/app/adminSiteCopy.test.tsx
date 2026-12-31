@@ -56,6 +56,22 @@ describe('admin site copy', () => {
     const about = within(group).getByRole('checkbox', { name: language === 'fr' ? 'Afficher À propos sur le site public' : 'Show About on the public site' });
     expect(about).toHaveProperty('checked', true);
     fireEvent.click(about);
+    // Simulate an unfinished home action and an invalid session booking link.
+    const form = about.closest('form')!;
+    const independent = document.createElement('div');
+    independent.className = 'admin-service-editor';
+    const unfinished = document.createElement('input');
+    unfinished.required = true;
+    independent.append(unfinished);
+    form.append(independent);
+    const catalog = document.createElement('div');
+    catalog.className = 'admin-service-catalog';
+    const booking = document.createElement('input');
+    booking.type = 'url';
+    booking.value = 'unfinished';
+    catalog.append(booking);
+    form.append(catalog);
+    expect(form.checkValidity()).toBe(false);
     submitSettings(language);
     await waitFor(() => expect(saved).toMatchObject({ aboutEnabled: false, sessionsPageEnabled: true, galleryDirectoryEnabled: true }));
   });

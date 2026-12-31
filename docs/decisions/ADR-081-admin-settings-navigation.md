@@ -19,3 +19,5 @@ The admin Home section follows the active public composition. For a slideshow, t
 Exercise the guide, history, session change, independent save, phone crop and slideshow paths in English and French. Check that rejecting an undersized file never saves or clears the text draft. Use a local browser with simulated owner data and the typed API responses.
 
 Test a cached return within 30 seconds, both choices for a competing email address and an independent change to page visibility. In migrated SQLite, interleave a write after preflight and test successive saves with a stored timestamp ahead of the clock.
+
+The public settings form checks its own browser constraints and schema independently. An unfinished Home action or an invalid booking URL remains in its separate editor and cannot block a Contact save. Each editor still validates its own submission.

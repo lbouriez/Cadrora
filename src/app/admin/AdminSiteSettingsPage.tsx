@@ -90,6 +90,13 @@ function SiteSettingsForm({ settings, read }: { settings: AdminSiteSettings; rea
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (readOnly || draft.conflict || update.isPending) return;
+    // Home and session drafts have their own save buttons and schemas.
+    const controls = event.currentTarget.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      'input:invalid, select:invalid, textarea:invalid',
+    );
+    for (const field of controls) {
+      if (!field.closest('.admin-service-editor, .admin-service-catalog') && !field.reportValidity()) return;
+    }
     update.mutate(() => draft.save(async (row, value) => {
       const input = siteSettingsInput(row, value);
       if (!input.success) throw new Error('INVALID_SETTINGS');
@@ -119,7 +126,7 @@ function SiteSettingsForm({ settings, read }: { settings: AdminSiteSettings; rea
         <a href="#admin-settings-contact">{t('admin.settings.contactSection')}</a>
         <a href="#admin-settings-footer">{t('admin.settings.footerSection')}</a>
       </nav>
-      <form className="admin-event-form" onSubmit={submit}>
+      <form className="admin-event-form" noValidate onSubmit={submit}>
         <CatalogDraftConflict busy={update.isPending} labels={draft.conflicts.map(path => {
           const language = path.split('.')[1];
           return t(`admin.settings.${conflictLabel(path)}`) + (language ? ' · ' + language.toUpperCase() : '');
