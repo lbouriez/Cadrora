@@ -60,6 +60,18 @@ describe('admin site copy', () => {
     await waitFor(() => expect(saved).toMatchObject({ aboutEnabled: false, sessionsPageEnabled: true, galleryDirectoryEnabled: true }));
   });
 
+  it.each(['fr', 'en'] as const)('explains a phone label without a dialable number in %s', async language => {
+    await i18n.changeLanguage(language);
+    const contactPhone = 'Téléphone disponible en 2027';
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json({ ...settings, contactPhone }))));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter><AdminSiteSettingsPage /></MemoryRouter></QueryClientProvider>);
+    const phone = await screen.findByDisplayValue(contactPhone);
+    expect(phone).toHaveAccessibleDescription(language === 'fr' ? /sans lien/u : /text only/u);
+    fireEvent.change(phone, { target: { value: '+33 (0)6 12 34 56 78' } });
+    expect(phone).toHaveAccessibleDescription(language === 'fr' ? /poste 34/u : /ext\. 34/u);
+  });
+
   it('shows a prominent alert when an accessible public gallery blocks hiding Galleries', async () => {
     vi.stubGlobal('fetch', vi.fn((_url: string, options?: RequestInit) => Promise.resolve(new Response(
       options?.method === 'PATCH'

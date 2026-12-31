@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 
+import { contactPhoneHref } from '../../shared/contactPhone';
 import { ContactEmailSchema } from '../../shared/schemas/site';
 import type { SiteSettings } from '../../shared/schemas/site';
 import { getPublicCollections, getPublicServices } from './api';
@@ -10,11 +11,12 @@ export const studioLayout = siteProfile.home.layout === 'studio';
 
 /** Empty D1 strings explicitly remove a compiled contact. Never use admin credentials. */
 export function publicContact(settings?: SiteSettings) {
-  const email = (settings?.contactEmail ?? siteProfile.contact.email)?.trim() || null;
-  const number = (settings?.contactPhone ?? siteProfile.contact.phone)?.trim() || null;
+  const rawEmail = (settings?.contactEmail ?? siteProfile.contact.email)?.trim() || null;
+  const phone = (settings?.contactPhone ?? siteProfile.contact.phone)?.trim() || null;
+  const email = ContactEmailSchema.safeParse(rawEmail).success ? rawEmail : null;
+  const phoneHref = contactPhoneHref(phone);
   return {
-    email: ContactEmailSchema.safeParse(email).success ? email : null,
-    phone: number && /\d/u.test(number) ? number : null,
+    email, phone, phoneHref, reachable: Boolean(email || phoneHref),
     address: settings?.contactAddress ?? siteProfile.contact.address,
     serviceArea: settings?.serviceArea ?? siteProfile.contact.serviceArea,
   };
@@ -22,7 +24,7 @@ export function publicContact(settings?: SiteSettings) {
 
 export function showContact(settings?: SiteSettings) {
   const contact = publicContact(settings);
-  return !studioLayout || Boolean(contact.email || contact.phone);
+  return !studioLayout || contact.reachable;
 }
 
 /** Optional catalog reads only affect navigation. A failed directory cannot block the site. */

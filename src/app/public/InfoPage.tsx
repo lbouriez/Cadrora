@@ -23,7 +23,7 @@ export function DefaultPrivacyPage() {
   const { i18n, t } = useTranslation();
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, staleTime: 60_000 });
   const contact = publicContact(settings.data);
-  const canContactOperator = !siteProfile.demo.enabled && Boolean(contact.email || contact.phone);
+  const canContactOperator = !siteProfile.demo.enabled && contact.reachable;
   const sections = ['operator', 'overview', 'gallery', 'security', 'ai', 'analytics', 'retention', 'rights'] as const;
   return (
     <PublicLayout>
@@ -102,7 +102,7 @@ export function DefaultContactPage() {
       key: 'phone',
       label: t('gallery.contactPhone'),
       value: contact.phone,
-      href: `tel:${contact.phone.replace(/[^+\d]/g, '')}`,
+      href: contact.phoneHref,
     } : null,
     contact.address ? {
       key: 'address',

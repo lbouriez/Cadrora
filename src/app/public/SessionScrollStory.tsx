@@ -55,7 +55,7 @@ export function SessionScrollStory() {
       <PublicPageIntro eyebrow={settings.data?.siteName ?? siteProfile.siteName}
         title={t('gallery.heroTitle')} lead={settings.data?.siteCopy?.[language].description ?? t('gallery.heroLead')}>
         {services.usingFallback ? <p role="status">{t('gallery.sessionsUnavailable')}</p> : null}
-        {contact.email || contact.phone ? <Link className="button button--primary" to={localizedMarketingPath('/contact', language)}>
+        {contact.reachable ? <Link className="button button--primary" to={localizedMarketingPath('/contact', language)}>
           {t('gallery.contactCalloutAction')}
         </Link> : null}
       </PublicPageIntro>

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { contactPhoneHref } from '../../shared/contactPhone';
 import { AdminSiteSettingsSchema, ApiErrorSchema, LanguageSchema, ThemeModeSchema } from '../../shared/schemas';
 import type { AdminSiteSettings, ContactCopy, Language, UpdateSiteSettingsSchema } from '../../shared/schemas';
 import { Button, Input, MultiSelect, Select, Spinner } from '../components';
@@ -56,6 +57,7 @@ function SiteSettingsForm({ settings }: { settings: AdminSiteSettings }) {
   const [demo, setDemo] = useState<Partial<SiteSettingsFields>>({});
   const fields = readOnly ? { ...draft.fields, ...demo } : draft.fields;
   const { defaultLanguage, enabledLanguages, galleryDirectoryEnabled, contactCopy: contactText, siteCopy: siteCopyDraft } = fields;
+  const phoneAsText = fields.contactPhone.trim() && !contactPhoneHref(fields.contactPhone);
   const storageUsage = formatMediaStorage(settings.usage.storageBytes, i18n.language);
   const adminLanguage = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
   const primaryLanguage = enabledLanguages.includes(adminLanguage) ? adminLanguage : defaultLanguage;
@@ -265,7 +267,8 @@ function SiteSettingsForm({ settings }: { settings: AdminSiteSettings }) {
           <p className="field__hint">{t('admin.settings.contactCopy.hint')}</p>
           <div className="admin-settings-contact-grid">
             <Input label={t('admin.settings.contactEmail')} {...text('contactEmail')} type="email" />
-            <Input label={t('admin.settings.contactPhone')} maxLength={60} {...text('contactPhone')} type="tel" />
+            <Input label={t('admin.settings.contactPhone')} maxLength={60} {...text('contactPhone')} type="tel"
+              hint={t(phoneAsText ? 'admin.settings.contactPhoneAsText' : 'admin.settings.contactPhoneHint')} />
             <Input label={t('admin.settings.contactAddress')} maxLength={240} {...text('contactAddress')} />
             <Input hint={t('admin.settings.serviceAreaHint')} label={t('admin.settings.serviceArea')} maxLength={240} {...text('serviceArea')} placeholder={t('admin.settings.serviceAreaPlaceholder')} />
           </div>

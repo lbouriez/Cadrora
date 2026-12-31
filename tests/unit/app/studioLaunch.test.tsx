@@ -102,6 +102,17 @@ describe('Studio launch', () => {
     expect(showContact({ ...settings, contactPhone: '+1 514 555 0130' })).toBe(true);
   });
 
+  it('marks a telephone as ready only when it provides an actionable destination', () => {
+    const contactPhone = 'Téléphone disponible en 2027';
+    const saved = { ...settings, contactPhone };
+    const { rerender } = render(<MemoryRouter><StudioLaunch settings={saved} /></MemoryRouter>);
+    expect(screen.getByRole('link', { name: /courriel public/u })).toBeVisible();
+    expect(publicContact(saved)).toMatchObject({ phone: contactPhone, phoneHref: null, reachable: false });
+    expect(showContact(saved)).toBe(false);
+    rerender(<MemoryRouter><StudioLaunch settings={{ ...saved, contactPhone: '+1 514 555 0130 poste 34' }} /></MemoryRouter>);
+    expect(screen.getByRole('link', { name: /Vérifiez vos coordonnées/u })).toBeVisible();
+  });
+
   it('keeps only known Studio destinations while waiting for settings and photos', () => {
     const { container } = render(<MemoryRouter><SiteStartup /></MemoryRouter>);
     expect(Array.from(container.querySelectorAll('nav a'), link => link.getAttribute('href')))

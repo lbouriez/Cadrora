@@ -118,6 +118,17 @@ describe('compatible reads during a release', () => {
     expect(detail.current).toHaveProperty('revision', 1);
   });
 
+  it.each(['Téléphone disponible en 2027', '+33 (0)6 12 34 56 78', '+1 514 555 0130 poste 34'])(
+    'preserves the original phone field in both response formats for %s', async contactPhone => {
+      data.sqlite.prepare('UPDATE site_settings SET contact_phone=? WHERE id=1').run(contactPhone);
+      for (const path of ['site', 'admin/site']) {
+        const { original, current } = await pair(path);
+        expect(original).toMatchObject({ contactPhone });
+        expect(current).toMatchObject({ contactPhone });
+      }
+    },
+  );
+
   it('keeps contact wording editable and preserves both translations for an older settings form', async () => {
     const settings = {
       analyticsMeasurementId: null, siteName: 'Studio', contactEmail: 'hello@example.test',
