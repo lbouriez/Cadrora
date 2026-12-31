@@ -1,10 +1,10 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate } from 'react-router-dom';
 
 import { Button, InfiniteLoadMore, MotionReveal, Spinner } from '../components';
-import { getPublicGalleryIndex, getPublicSiteSettings } from './api';
+import { getPublicSiteSettings } from './api';
 import { PublicEventCards } from './PublicEventCards';
 import { PublicLayout } from './PublicLayout';
 import { PublicPageIntro } from './PublicPageIntro';
@@ -12,6 +12,7 @@ import { serviceText } from './serviceCatalog';
 import { ServicePhotoHeader } from './ServicePhotoHeader';
 import { showContact, studioLayout } from './studioLinks';
 import { siteProfile } from './siteProfile';
+import { useGalleryDirectory } from './useGalleryDirectory';
 import { usePublicServiceCatalog } from './usePublicServiceCatalog';
 import { localizedMarketingPath } from './localizedMarketingPath';
 import { SessionDetailsModal } from './SessionDetailsModal';
@@ -85,14 +86,7 @@ export function GalleriesPage() {
 
 export function DefaultGalleriesPage() {
   const { i18n, t } = useTranslation();
-  const events = useInfiniteQuery({
-    queryKey: ['public-gallery-index'],
-    queryFn: ({ pageParam }) => getPublicGalleryIndex(pageParam ?? undefined),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.nextCursor,
-  });
-  const publicGalleries = events.data?.pages.flatMap((page) => page.events) ?? [];
-  const protectedGalleries = events.data?.pages.flatMap((page) => page.protectedGalleries) ?? [];
+  const { events, publicGalleries, protectedGalleries } = useGalleryDirectory();
   return (
     <PublicLayout>
       <PublicPageIntro eyebrow={t('gallery.eventsPage.eyebrow')}
@@ -104,7 +98,7 @@ export function DefaultGalleriesPage() {
         </div>
         {events.isPending ? <Spinner label={t('gallery.loading')} /> : null}
         {events.isError && !events.data ? <p className="gallery-notice" role="status">{t('gallery.eventsUnavailable')}</p> : null}
-        {events.data && publicGalleries.length === 0 && protectedGalleries.length === 0 ? <p className="gallery-notice">{t('gallery.noEvents')}</p> : null}
+        {events.data && !events.hasNextPage && publicGalleries.length === 0 && protectedGalleries.length === 0 ? <p className="gallery-notice">{t('gallery.noEvents')}</p> : null}
         <PublicEventCards events={publicGalleries} language={i18n.language} protectedGalleries={protectedGalleries} />
         <InfiniteLoadMore error={events.isFetchNextPageError} errorLabel={t('gallery.moreGalleriesUnavailable')}
           hasMore={Boolean(events.hasNextPage)} loadLabel={t('gallery.loadMoreGalleries')}

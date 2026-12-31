@@ -1,6 +1,6 @@
 import { galleryDeadlineLabel } from '../../shared/galleryLifecycle';
 import { useDeadlineClock } from '../useDeadlineClock';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,12 +9,13 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BackLink, Button, FavoriteButton, IconButton, InfiniteLoadMore, InfoIcon, Input, ProgressivePhoto, RetouchButton, Spinner } from '../components';
 import { TurnstileChallenge } from '../security';
 import type { TurnstileChallengeHandle } from '../security';
-import { GalleryApiError, getProtectedGalleryPreview, getPublicEvent, getPublicPhotos, getPublicSiteSettings, setPhotoFavorite, setPhotoRetouchSelection, unlockEvent } from './api';
+import { GalleryApiError, getProtectedGalleryPreview, getPublicEvent, getPublicSiteSettings, setPhotoFavorite, setPhotoRetouchSelection, unlockEvent } from './api';
 import { localizedMarketingPath } from './localizedMarketingPath';
 import { galleryText } from './galleryText';
 import { getPublicGalleryConfiguration } from './config';
 import { galleryUnlockErrorKey, retryPublicGalleryRead } from './galleryErrors';
 import { readFaceSearchResults } from './faceSearchSession';
+import { useGalleryPhotos } from './useGalleryPhotos';
 import { useFaceSearchAccess } from './useFaceSearchAccess';
 import {
   choosePhotoDirectory,
@@ -141,20 +142,7 @@ export function GalleryPage() {
     enabled: event.error instanceof GalleryApiError && event.error.status === 401,
     retry: retryPublicGalleryRead,
   });
-  const photos = useInfiniteQuery({
-    queryKey: ['public-photos', slug],
-    queryFn: ({ pageParam }) => getPublicPhotos(slug, pageParam ?? undefined),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.nextCursor,
-    enabled: slug.length > 0,
-    retry: retryPublicGalleryRead,
-  });
-  useEffect(() => {
-    const loadedRevision = photos.data?.pages[0]?.eventRevision;
-    if (event.data && loadedRevision !== undefined && loadedRevision < event.data.revision && !photos.isFetching) {
-      void queryClient.invalidateQueries({ queryKey: ['public-photos', slug] });
-    }
-  }, [event.data, photos.data, photos.isFetching, queryClient, slug]);
+  const photos = useGalleryPhotos(slug, event.data?.revision);
   const boardEnabled = !!event.data?.selectionQuota && event.data.access === 'protected' && event.data.retouchSelectionEnabled;
   const controls = useSelection('guest', slug, boardEnabled && !event.isError && !photos.isError);
   const board = controls.board;

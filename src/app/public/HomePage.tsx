@@ -8,6 +8,7 @@ import { getPublicEvents, getPublicSiteSettings } from './api';
 import { DemoExperienceCards } from './DemoExperienceCards';
 import { FeaturedSites } from './FeaturedSites';
 import { FirstFrameReveal } from './FirstFrameReveal';
+import { useAvailableGalleries } from './useGalleryDirectory';
 import { PublicEventCards } from './PublicEventCards';
 import { PublicLayout } from './PublicLayout';
 import { serviceText } from './serviceCatalog';
@@ -56,9 +57,10 @@ export function DefaultHomePage() {
     ? `/e/${siteProfile.demo.publicGallerySlug}` : null;
   const showHomeGalleries = siteProfile.home.sections.includes('galleries') && galleryDirectoryEnabled && (settings.data?.homeGalleries.enabled ?? true);
   const events = useQuery({ queryKey: ['public-events'], queryFn: getPublicEvents, enabled: !settings.isPending && showHomeGalleries });
-  const stories = events.data?.filter(event => !product || !siteProfile.demo.enabled ||
+  const { publicGalleries } = useAvailableGalleries(events.data ?? []);
+  const stories = publicGalleries.filter(event => !product || !siteProfile.demo.enabled ||
     ![siteProfile.demo.publicGallerySlug, siteProfile.demo.privateGallerySlug, 'find-your-photos'].includes(event.slug));
-  const displayStories = showHomeGalleries && (!product || !siteProfile.demo.enabled || Boolean(stories?.length) || events.isError);
+  const displayStories = showHomeGalleries && (!product || !siteProfile.demo.enabled || Boolean(stories.length) || events.isError);
   const eligibleServices = services.cards.filter((card) => card.showOnHome);
   // Never truncate Home-only offers, custom sessions or the sole available list.
   const preview = (product || (studioLayout && services.usingFallback)) && settings.data?.sessionsPageEnabled === true
@@ -199,7 +201,7 @@ export function DefaultHomePage() {
             </div>
             {events.isPending ? <Spinner label={t('gallery.loading')} /> : null}
             {events.isError ? <p className="gallery-notice" role="status">{t('gallery.eventsUnavailable')}</p> : null}
-            {stories?.length === 0 ? <p className="gallery-notice">{t('gallery.noEvents')}</p> : null}
+            {events.data && stories.length === 0 ? <p className="gallery-notice">{t('gallery.noEvents')}</p> : null}
             <PublicEventCards events={stories} language={i18n.language} limit={settings.data?.homeGalleries.limit ?? 6} prioritizeFirstRow={false} />
           </MotionReveal> : null}
 

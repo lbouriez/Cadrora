@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next';
-import { useDeadlineClock } from '../useDeadlineClock';
 
 import type { ProtectedGalleryPreview, PublicEvent } from '../../shared/schemas/gallery';
 import { ProgressivePhoto } from '../components';
@@ -17,13 +16,7 @@ export function PublicEventCards({ events, language, limit, prioritizeFirstRow =
     ...(events ?? []).map((event) => ({ kind: 'public' as const, event, startsAt: event.startsAt, id: event.id })),
     ...protectedGalleries.map((gallery) => ({ kind: 'protected' as const, gallery, startsAt: gallery.startsAt, id: gallery.id })),
   ].sort((left, right) => right.startsAt.localeCompare(left.startsAt) || left.id.localeCompare(right.id));
-  const deadlines = cards.map((card) => {
-    const end = (card.kind === 'public' ? card.event : card.gallery).accessEndsAt;
-    return end ? Date.parse(end) : null;
-  });
-  const now = useDeadlineClock(deadlines);
-  const available = cards.filter((_, index) => (deadlines[index] ?? Infinity) > now);
-  const visibleCards = limit === undefined ? available : available.slice(0, limit);
+  const visibleCards = limit === undefined ? cards : cards.slice(0, limit);
   return (
     <div className="event-list">
       {visibleCards.map((card, index) => {

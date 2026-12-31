@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 
 import { ContactEmailSchema } from '../../shared/schemas/site';
 import type { SiteSettings } from '../../shared/schemas/site';
-import { getPublicCollections, getPublicGalleryIndex, getPublicServices } from './api';
+import { getPublicCollections, getPublicServices } from './api';
+import { useGalleryDirectory } from './useGalleryDirectory';
 import { siteProfile } from './siteProfile';
 
 export const studioLayout = siteProfile.home.layout === 'studio';
@@ -31,10 +32,7 @@ export function useStudioLinks(settings?: SiteSettings) {
     queryKey: ['public-portfolio'], queryFn: getPublicCollections, enabled: studioLayout,
     retry: false, retryOnMount: false, staleTime: 60_000,
   });
-  const galleries = useQuery({
-    queryKey: ['studio-directory'], queryFn: () => getPublicGalleryIndex(), enabled: studioLayout && directory,
-    retry: false, retryOnMount: false, staleTime: 60_000,
-  });
+  const { publicGalleries, protectedGalleries } = useGalleryDirectory(studioLayout && directory);
   const catalog = useQuery({
     queryKey: ['public-services'], queryFn: getPublicServices, enabled: studioLayout && settings?.sessionsPageEnabled === true,
     retry: false, retryOnMount: false, staleTime: 60_000,
@@ -44,7 +42,7 @@ export function useStudioLinks(settings?: SiteSettings) {
     work, about: settings?.aboutEnabled === true,
     contact: showContact(settings),
     portfolio: !studioLayout || work.length > 0,
-    galleries: directory && (!studioLayout || Boolean(galleries.data?.events.length || galleries.data?.protectedGalleries.length)),
+    galleries: directory && (!studioLayout || Boolean(publicGalleries.length || protectedGalleries.length)),
     sessions: settings?.sessionsPageEnabled === true && (!studioLayout || catalog.isError || Boolean(catalog.data?.some(card => card.enabled))),
   };
 }

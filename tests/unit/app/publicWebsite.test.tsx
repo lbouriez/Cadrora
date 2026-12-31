@@ -297,8 +297,12 @@ describe('public photographer website', () => {
     renderPage(<ContactPage />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Un exemple de page Contact.' })).toBeTruthy();
-    await waitFor(() => expect(screen.getByRole('link', { name: 'studio@runtime.example' })).toBeTruthy());
-    expect(screen.getByRole('link', { name: '+1 438 555-0199' })).toBeTruthy();
+    const email = await screen.findByText('studio@runtime.example', { selector: 'a' });
+    expect(email).toHaveRole('link');
+    expect(email).toHaveAccessibleName('studio@runtime.example');
+    expect(email).toHaveAttribute('href', 'mailto:studio@runtime.example');
+    const phone = screen.getByRole('link', { name: '+1 438 555-0199' });
+    expect(phone).toHaveAttribute('href', 'tel:+14385550199');
     expect(screen.getByText('456 rue du Studio, Québec')).toBeTruthy();
     expect(screen.getByText(/Cette démonstration utilise des coordonnées fictives/u)).toBeTruthy();
   });

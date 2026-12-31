@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +11,8 @@ import { homeHeroResources } from '../../../src/app/admin/homeHeroResources';
 import { serviceEditorResources } from '../../../src/app/admin/serviceEditorResources';
 import { i18n } from '../../../src/app/i18n';
 import { installPublicResources } from '../../../src/app/public/i18n';
-import { publicContact, showContact, studioActions } from '../../../src/app/public/studioLinks';
+import { publicContact, showContact, studioActions, useStudioLinks } from '../../../src/app/public/studioLinks';
+import { useGalleryDirectory } from '../../../src/app/public/useGalleryDirectory';
 import { AdminSiteSettingsSchema, HomeHeroCopySchema } from '../../../src/shared/schemas';
 
 vi.mock('../../../src/app/site/activeSite', async () => ({
@@ -35,7 +37,56 @@ beforeAll(() => {
     i18n.addResourceBundle(lang, 'translation', serviceEditorResources[lang], true, true);
   }
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+function studioDirectory() {
+  const client = new QueryClient();
+  client.setQueryData(['public-portfolio'], []);
+  client.setQueryData(['public-services'], []);
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return { client, wrapper };
+}
+const preview = {
+  id: 'private-story', slug: 'private-story', title: 'Portrait', description: null, service: null,
+  startsAt: '2026-01-01T00:00:00.000Z', createdAt: '2026-01-01T00:00:00.000Z',
+};
+
+describe('Studio gallery navigation', () => {
+  it('uses a single paginated read and follows the same publication and withdrawal invalidation as the directory', async () => {
+    const { client, wrapper } = studioDirectory();
+    let listed = false;
+    const fetchDirectory = vi.fn(() => Promise.resolve(Response.json({
+      events: [], protectedGalleries: listed ? [preview] : [], nextCursor: null,
+    })));
+    vi.stubGlobal('fetch', fetchDirectory);
+    const { result } = renderHook(() => ({
+      link: useStudioLinks(settings).galleries,
+      directory: useGalleryDirectory(),
+    }), { wrapper });
+    await waitFor(() => expect(result.current.directory.events.isSuccess).toBe(true));
+    expect(result.current.link).toBe(false);
+    for (const state of [true, false]) {
+      listed = state;
+      await act(async () => { await client.invalidateQueries({ queryKey: ['public-gallery-index'] }); });
+      await waitFor(() => expect(result.current.link).toBe(state));
+      expect(result.current.directory.protectedGalleries).toHaveLength(state ? 1 : 0);
+    }
+    expect(fetchDirectory).toHaveBeenCalledTimes(3);
+  });
+
+  it('removes the cached link at the last cutoff, even if the tab remains open', () => {
+    vi.useFakeTimers();
+    const { client, wrapper } = studioDirectory();
+    const accessEndsAt = new Date(Date.now() + 1000).toISOString();
+    client.setQueryData(['public-gallery-index'], { pageParams: [null], pages: [{
+      events: [], protectedGalleries: [{ ...preview, accessEndsAt }], nextCursor: null,
+    }] });
+    const { result } = renderHook(() => useStudioLinks(settings), { wrapper });
+    expect(result.current.galleries).toBe(true);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(result.current.galleries).toBe(false);
+  });
+});
 
 describe('Studio launch', () => {
   it('offers actionable setup tasks in both enabled languages and never takes an admin identity', () => {
