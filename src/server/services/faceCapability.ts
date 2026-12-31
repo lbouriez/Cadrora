@@ -1,9 +1,8 @@
+import { FACE_MODEL_MANIFEST } from '../../shared/faceModelManifest';
 import { FACE_VECTOR_DIMENSIONS } from './faceVectorSearch';
 
-export const MODEL_KEYS = new Map([
-  ['v1/face_detection_yunet_2023mar.onnx', 'models/v1/face_detection_yunet_2023mar.onnx'],
-  ['v1/face_recognition_sface_2021dec.onnx', 'models/v1/face_recognition_sface_2021dec.onnx'],
-]);
+const models = FACE_MODEL_MANIFEST.models.map(({ url, byteSize }) => ({ key: url.slice(1), byteSize }));
+export const MODEL_KEYS = new Map(models.map(({ key }) => [key.slice('models/'.length), key]));
 
 export function faceSearchConfigured(bindings: CloudflareBindings): boolean {
   return Boolean(bindings.MODELS_BUCKET && bindings.FACE_INDEX && bindings.TURNSTILE_SECRET_KEY);
@@ -16,11 +15,11 @@ export async function faceSearchProvider(bindings: CloudflareBindings) {
   const index = bindings.FACE_INDEX;
   if (!bucket || !index || !faceSearchConfigured(bindings)) return disabled;
   try {
-    const [description, models] = await Promise.all([
+    const [description, validSizes] = await Promise.all([
       index.describe(),
-      Promise.all([...MODEL_KEYS.values()].map((key) => bucket.head(key))),
+      Promise.all(models.map(async ({ key, byteSize }) => (await bucket.head(key))?.size === byteSize)),
     ]);
-    if (!models.every((item) => item && item.size > 0)) return disabled;
+    if (!validSizes.every(Boolean)) return disabled;
     // Cloudflare's v2 binding reports dimensions/vectorCount directly. Older
     // local bindings report config.dimensions/vectorsCount.
     const details = description as VectorizeIndexDetails | VectorizeIndexInfo;

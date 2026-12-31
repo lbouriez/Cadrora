@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { PreviousGalleries, PreviousGallery, PreviousPreview } from '../../../shared/schemas/previous';
 import { CURRENT_FORMAT, FORMAT_HEADER } from '../../../shared/responseFormat';
+import { optionalRead } from '../../http/optionalRead';
 import { forReader } from '../../http/responseFormat';
 import { ApiException } from '../../../shared/errors/ApiError';
 import type { Event, EventGrant } from '../../../shared/schemas';
@@ -187,8 +188,12 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
     const detail = toPublicEvent(event, cover?.revision ?? null);
     if (event.faceSearchEnabled && faceSearchConfigured(context.env)) {
       applyCachePolicy(context, 'event-protected');
-      const index = await activeFaceIndex(context.env.DB, event.id, new Date().toISOString()).catch(() => null);
-      if (index && (await faceSearchProvider(context.env)).populated) {
+      const index = await optionalRead(async (signal) => {
+        const active = await activeFaceIndex(context.env.DB, event.id, new Date().toISOString());
+        if (!active || signal.aborted) return null;
+        return (await faceSearchProvider(context.env)).populated ? active : null;
+      });
+      if (index && (!index.expires_at || Date.parse(index.expires_at) > Date.now())) {
         detail.faceSearchEnabled = true;
         detail.nearbySearchEnabled = event.nearbySearchEnabled;
         if (index.expires_at) detail.faceSearchExpiresAt = index.expires_at;
