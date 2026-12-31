@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { buildStudio, createGallery, importBatch, openStudio, publish, request, visit } from './studio.mjs';
+import { buildStudio, createGallery, importBatch, journalCounts, openStudio, publish, request, visit } from './studio.mjs';
 
 const ACCESS_QUERY = `SELECT e.access, c.access_version, e.show_on_gallery_page, e.visibility
   FROM events e LEFT JOIN event_credentials c ON c.event_id=e.id WHERE e.id=?`;
@@ -43,6 +43,7 @@ async function deliver(studio, owner, { mode, password }) {
   assert.equal(first.body.photos.length, 1);
   const access = await studio.db.prepare(ACCESS_QUERY).bind(gallery.id).first();
   await importBatch(owner, 1, 2);
+  assert.deepEqual(await journalCounts(owner), [0, 0, 0]);
   const ready = (await request(owner, panel)).body;
   assert.deepEqual([ready.readyPhotos, ready.publishedPhotos], [2, 1]);
   const add = owner.locator('.publish-panel__additions button');

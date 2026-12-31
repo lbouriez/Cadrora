@@ -133,10 +133,9 @@ export async function createGallery(owner, { title, password, listed, downloads 
   return gallery;
 }
 
-export async function importBatch(owner, count, start = 1) {
+export async function selectFiles(owner, count, start = 1) {
   const input = owner.locator('.admin-import input[type=file]:enabled').first();
   await input.waitFor({ state: 'attached' });
-  const complete = owner.waitForResponse((r) => r.url().endsWith('/finalize') && r.request().method() === 'POST', { timeout: 120_000 });
   // Construct the files inside Chromium. Large batches must not allocate a duplicate buffer in Node.
   await input.evaluate(async (element, { count, start }) => {
     const files = new DataTransfer();
@@ -156,12 +155,35 @@ export async function importBatch(owner, count, start = 1) {
     element.files = files.files;
     element.dispatchEvent(new Event('change', { bubbles: true }));
   }, { count, start }, { timeout: 300_000 });
-  assert.equal((await complete).status(), 200, 'Finalize first photograph');
+}
+
+export async function importBatch(owner, count, start = 1) {
+  const [complete] = await Promise.all([
+    owner.waitForResponse((r) => r.url().endsWith('/finalize') && r.request().method() === 'POST', { timeout: 600_000 }),
+    selectFiles(owner, count, start),
+  ]);
+  assert.equal(complete.status(), 200, 'Finalize first photograph');
   await owner.waitForFunction((n) => {
     const progress = document.querySelector('.admin-import__progress p')?.textContent;
-    return progress === n + '/' + n || document.querySelector('.admin-import [role="alert"]');
+    return (progress === n + '/' + n && document.querySelector('.admin-import input[type=file]:enabled')) ||
+      document.querySelector('.admin-import [role="alert"]');
   }, count, { timeout: 3_600_000 });
   assert.equal(await owner.locator('.admin-import__progress p').first().textContent(), count + '/' + count);
+}
+
+export async function journalCounts(page) {
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cadrora-import-journal');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const database = open.result;
+      const stores = ['jobs', 'chunks', 'files'];
+      const tx = database.transaction(stores, 'readonly');
+      const counts = stores.map((store) => tx.objectStore(store).count());
+      tx.oncomplete = () => { database.close(); resolve(counts.map((request) => request.result)); };
+      tx.onabort = () => reject(tx.error);
+    };
+  }));
 }
 
 export async function publish(owner, state) {

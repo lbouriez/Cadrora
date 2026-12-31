@@ -25,6 +25,8 @@
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:install": "playwright install chromium",
+    "test:recovery": "node --experimental-strip-types tests/integration/recovery.mjs",
+    "test:volume": "node --experimental-strip-types tests/integration/volume.mjs",
     "test:studio": "node --experimental-strip-types tests/integration/delivery.mjs",
     "test:watch": "vitest",
     "typecheck": "tsc -b"
