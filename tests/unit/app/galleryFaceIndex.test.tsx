@@ -74,6 +74,35 @@ function mount(readOnly = false) {
 }
 
 describe('manual portrait indexing', () => {
+  it('refreshes a recently completed index on return from import and scans only the addition with the existing expiry', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false } } });
+    const expiry = new Date(Date.now() + 86_400_000).toISOString();
+    const ready: AdminFaceIndex = { ...initial, state: 'ready', scanned: 1, publishedFaces: 1,
+      storedFaces: 1, candidates: [], expiresAt: expiry };
+    client.setQueryData(['admin-face-index', gallery.id, true], ready);
+    const pending: AdminFaceIndex = { ...ready, state: 'pending', total: 2, candidates: [{ id: 'photo-2', revision: 0 }] };
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(Response.json(pending))
+      .mockResolvedValueOnce(new Response('second prepared photo'))
+      .mockResolvedValueOnce(Response.json({ photoId: 'photo-2', indexed: 1 }))
+      .mockImplementation(() => Promise.resolve(Response.json({ ...ready, scanned: 2, total: 2, storedFaces: 2 })));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<QueryClientProvider client={client}>
+      <AdminAccessProvider readOnly={false}><GalleryFaceIndexPanel event={{ ...gallery, photoCount: 2 }} /></AdminAccessProvider>
+    </QueryClientProvider>);
+    expect(await screen.findByText(/1 of 2 photos scanned/)).toBeVisible();
+    expect(screen.queryByLabelText('Index duration in days')).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText(/I have informed/));
+    fireEvent.click(screen.getByText('Continue indexing'));
+    expect(await screen.findByText(/2 of 2 photos scanned/)).toBeVisible();
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/v1/admin/galleries/event-1/face-index/photos/photo-2');
+    const writes = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.[0]).toBe('/api/v1/admin/photos/photo-2/faces');
+    expect(JSON.parse(writes[0]?.[1]?.body as string)).toMatchObject({ expiresAt: expiry, revision: 0 });
+  });
+
   it('offers indexing immediately after the owner saves the opt-in', async () => {
     const calls = backend();
     calls.mockResolvedValueOnce(Response.json({ ...initial, state: 'disabled', candidates: [] }));

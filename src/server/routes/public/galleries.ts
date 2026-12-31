@@ -26,7 +26,7 @@ import { applyCachePolicy, galleryCachePolicy } from '../../middleware/cacheHead
 import { hasSameOrigin } from '../../middleware/adminCsrf';
 import { currentAccessVersion, hasCurrentEventAccess } from './access';
 import { isShowcasePrivateEventPassword, verifyEventPasswordDetailed } from './credentials';
-import { galleryOpenSql } from '../../repositories/galleryLifecycle';
+import { galleryOpenSql, photoUpdatedAtSql } from '../../repositories/galleryLifecycle';
 import { activeFaceIndex } from '../../repositories/activeFaceIndex';
 import { faceSearchConfigured, faceSearchProvider } from '../../services/faceCapability';
 import { deadlineFields, eventFromRow, findEvent, isEventAvailable, photosFromRows, toPublicEvent } from './data';
@@ -299,7 +299,7 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
     const accessVersion = context.get('auth').eventGrant?.accessVersion;
     if (!accessVersion) throw await eventAccessError(context, event);
     const row = await context.env.DB.prepare(
-      `UPDATE photos SET liked = ?1, updated_at = ?2
+      `UPDATE photos SET liked = ?1, updated_at = ${photoUpdatedAtSql('?2')}
        WHERE id = ?3 AND event_id = ?4 AND state = 'published'
          AND EXISTS (SELECT 1 FROM event_credentials WHERE event_id = ?4 AND access_version = ?5)
          AND EXISTS (SELECT 1 FROM events WHERE id = ?4 AND access = 'protected'
@@ -328,7 +328,7 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
     const accessVersion = context.get('auth').eventGrant?.accessVersion;
     if (!accessVersion) throw await eventAccessError(context, event);
     const row = await context.env.DB.prepare(
-      `UPDATE photos SET selected_for_retouch = ?1, updated_at = ?2
+      `UPDATE photos SET selected_for_retouch = ?1, updated_at = ${photoUpdatedAtSql('?2')}
        WHERE id = ?3 AND event_id = ?4 AND state = 'published'
          AND EXISTS (SELECT 1 FROM event_credentials WHERE event_id = ?4 AND access_version = ?5)
          AND EXISTS (SELECT 1 FROM events WHERE id = ?4 AND access = 'protected'

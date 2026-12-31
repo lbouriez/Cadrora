@@ -7,6 +7,8 @@ import { errorBoundary } from '../../../src/server/middleware/errorBoundary';
 import { requestId } from '../../../src/server/middleware/requestId';
 import { D1FaceSearchRepository } from '../../../src/server/repositories/faceSearchRepository';
 import { D1MaintenanceRepository } from '../../../src/server/repositories/maintenanceRepository';
+import { D1PublicationRepository } from '../../../src/server/repositories/publicationRepository';
+import { D1SharedSelection } from '../../../src/server/repositories/sharedSelection';
 import { createAdminEventRoutes } from '../../../src/server/routes/admin/galleries';
 import { registerFaceModelRoutes } from '../../../src/server/routes/faceModels';
 import { enqueueExpiredFacePurges, registerFaceSearchRoutes } from '../../../src/server/routes/faceSearch';
@@ -39,17 +41,30 @@ function application(enabled = true, access: 'read-only' | 'manage' = 'manage', 
   const ids = new Set<string>();
   const get = vi.fn().mockImplementation(() => Promise.resolve({ body: new Response('prepared').body }));
   const head = vi.fn().mockResolvedValue({ size: 123 });
-  const upsert = vi.fn((items: { id: string }[]) => {
+  const persist = (items: { id: string }[]) => {
     for (const item of items) ids.add(item.id);
     return Promise.resolve({ mutationId: 'synthetic' });
-  });
+  };
+  const upsert = vi.fn(persist);
+  const deleteMany = vi.fn((values: string[]) => { values.forEach((id) => ids.delete(id)); return Promise.resolve(); });
+  const delayNextWrite = () => {
+    let signal!: () => void;
+    let release!: () => void;
+    const started = new Promise<void>((resolve) => { signal = resolve; });
+    const delayed = new Promise<void>((resolve) => { release = resolve; });
+    upsert.mockImplementationOnce((items) => {
+      signal();
+      return delayed.then(() => persist(items));
+    });
+    return { started, release };
+  };
   const query = vi.fn(() => Promise.resolve({ count: ids.size, matches: [...ids].map((id) => ({ id, score: 0.9 })) }));
   const bindings = {
     DB: data.db, TURNSTILE_SECRET_KEY: 'synthetic', MEDIA_BUCKET: { get },
     MAX_TOTAL_FACES: '1000', MAX_FACES_PER_EVENT: '1000', MAX_STORAGE_BYTES: '9900000000',
     ...(enabled ? {
       MODELS_BUCKET: { head },
-      FACE_INDEX: { describe: () => Promise.resolve({ dimensions: 128, vectorCount: ids.size }), upsert, query },
+      FACE_INDEX: { describe: () => Promise.resolve({ dimensions: 128, vectorCount: ids.size }), upsert, query, deleteByIds: deleteMany },
     } : {}),
   };
   app.onError(errorBoundary);
@@ -68,16 +83,76 @@ function application(enabled = true, access: 'read-only' | 'manage' = 'manage', 
   const request = (path: string, body?: object) =>
     app.request(path, body ? { method: path === owner ? 'PATCH' : 'POST', body: JSON.stringify(body) } : {}, bindings);
   const details = async () => (await request(gallery)).json();
+  const choose = (path: string, body: object) => app.request(gallery + path, {
+    method: 'PUT', headers: { Origin: 'http://localhost' }, body: JSON.stringify(body),
+  }, bindings);
   const status = async () => AdminFaceIndexSchema.parse(await (await request(progress)).json());
-  const deleteMany = vi.fn((values: string[]) => { values.forEach((id) => ids.delete(id)); return Promise.resolve(); });
   const runner = new MaintenanceRunner({
     now: () => new Date(), repository: new D1MaintenanceRepository(data.db),
     storage: { deleteMany: vi.fn(), get: vi.fn() }, vectors: { deleteMany },
   });
-  return { ids, upsert, query, request, status, details, get, head, runner, deleteMany };
+  return { ids, upsert, query, request, choose, status, details, get, head, runner, deleteMany, delayNextWrite };
 }
 
 describe('owner-triggered gallery index', () => {
+  it('keeps the first index live and the new photo lease intact across publication and guest choices', async () => {
+    const { sqlite, db } = data;
+    sqlite.exec(`UPDATE events SET access = 'protected';
+      INSERT INTO event_credentials VALUES ('event-1', 'synthetic', 2, '2030-03-09T00:00:00Z');`);
+    const { request, choose, status, details, ids, delayNextWrite, deleteMany } = application(true, 'manage', true);
+    expect((await request(save, payload)).status).toBe(200);
+    sqlite.exec(`INSERT INTO imports (id, event_id, state, total_photos, completed_photos, created_at, updated_at)
+      SELECT 'import-2', event_id, 'completed', 1, 1, created_at, updated_at FROM imports;
+      INSERT INTO photos (id,event_id,import_id,filename,content_type,width,height,sort_key,revision,state,face_state,created_at,updated_at)
+      SELECT 'photo-2',event_id,'import-2','second.jpg',content_type,width,height,'2',0,'variants_ready','disabled',created_at,updated_at FROM photos;`);
+    expect(await status()).toMatchObject({ state: 'pending', scanned: 1, total: 2, expiresAt,
+      candidates: [{ id: 'photo-2', revision: 0 }] });
+    const { started, release } = delayNextWrite();
+    const saving = request('/api/v1/admin/photos/photo-2/faces', { ...payload, revision: 0 });
+    await started;
+    vi.setSystemTime(Date.now() + 1000);
+    const publication = new D1PublicationRepository(db);
+    expect(await publication.updatePublication('event-1', 'published', new Date().toISOString(),
+      { totalPhotos: 2, publishedPhotos: 1 })).toMatchObject({ status: 'updated', summary: { publishedPhotos: 2 } });
+    expect(await details()).toMatchObject({ faceSearchEnabled: true, faceSearchExpiresAt: expiresAt });
+    expect((await choose('/photos/photo-2/favorite', { liked: true })).status).toBe(200);
+    expect((await choose('/photos/photo-2/retouch-selection', { selected: true })).status).toBe(200);
+    const selection = new D1SharedSelection(db);
+    const before = await selection.read('event-1');
+    const board = await selection.ownerUpdate('event-1', {
+      action: 'configure', quota: 1, eventRevision: before.eventRevision, revision: before.revision,
+    });
+    await selection.guestUpdate('event-1', 2, { action: 'note', photoId: 'photo-2', note: 'Crop',
+      eventRevision: board.eventRevision, revision: board.revision });
+    expect(sqlite.prepare("SELECT liked, selected_for_retouch, selection_note, face_state, updated_at FROM photos WHERE id = 'photo-2'").get())
+      .toMatchObject({ liked: 1, selected_for_retouch: 1, selection_note: 'Crop', face_state: 'indexing', updated_at: now });
+    expect(await publication.deletePhoto('photo-2', new Date().toISOString())).toBe(false);
+    release();
+    expect((await saving).status).toBe(200);
+    expect(await status()).toMatchObject({ state: 'ready', scanned: 2, publishedFaces: 2, expiresAt });
+    expect(ids.size).toBe(2);
+    expect(deleteMany).not.toHaveBeenCalled();
+    expect((await choose('/photos/photo-2/favorite', { liked: false })).status).toBe(200);
+    expect(sqlite.prepare("SELECT updated_at FROM photos WHERE id = 'photo-2'").get()?.updated_at).toBe(new Date().toISOString());
+  });
+
+  it('compensates a late provider write after a full purge wins the lease', async () => {
+    const { request, details, status, ids, runner, deleteMany, delayNextWrite } = application();
+    const { started, release } = delayNextWrite();
+    const saving = request(save, payload);
+    await started;
+    vi.setSystemTime(Date.now() + 1000);
+    expect((await request(owner + '/purge-faces', {})).status).toBe(202);
+    expect((await request(owner, { faceSearchEnabled: true })).status).toBe(409);
+    expect(await runner.run()).toBe(1);
+    release();
+    expect((await saving).status).toBe(409);
+    expect(deleteMany).toHaveBeenCalledTimes(2);
+    expect(ids.size).toBe(0);
+    expect(await status()).toMatchObject({ state: 'disabled', storedFaces: 0, purge: 'completed' });
+    expect(await details()).toMatchObject({ faceSearchEnabled: false });
+  });
+
   it('requires new owner action to reindex an isolated restored protected gallery', async () => {
     data.sqlite.exec(`UPDATE events SET access = 'protected', face_search_enabled = 0, nearby_search_enabled = 0;
       UPDATE photos SET face_state = 'disabled';

@@ -1,6 +1,6 @@
 import { ApiException } from '../../shared/errors/ApiError';
 import { SharedSelectionSchema, type AdminSelectionUpdate, type SelectionUpdate, type SharedSelection } from '../../shared/schemas/selection';
-import { galleryOpenSql } from './galleryLifecycle';
+import { galleryOpenSql, photoUpdatedAtSql } from './galleryLifecycle';
 
 interface SelectionRow {
   event_revision: number;
@@ -91,7 +91,7 @@ export class D1SharedSelection {
       const guard = note ? 'selected_for_retouch = 1' : `selected_for_retouch != ?6 AND
         (?6 = 0 OR (${selectedCount}) < e.selection_quota)`;
       statements.push(
-        this.db.prepare(`UPDATE photos SET ${fields}, updated_at = ?8
+        this.db.prepare(`UPDATE photos SET ${fields}, updated_at = ${photoUpdatedAtSql('?8')}
           WHERE id = ?7 AND event_id = ?1 AND state = 'published'
             AND EXISTS (SELECT 1 FROM events e WHERE ${condition} AND ${guard})`)
           .bind(...input, note ? data.note : Number(data.selected), data.photoId, iso),

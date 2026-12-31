@@ -25,6 +25,8 @@ export function GalleryFaceIndexPanel({ event }: { event: AdminEvent }) {
     queryKey: ['admin-face-index', event.id, event.faceSearchEnabled],
     queryFn: ({ signal }) => getOwnerFaceIndex(event.id, signal),
     enabled: !readOnly && (event.faceSearchEnabled || event.faceSearchAvailable !== undefined),
+    // A short import can finish while the previous index is still in the query cache.
+    refetchOnMount: 'always',
     retry: false,
     refetchInterval: ({ state }) => {
       if (state.error || !state.data) return false;
@@ -71,7 +73,8 @@ export function GalleryFaceIndexPanel({ event }: { event: AdminEvent }) {
   if (!event.faceSearchEnabled && (!status || (!status.storedFaces && status.purge === 'idle'))) return null;
   const demo = readOnly || status?.source === 'demo';
   const expired = (deadline !== null && now >= deadline) || Boolean(status?.expiresAt && now >= expires);
-  const available = status && !demo && !expired && event.faceSearchEnabled && status.state === 'pending' && status.candidates.length > 0;
+  const available = status && !demo && !expired && !index.isFetching && !index.isError
+    && event.faceSearchEnabled && status.state === 'pending' && status.candidates.length > 0;
   const currentProgress = progress ?? status;
   return <section aria-labelledby="face-index-heading" className="admin-card admin-face-index" id="face-index" ref={panel} tabIndex={-1}>
     <h2 className="admin-card__title" id="face-index-heading">{t('admin.faceIndex.title')}</h2>
