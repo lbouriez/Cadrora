@@ -2,7 +2,6 @@ import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { availableProfiles, createStudioProfile } from './siteProfile.mjs';
 import { readDeployments, setupCommitMessage, validateDeployment, workflowFile } from './deploymentConfig.mjs';
 import { validateSavedCredentials, validateTurnstileKeys } from './instancePreflight.mjs';
@@ -431,7 +430,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
   return { inspect, prepare, configure, publish, status, retry, settings, refresh };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (import.meta.main) {
   const [action, requestPath, resultPath] = process.argv.slice(2);
   try {
     const request = JSON.parse(readFileSync(requestPath, 'utf8'));

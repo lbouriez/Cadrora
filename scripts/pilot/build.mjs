@@ -1,6 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { pilotModel } from './metrics.mjs';
 import { worksheet } from './worksheet.mjs';
 
@@ -20,7 +19,7 @@ export async function pilotDocument() {
 </script></body></html>`;
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+if (import.meta.main) {
   const dir = resolve('.artifacts', 'pilot');
   await mkdir(dir, { recursive: true });
   const path = join(dir, 'Cadrora.html');

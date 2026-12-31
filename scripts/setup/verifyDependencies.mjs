@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const sameMap = (left = {}, right = {}) => object(left) && object(right)
@@ -92,6 +91,6 @@ export function verifyInstalledDependencies(root, platform = process.platform, a
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   process.exitCode = process.argv[2] && verifyInstalledDependencies(process.argv[2]) ? 0 : 1;
 }

@@ -1,8 +1,7 @@
 import { spawn } from 'node:child_process';
 import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
-import { fileURLToPath } from 'node:url';
 
 const progressCodes = new Set(['resources', 'build', 'database', 'models', 'publish']);
 const privateName = /TOKEN|SECRET|PASSWORD|PEPPER|API_KEY|PRIVATE_KEY|AUTHORIZATION/iu;
@@ -111,7 +110,7 @@ export async function runLogged({ logPath, privateDirectory, command, args, cwd 
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [logPath, privateDirectory, command, ...args] = process.argv.slice(2);
   // Keep the native exit code, including Windows npm EBUSY/EPERM values.
   process.exitCode = await runLogged({ logPath, privateDirectory, command, args });

@@ -1,6 +1,5 @@
 import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
 import { assertSiteTarget } from '../instances/instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
 
@@ -68,7 +67,7 @@ export function validateWorkflowEnvironment(root, env) {
   return config;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (import.meta.main) {
   const root = process.cwd();
   if (process.argv[2] === 'matrix') {
     const pushMessage = process.env.GITHUB_EVENT_NAME === 'push'

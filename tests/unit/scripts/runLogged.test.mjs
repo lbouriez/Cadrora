@@ -1,6 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createRedactor, runLogged } from '../../../scripts/setup/runLogged.mjs';
 
@@ -71,6 +72,16 @@ describe('guided installer command logs', () => {
     expect(redact('private-generated-value')).toBe('[REDACTED]');
     expect(redact('Authorization: Bearer unrecognized-value')).not.toContain('unrecognized-value');
     expect(redact('TURNSTILE_SECRET_KEY=unrecognized-value')).not.toContain('unrecognized-value');
+  });
+
+  it('runs the real command through a checkout junction and propagates its exit status', () => {
+    const { directory, options } = fixture("console.error('linked checkout'); process.exitCode = 42;");
+    const link = join(directory, 'linked checkout');
+    symlinkSync(resolve('scripts/setup'), link, 'junction');
+    const result = spawnSync(process.execPath, [join(link, 'runLogged.mjs'), options.logPath, directory,
+      options.command, ...options.args], { cwd: directory, encoding: 'utf8' });
+    expect(result.status, result.stderr).toBe(42);
+    expect(readFileSync(options.logPath, 'utf8')).toContain('[stderr] linked checkout');
   });
 
   it('drains both streams without flooding the console and preserves command failure', async () => {

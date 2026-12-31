@@ -82,6 +82,14 @@ metadata requires verifying the bytes again. A changed immutable object or
 a failed download stops publication. The showcase also prepares its demo
 models before D1 migration.
 
+## Entry points
+
+On the supported Node releases, use `import.meta.main` for scripts that are
+also imported by other commands or tests. A link or Windows junction can
+give the command line and the module different path names. Comparing those
+strings can silently skip a check or return success without running a child
+process. A linked-checkout test verifies the child output and failure code.
+
 ## Verified output and live version
 
 The selected profile is built once per workflow. Prepare its public Worker

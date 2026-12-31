@@ -1,8 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
 import { buildEnvironment } from '../release/buildEnvironment.mjs';
 import { featureFlagVars } from '../config/featureFlags.mjs';
 import { loadSiteProfile, profileWorkerVars } from '../sites/loadProfile.mjs';
@@ -100,7 +99,7 @@ export async function applyBuiltWorker(root, config, projectRootFromConfig) {
   config.rules = built.rules;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (import.meta.main) {
   const target = parseInstanceArguments(['--instance', process.env.CADRORA_INSTANCE, '--hostname', process.env.CADRORA_HOSTNAME, '--confirm']);
   const site = loadSiteProfile(process.env.CADRORA_SITE);
   const release = await prepareArtifact(process.cwd(), target, site, process.env.CADRORA_FACE_SEARCH !== 'false');

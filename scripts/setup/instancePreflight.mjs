@@ -1,7 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { inspectResources } from '../instances/resources.mjs';
 import { inspectHostname } from '../instances/domain.mjs';
 import { checkInstanceUpgrade } from '../release/migrationSafety.mjs';
@@ -65,7 +64,7 @@ export async function checkInstallation({ target, environment = process.env, wor
   return { host, plan };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (import.meta.main) {
   try {
     const { host, plan } = await checkInstallation({ target: parseInstanceArguments(process.argv.slice(2)) });
     process.stdout.write('CADRORA_PROGRESS:target:' + (host.domainId ? 'attached' : 'free') + ':' + (plan.fresh ? 'create' : 'reuse') + ':' + String(plan.faces) + '\n');

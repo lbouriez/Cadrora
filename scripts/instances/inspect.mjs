@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { inspectHostname } from './domain.mjs';
 import { assertSiteTarget, instanceResourceNames, instanceWranglerConfig, parseInstanceArguments } from './instanceConfig.mjs';
 import { inspectResources } from './resources.mjs';
@@ -23,7 +23,7 @@ export async function inspectInstance(target, auth, siteId, root) {
   return path;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (import.meta.main) {
   try {
     const auth = { accountId: process.env.CLOUDFLARE_ACCOUNT_ID, token: process.env.CLOUDFLARE_API_TOKEN };
     const path = await inspectInstance(parseInstanceArguments(process.argv.slice(2)), auth,
