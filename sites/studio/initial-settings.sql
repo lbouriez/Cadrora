@@ -4,7 +4,8 @@ UPDATE site_services
 SET show_on_home = CASE WHEN id IN ('wedding', 'family', 'portrait') THEN 1 ELSE 0 END
 WHERE id IN ('wedding','family','brand','corporate','children','maternity','portrait','couples')
   AND EXISTS (SELECT 1 FROM site_settings
-    WHERE id = 1 AND site_name = 'Cadrora' AND updated_at = '2026-09-20T00:00:00.000Z')
+    WHERE id = 1 AND site_name = 'Cadrora' AND default_language = 'fr'
+      AND updated_at = '2026-09-20T00:00:00.000Z')
   AND (SELECT COUNT(*) FROM site_services
     WHERE id NOT IN ('home-hero','about-hero')) = 8
   AND (SELECT COUNT(*) FROM site_services
@@ -16,7 +17,8 @@ WHERE id IN ('wedding','family','brand','corporate','children','maternity','port
 -- Seed a new standalone site only while the migration-002 singleton is untouched.
 UPDATE site_settings
 SET site_name = 'Studio photo', default_language = 'fr', updated_at = '2026-09-26T00:00:00.000Z'
-WHERE id = 1 AND site_name = 'Cadrora' AND updated_at = '2026-09-20T00:00:00.000Z';
+WHERE id = 1 AND site_name = 'Cadrora' AND default_language = 'fr'
+  AND updated_at = '2026-09-20T00:00:00.000Z';
 
 UPDATE site_settings
 SET site_copy = json_object(

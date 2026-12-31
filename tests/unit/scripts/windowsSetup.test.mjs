@@ -42,6 +42,11 @@ describe('Windows guided setup', () => {
     ['PowerShell 7', join(process.env.ProgramFiles ?? 'C:/Program Files', 'PowerShell/7/pwsh.exe')],
   ];
   for (const [name, shell] of shells) {
+    it.skipIf(process.platform !== 'win32' || !existsSync(shell))(`checks legacy keys before replacing an expired token in ${name}`, () => {
+      const output = execFileSync(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'tests/scripts/windowsLegacyKeys.ps1'],
+        { encoding: 'utf8', timeout: 60_000 });
+      expect(output).toContain('Legacy key checks passed');
+    }, 65_000);
     it.skipIf(process.platform !== 'win32' || !existsSync(shell))(`separates temporary widget tokens in ${name}`, () => {
       const output = execFileSync(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'tests/scripts/windowsPermissions.ps1'],
         { encoding: 'utf8', timeout: 20_000 });

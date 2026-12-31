@@ -722,6 +722,13 @@ function Invoke-CadroraSetup {
         Write-SetupText (Get-SetupText 'recoveryHint')
         $domainUrl = "https://dash.cloudflare.com/$account/domains/overview"
         $cloud.Token = Restore-SetupPrivateValue 'token'
+        $cloud.SiteKey = Get-SetupAnswer 'siteKey'
+        $cloud.Turnstile = Restore-SetupPrivateValue 'turnstile'
+        if ($useGitHub) {
+            # The original token can still prove the saved aggregate even
+            # after expiry. Reconcile before any prompt can overwrite it.
+            Invoke-SetupGitHubPublication $Root $node $cloud $instance $hostname -CheckLegacyKeysOnly
+        }
         if (-not $cloud.Token -or $ReplaceToken) {
             if (-not (Test-SetupCompleted 'domain-guide' 'user-confirmed')) {
                 Set-SetupStep 'domain-guide' 'running'
@@ -738,8 +745,6 @@ function Invoke-CadroraSetup {
             if (-not (Wait-SetupBrowserStep (Get-SetupText 'r2Step') $r2Url)) { return }
         }
         if (-not (Confirm-SetupCloudflareStep 'r2' $cloud $hostname $r2Url)) { return }
-        $cloud.SiteKey = Get-SetupAnswer 'siteKey'
-        $cloud.Turnstile = Restore-SetupPrivateValue 'turnstile'
         if (-not $cloud.SiteKey -or -not $cloud.Turnstile) {
             if (-not (Read-SetupTurnstile $cloud $hostname $instance)) { return }
         }

@@ -180,11 +180,18 @@ stop without overwriting the saved document. The checkout-wide setup lock preven
 two assistants from sharing build/dependency files simultaneously.
 
 For a Cloudflare token replacement, synchronize the checked-out branch with
-GitHub, then run the wizard with `-ReplaceToken`. On a legacy installation,
-run once with the original settings first to record per-key fingerprints.
+GitHub, then run the wizard with `-ReplaceToken`. Keep the original private
+setup files under the same Windows identity. For older installations, the
+wizard compares the saved keys with their original combined fingerprint,
+the GitHub secret update times and the public Turnstile key **before** asking
+for a replacement. This read-only GitHub check also works if the saved API
+token has expired. If the files are incomplete or any value has changed,
+restore the original files from your private backup and review the remote
+configuration before continuing.
 After the current run finishes, the assistant checks each local key separately
 against its saved fingerprint and each GitHub timestamp against its receipt.
-A token change sends only that token. A concurrent change, missing secret,
+A token change sends only that token. It cannot turn GitHub Actions or
+`CADRORA_DEPLOY_ENABLED` back on. A concurrent change, missing secret,
 unconfirmed write or administrator credential change needs an owner review.
 
 The assistant also reads the public `VITE_TURNSTILE_SITE_KEY` variable before

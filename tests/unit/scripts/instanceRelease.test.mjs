@@ -15,6 +15,12 @@ function publish(scenario) {
     'sites/studio', 'wrangler.jsonc']) cpSync(path, join(root, path), { recursive: true });
   for (const path of ['dist/client', 'dist/cadrora', 'node_modules/wrangler/bin']) mkdirSync(join(root, path), { recursive: true });
   const write = (path, value) => writeFileSync(join(root, path), value);
+  if (scenario === 'missing-seed') rmSync(join(root, 'sites/studio/initial-settings.sql'));
+  if (scenario === 'seedless' || scenario === 'seedless-live') {
+    const profile = JSON.parse(readFileSync(join(root, 'sites/studio/profile.json'), 'utf8'));
+    delete profile.deployment;
+    write('sites/studio/profile.json', JSON.stringify({ ...profile, name: "L'atelier", defaultLanguage: 'en' }));
+  }
   write('node_modules/wrangler/bin/wrangler.js', 'throw new Error("offline only")');
   write('dist/client/index.html', '<html></html>');
   write('dist/cadrora/index.js', 'export default {}');
@@ -61,11 +67,26 @@ describe.skipIf(process.platform === 'win32')('isolated CLI and offline Cloudfla
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('run ID and attempt');
   });
-  it.each(['credentials', 'download', 'legacy', 'tamper', 'stale', 'version', 'attempt'])('refuses %s and never reports success', (scenario) => {
+  it('initializes a fresh database after migrations for a custom profile without a SQL file', () => {
+    const result = publish('seedless');
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('offline d1-migrations\noffline d1-execute');
+    expect(readFileSync(join(result.root, '.artifacts/instances/fixture/initial-settings.sql'), 'utf8'))
+      .toContain("site_name = 'L''atelier', default_language = 'en'");
+  }, 40_000);
+  it('updates a live custom profile without a SQL file and leaves its D1 identity alone', () => {
+    const result = publish('seedless-live');
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('offline d1-migrations');
+    expect(result.stdout).toContain('offline publish');
+    expect(result.stdout).not.toMatch(/offline (d1-execute|write records)/u);
+  }, 40_000);
+  it.each(['credentials', 'download', 'legacy', 'missing-seed', 'tamper', 'stale', 'version', 'attempt'])('refuses %s and never reports success', (scenario) => {
     const result = publish(scenario);
     expect(result.status, result.stderr).toBe(2);
     expect(existsSync(result.receipt)).toBe(false);
-    if (['credentials', 'download', 'legacy', 'tamper'].includes(scenario)) expect(result.stdout).not.toMatch(/offline (write|d1-|publish)/u);
+    if (['credentials', 'download', 'legacy', 'missing-seed', 'tamper'].includes(scenario)) expect(result.stdout).not.toMatch(/offline (write|d1-|publish)/u);
+    if (scenario === 'missing-seed') expect(result.stderr).toContain('sites/studio/initial-settings.sql');
     if (scenario === 'legacy') expect(result.stderr).toContain('CADRORA_FACE_SEARCH=false');
     if (scenario === 'download') expect(result.stdout).toContain('offline download');
     if (scenario === 'stale') expect(result.stderr).toContain('not serving');

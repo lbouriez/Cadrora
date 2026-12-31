@@ -12,8 +12,12 @@ l'administration de Cadrora ; il ne contient aucune clé privée.
 - **`site.ts`** : textes de départ FR/EN, composition de l'accueil et choix des
   photos fournies. / Bilingual fallback copy and shared page composition.
 - **`theme.css`** : couleurs et typographie à travers les tokens sémantiques.
-- **`initial-settings.sql`** : initialisation des valeurs encore vierges ; ne pas
-  remplacer ce fichier par une remise à zéro des réglages du propriétaire.
+- **`initial-settings.sql`** s’exécute après les migrations à chaque publication
+  si le profil le déclare. Avant la première publication, vérifiez que le nom et
+  la langue correspondent à `profile.json`. Gardez les conditions `WHERE` qui
+  préservent les choix du propriétaire. / Each release runs the declared file
+  after migrations. Match the name and language to `profile.json` before the
+  first release and keep the `WHERE` clauses that protect owner settings.
 
 Les images fournies sont des illustrations de départ : remplacez-les par vos
 propres photos avant de partager votre site. Aucun contact, tarif, témoignage ou

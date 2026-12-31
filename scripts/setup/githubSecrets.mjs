@@ -61,7 +61,9 @@ export function planSecrets(state, credentials, list) {
   const desired = fingerprints(secrets);
   const dates = secretDates(list, secrets);
   for (const name of Object.keys(secrets)) {
-    if (state.secretDates?.[name] !== dates[name]) throw new Error('githubSecretsChanged');
+    if (state.secretDates?.[name] !== dates[name] || (state.secretSignature && !dates[name])) {
+      throw new Error('githubSecretsChanged');
+    }
   }
   // Upgrade the old aggregate checkpoint only if the original set matches.
   // A changed aggregate cannot tell which key the owner intended to rotate.

@@ -58,6 +58,15 @@ partial deployment requires manual investigation. Never automatically adopt
 or delete residues. The inspection command rebuilds a local backup config
 from verified attached instances and never generates credentials.
 
+## Studio settings
+
+A profile may declare its own initial settings file. Verify the path and
+read a nonempty regular file before provisioning. Run that copy after D1
+migrations on every publication. Its predicates must preserve owner edits.
+When the profile has no file, use its name and language only on the untouched
+migration-002 row of a new or verified pending installation without a Worker.
+Never infer that a live site is new from the contents of that row.
+
 ## GitHub authorization and recovery
 
 Review the branch tip, exact added, modified and deleted paths and the
@@ -73,6 +82,10 @@ fingerprint and the intended replacement before writing to GitHub. During
 recovery, accept only the confirmed value or the exact pending replacement.
 A missing or contradictory key blocks token rotation before any GitHub write.
 For older checkpoints, first reconcile the original local and remote values.
+Use the original Windows credentials to verify the aggregate signature and
+all four GitHub timestamps before allowing the first replacement prompt.
+The original token may be expired. This step reads GitHub metadata and saves
+only local fingerprints. Rotation cannot re-enable repository publication.
 
 Use a fresh dispatch for an approved key update on the current synchronized
 commit. Persist a unique request ID before posting. Correlate the run,

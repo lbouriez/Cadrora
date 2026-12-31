@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { availableProfiles, createStudioProfile } from './siteProfile.mjs';
 import { readDeployments, setupCommitMessage, validateDeployment, workflowFile } from './deploymentConfig.mjs';
 import { validateSavedCredentials, validateTurnstileKeys } from './instancePreflight.mjs';
-import { assertSiteTarget } from '../instances/instanceConfig.mjs';
+import { assertSiteTarget, readInitialSettings } from '../instances/instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
 import { credentialSignature, planSecrets, planSiteKey, siteKeyVariable, writeSecrets } from './githubSecrets.mjs';
 import { gitReview, publicationScope } from './gitPublication.mjs';
@@ -104,9 +104,8 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     if (state.identity && state.identity !== identity) throw new Error('githubTargetChanged');
     const scope = publicationScope(root, config);
     const profile = loadSiteProfile(config.profile, root);
+    try { readInitialSettings(profile, root); } catch { throw new Error('profileSettingsInvalid'); }
     assertSiteTarget(profile, config, false, listSiteProfiles(root));
-    const sql = profile.deployment?.initialSettingsSql;
-    if (sql && (sql !== scope[1] + '/initial-settings.sql' || !existsSync(join(root, sql)))) throw new Error('profileInvalid');
     state.identity = identity;
     save();
     return scope;
@@ -199,6 +198,12 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     planSiteKey(state, credentials, variables);
     const permissions = api(base + '/actions/permissions');
     if (typeof permissions?.enabled !== 'boolean') throw new Error('githubPermissions');
+    // A token update must not enable Actions or reopen a disabled release
+    // gate, including on old checkpoints without the deployEnabled field.
+    if (state.pushedCommit && (!permissions.enabled ||
+      api(base + '/actions/variables/CADRORA_DEPLOY_ENABLED', 'GET', undefined, true)?.value !== 'true')) {
+      throw new Error('githubDeploymentDisabled');
+    }
     if (!existing) {
       const policy = { protected_branches: false, custom_branch_policies: true };
       api(environmentPath, 'PUT', { deployment_branch_policy: policy });
@@ -238,7 +243,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
       api(base + '/actions/permissions', 'PUT', { enabled: true });
       complete('actions');
     }
-    if (!state.deployEnabled) {
+    if (!state.pushedCommit && !state.deployEnabled) {
       gh('variable', 'set', 'CADRORA_DEPLOY_ENABLED', '--repo', config.repository, '--body', 'true');
       state.deployEnabled = true;
       complete('variable/CADRORA_DEPLOY_ENABLED');

@@ -82,7 +82,8 @@ function fixture() {
     }
     if (path.includes('deployment-branch-policies')) return ok({ branch_policies: remote.policies ?? [{ name: 'main', type: 'branch' }] });
     if (path.includes('/branches/')) return ok({ protected: Boolean(remote.protected) });
-    if (path.endsWith('/actions/permissions')) return ok({ enabled: true });
+    if (path.endsWith('/actions/permissions')) return ok({ enabled: remote.actionsEnabled ?? true });
+    if (path.endsWith('/actions/variables/CADRORA_DEPLOY_ENABLED')) return ok({ value: remote.deployEnabled ?? 'true' });
     if (path.endsWith('/enable')) { remote.events.push('enable'); return ok(); }
     if (path.includes('/runs?')) return ok({ workflow_runs: remote.runs });
     if (path.endsWith('/dispatches')) {
@@ -99,6 +100,21 @@ function fixture() {
   };
   const service = () => createGitHubSetup({ root, directory, env, run });
   return { root, directory, config, calls, secrets, secretValues, variables, remote, env, service, credentials, run };
+}
+
+function legacySetup() {
+  const f = fixture();
+  f.service().prepare(f.config);
+  f.service().configure(f.config);
+  f.service().publish(f.config);
+  const path = join(f.directory, 'github-state.json');
+  const { identity, commit, pushedCommit, secretSignature, secretDates } = JSON.parse(readFileSync(path, 'utf8'));
+  // Older releases stored one aggregate and four GitHub timestamps. Their
+  // original run is no longer listed, and the synchronized branch has moved.
+  writePublicJson(path, { identity, commit, pushedCommit, secretSignature, secretDates, runId: 42 });
+  f.remote.head = f.remote.local = 'e'.repeat(40);
+  f.calls.length = 0;
+  return { ...f, path };
 }
 
 describe('profile and GitHub deployment setup', () => {
@@ -130,6 +146,21 @@ describe('profile and GitHub deployment setup', () => {
   it('accepts only a GitHub fork origin, without URL credentials or upstream publication', () => {
     expect(githubRepository('git@github.com:photographer/Cadrora.git')).toBe('photographer/Cadrora');
     for (const remote of ['https://github.com/lbouriez/Cadrora.git', 'https://token@github.com/user/repo', 'https://evil.test/user/repo', '-u origin']) expect(() => githubRepository(remote)).toThrow('githubForkRequired');
+  });
+  it.each(['missing', 'empty'])('rejects a %s declared SQL file before configuring GitHub', (problem) => {
+    const f = fixture();
+    const path = join(f.root, 'sites/my-studio/initial-settings.sql');
+    if (problem === 'missing') rmSync(path);
+    else writeFileSync(path, '  \n');
+    expect(() => f.service().prepare(f.config)).toThrow('profileSettingsInvalid');
+    expect(f.calls.filter(({ executable }) => executable === 'fake-gh').map(({ args }) => args[0])).toEqual(['repo']);
+    expect(existsSync(join(f.root, '.cadrora/deployments/my-studio.json'))).toBe(false);
+  });
+  it('does not generate a mismatched identity from a modified Studio SQL template', () => {
+    const f = fixture();
+    writeFileSync(join(f.root, 'sites/studio/initial-settings.sql'), 'SELECT 1;');
+    expect(() => createStudioProfile(f.root, { id: 'lumen', name: 'Lumen', language: 'en' })).toThrow('profileSettingsInvalid');
+    expect(existsSync(join(f.root, 'sites/lumen'))).toBe(false);
   });
   it('writes a reviewed target descriptor, scopes branch/repository and validates workflow variables', () => {
     const f = fixture(); f.service().prepare(f.config);
@@ -550,6 +581,49 @@ describe('profile and GitHub deployment setup', () => {
     const state = readFileSync(join(f.directory, 'github-state.json'), 'utf8');
     expect(state).not.toContain(f.env.TURNSTILE_SECRET_KEY);
     expect(JSON.parse(state).pendingSiteKey).toBeUndefined();
+  });
+  it('migrates a legacy checkpoint before changing an expired Cloudflare token and publishes the current commit', () => {
+    const f = legacySetup();
+    const original = new Map(f.secretValues);
+    expect(f.service().settings(f.config).changed).toBe(false);
+    const saved = readFileSync(f.path, 'utf8');
+    expect(Object.keys(JSON.parse(saved).fingerprints).sort()).toEqual([...original.keys()].sort());
+    expect(JSON.parse(saved).siteKeyFingerprint).toMatch(/^[a-f0-9]{64}$/u);
+    for (const value of original.values()) expect(saved).not.toContain(value);
+    expect(f.calls.every(({ args }) => args[0] === 'api' && args.includes('GET'))).toBe(true);
+    f.env.CLOUDFLARE_API_TOKEN = 'new-token';
+    expect(f.service().settings(f.config).keys).toEqual(['CLOUDFLARE_API_TOKEN']);
+    expect(f.service().refresh(f.config)).toMatchObject({ status: 'queued', commit: f.remote.head });
+    expect(f.calls.filter(({ args }) => ['variable', 'secret', 'push'].includes(args[0]) || args.includes('PUT'))
+      .map(({ args }) => args.slice(0, 3))).toEqual([['secret', 'set', 'CLOUDFLARE_API_TOKEN']]);
+    original.set('CLOUDFLARE_API_TOKEN', f.env.CLOUDFLARE_API_TOKEN);
+    expect(f.secretValues).toEqual(original);
+    expect(f.remote.dispatch.inputs.environment).toBe(f.config.environment);
+  });
+  it.each(['old token', 'secret date', 'site key', 'missing receipt'])('refuses legacy migration on a changed %s', (change) => {
+    const f = legacySetup();
+    if (change === 'old token') f.env.CLOUDFLARE_API_TOKEN = 'changed-before-reconciliation';
+    if (change === 'secret date') f.secrets[0].updated_at = '2026-12-04T12:00:00Z';
+    if (change === 'site key') f.variables.find(({ name }) => name === 'VITE_TURNSTILE_SITE_KEY').value = 'changed-remote-key';
+    if (change === 'missing receipt') {
+      const state = JSON.parse(readFileSync(f.path, 'utf8'));
+      delete state.secretDates[f.secrets.pop().name];
+      writePublicJson(f.path, state);
+    }
+    const original = readFileSync(f.path, 'utf8');
+    expect(() => f.service().settings(f.config)).toThrow(/github(?:LegacyKeys|SecretsChanged|SiteKeyChanged)/u);
+    expect(readFileSync(f.path, 'utf8')).toBe(original);
+    expect(f.calls.every(({ args }) => args[0] === 'api' && args.includes('GET'))).toBe(true);
+  });
+  it.each(['actions', 'gate'])('never enables a disabled %s setting during legacy token rotation', (setting) => {
+    const f = legacySetup();
+    f.service().settings(f.config);
+    if (setting === 'actions') f.remote.actionsEnabled = false;
+    else f.remote.deployEnabled = 'false';
+    f.env.CLOUDFLARE_API_TOKEN = 'new-token';
+    expect(() => f.service().refresh(f.config)).toThrow('githubDeploymentDisabled');
+    expect(f.calls.filter(({ args }) => ['variable', 'secret', 'push'].includes(args[0]) ||
+      args.includes('PUT') || args.includes('POST'))).toEqual([]);
   });
   it('upgrades a matching legacy public key checkpoint and then permits a deliberate pair change', () => {
     const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);

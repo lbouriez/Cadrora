@@ -184,8 +184,17 @@ function Test-SetupInstanceTarget {
 }
 
 function Invoke-SetupGitHubPublication {
-    param([string]$Root, [string]$Node, [hashtable]$Cloud, [string]$Instance, [string]$Hostname)
+    param([string]$Root, [string]$Node, [hashtable]$Cloud, [string]$Instance, [string]$Hostname, [switch]$CheckLegacyKeysOnly)
     $directory = Split-Path $script:SetupSession.Path
+    $githubStatePath = Join-Path $directory 'github-state.json'
+    $state = @{}
+    if (Test-Path -LiteralPath $githubStatePath) {
+        $state = ConvertTo-SetupMap (Get-Content -LiteralPath $githubStatePath -Raw -Encoding UTF8 | ConvertFrom-Json)
+    }
+    if ($CheckLegacyKeysOnly) {
+        if (-not $state.ContainsKey('secretSignature') -or $state.ContainsKey('fingerprints')) { return }
+        if (-not $Cloud.Token -or -not $Cloud.SiteKey -or -not $Cloud.Turnstile) { throw (Get-SetupText 'githubLegacyKeys') }
+    }
     $config = [ordered]@{ schemaVersion = 1; repository = (Get-SetupAnswer 'githubRepository'); branch = (Get-SetupAnswer 'githubBranch');
         profile = (Get-SetupAnswer 'profile'); instance = $Instance; hostname = $Hostname; environment = (Get-SetupAnswer 'githubEnvironment') }
     $config = [hashtable]$config
@@ -200,12 +209,14 @@ function Invoke-SetupGitHubPublication {
         $env:VITE_TURNSTILE_SITE_KEY = $Cloud.SiteKey; $env:CADRORA_SITE = $config.profile
         Set-SetupSecret 'CLOUDFLARE_API_TOKEN' $Cloud.Token
         Set-SetupSecret 'TURNSTILE_SECRET_KEY' $Cloud.Turnstile
-        $githubStatePath = Join-Path $directory 'github-state.json'
-        $run = $null
-        if (Test-Path -LiteralPath $githubStatePath) {
-            $state = ConvertTo-SetupMap (Get-Content -LiteralPath $githubStatePath -Raw -Encoding UTF8 | ConvertFrom-Json)
-            if ($state.ContainsKey('pushedCommit')) { $run = Invoke-SetupGitHubHelper $Root $Node 'status' $config }
+        if ($CheckLegacyKeysOnly) {
+            # GETs only. The helper records individual fingerprints locally
+            # after checking the original signature, remote dates and site key.
+            Invoke-SetupGitHubHelper $Root $Node 'settings' $config | Out-Null
+            return
         }
+        $run = $null
+        if ($state.ContainsKey('pushedCommit')) { $run = Invoke-SetupGitHubHelper $Root $Node 'status' $config }
         if (-not $run) {
             $prepared = Invoke-SetupGitHubHelper $Root $Node 'prepare' $config
             Test-SetupInstanceTarget $Root $Node $Instance $Hostname

@@ -23,6 +23,10 @@ export function createStudioProfile(root, { id, name, language }) {
     return existing; // Resume never overwrites the owner's edits.
   }
   const template = resolve(root, 'sites', 'studio');
+  let seed;
+  try { seed = readFileSync(join(template, 'initial-settings.sql'), 'utf8'); } catch { throw new Error('profileSettingsInvalid'); }
+  const identity = "SET site_name = 'Studio photo', default_language = 'fr'";
+  if (!seed.includes(identity)) throw new Error('profileSettingsInvalid');
   const profile = { ...loadSiteProfile('studio', root), id, name, defaultLanguage: language, setupTemplate: 'studio-v1',
     deployment: { initialSettingsSql: `sites/${id}/initial-settings.sql` } };
   const temporary = resolve(root, 'sites', `.setup-${randomUUID()}`);
@@ -34,10 +38,8 @@ export function createStudioProfile(root, { id, name, language }) {
   }
   writeFileSync(join(temporary, 'profile.json'), `${JSON.stringify(profile, null, 2)}\n`, 'utf8');
   const sqlName = name.replaceAll("'", "''");
-  const seed = readFileSync(join(template, 'initial-settings.sql'), 'utf8')
-    .replace("site_name = 'Studio photo'", () => `site_name = '${sqlName}'`)
-    .replace("default_language = 'fr'", `default_language = '${language}'`);
-  writeFileSync(join(temporary, 'initial-settings.sql'), seed, 'utf8');
+  const sql = seed.replace(identity, () => `SET site_name = '${sqlName}', default_language = '${language}'`);
+  writeFileSync(join(temporary, 'initial-settings.sql'), sql, 'utf8');
   renameSync(temporary, destination);
   return loadSiteProfile(id, root);
 }
