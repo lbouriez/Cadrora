@@ -7,9 +7,9 @@ function step(file, title) {
   const source = readFileSync('.github/workflows/' + file + '.yml', 'utf8').replaceAll('\r\n', '\n');
   const section = source.split('      - name: ' + title + '\n')[1]?.split('\n      - ')[0];
   if (!section?.includes('shell: bash')) throw new Error('Missing Bash step: ' + title);
-  const run = section.split('        run: |\n')[1]?.match(/^(?:          [^\n]*\n?)+/u)?.[0];
+  const run = section.split('        run: |\n')[1]?.match(/^(?: {10}[^\n]*\n?)+/u)?.[0];
   if (!run) throw new Error('Missing script: ' + title);
-  return run.replace(/^          /gmu, '');
+  return run.replace(/^ {10}/gmu, '');
 }
 
 function run(script, values) {

@@ -52,7 +52,8 @@ export async function cancelImports(database: D1Database, target: Cancellation, 
   const recovery = 'importId' in target ? target.recovery : undefined;
   const snapshot = recovery && 'variantCount' in recovery ? recovery : undefined;
   const guard = snapshot ? cancellationGuard : recovery ? ordinaryGuard : '';
-  const expected = recovery ? snapshotValues(recovery) : [];
+  const expected: (string | number | null)[] = recovery ? snapshotValues(recovery) : [];
+  if (snapshot) expected.push(snapshot.id, snapshot.replacementPhotoId, snapshot.variantCount);
   const scope = 'importId' in target ? 'id = ?1' : 'event_id = ?1 AND keep_originals = 1';
   const affected = `SELECT id FROM imports WHERE ${scope} AND state = 'cancelled'`;
   const [cancelled] = await database.batch<{ id: string }>([
@@ -60,7 +61,7 @@ export async function cancelImports(database: D1Database, target: Cancellation, 
       `UPDATE imports SET state = 'cancelled', updated_at = ?2
        WHERE ${scope} AND state NOT IN ('completed', 'cancelled') ${guard}
        RETURNING id`,
-    ).bind(key, now, ...expected, ...(snapshot ? [snapshot.id, snapshot.replacementPhotoId, snapshot.variantCount] : [])),
+    ).bind(key, now, ...expected),
     database.prepare(
       `UPDATE photos SET state = 'deleting', face_state = 'deleting', updated_at = ?2
        WHERE import_id IN (${affected}) AND state IN ('pending', 'variants_ready')`,

@@ -38,7 +38,8 @@ afterEach(() => { cleanup(); clearAdminDrafts(); vi.unstubAllGlobals(); });
 it('retains the gallery shortcut and caption after an introduction title save', async () => {
   const client = new QueryClient();
   vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
-    const homeHeroCopy = HomeHeroCopySchema.parse(JSON.parse(String(init?.body)));
+    if (typeof init?.body !== 'string') throw new Error('Expected a JSON introduction.');
+    const homeHeroCopy = HomeHeroCopySchema.parse(JSON.parse(init.body));
     client.setQueryData(['public-site-settings'], { ...settings, homeHeroCopy });
     return Promise.resolve(Response.json({ ...settings, homeHeroCopy }));
   }));
