@@ -67,6 +67,9 @@ globalThis.fetch = async (input, options) => {
   if (!path.startsWith('accounts/' + account + '/')) throw new Error('Wrong account');
   const route = path.slice(('accounts/' + account + '/').length);
   if (route === 'workers/domains') return ok(state.domains);
+  if (route === 'workers/domains/records/domain' && state.domains.length === 1) {
+    return ok({ ...state.domains[0], enabled: true });
+  }
   if (route === 'workers/scripts' || route === 'vectorize/v2/indexes') return ok([]);
   if (route === 'r2/buckets') {
     if (options.method === 'GET') return ok({ buckets: state.buckets });
@@ -90,7 +93,7 @@ globalThis.fetch = async (input, options) => {
   if (route === service + '/domains/records') {
     const optionsSent = JSON.parse(options.body);
     if (optionsSent.override_existing_dns_record || optionsSent.override_existing_origin) throw new Error('Replacement rejected');
-    state.domains = [{ id: 'domain', service: worker, hostname, zone_id: 'zone', enabled: true }];
+    state.domains = [{ id: 'domain', service: worker, hostname, zone_id: 'zone', environment: 'production' }];
     return ok({});
   }
   throw new Error('Unexpected Cloudflare route');

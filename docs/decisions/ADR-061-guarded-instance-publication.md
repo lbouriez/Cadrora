@@ -15,6 +15,14 @@ exact Custom Domain before writes. An unbound name also requires clear DNS,
 including possible wildcard web records. A bound name must already match the
 intended service, zone and immutable domain ID throughout deployment.
 
+List Custom Domains by exact hostname across services. The Cloudflare SDK
+defines this response as a single list whose entries can omit `enabled`.
+When that field is absent, follow Wrangler's read of
+`/workers/domains/records/<id>` with the listed ID. Require a single active
+record for the same ID, hostname, Worker and zone. A nonproduction environment,
+explicitly disabled domain, incomplete list or conflicting detail stops the
+operation. Windows checks the same evidence when resuming publication.
+
 Only an unbound name with an add-only plan can receive the Worker. The API
 request uses the pinned Wrangler protocol with scope, origin and DNS overrides
 all false. A conflicting or uncertain result stops publication and requires a

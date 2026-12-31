@@ -5,6 +5,7 @@ const accountId = 'a'.repeat(32);
 const hostname = 'photos.example.org';
 const worker = 'cadrora-photos';
 const domain = { zone_id: 'zone', hostname, id: 'domain', service: worker, enabled: true, environment: 'production' };
+const summary = { ...domain, enabled: undefined };
 const plan = { added: [{ hostname }], conflicting: [], updated: [], removed: [] };
 const free = { zoneId: 'zone', zoneName: 'example.org', hostname, worker, domainId: null };
 
@@ -20,7 +21,12 @@ function provider(change = {}) {
     if (url.pathname.endsWith('/workers/domains')) {
       expect(url.searchParams.get('hostname')).toBe(state.hostname ?? hostname);
       expect(url.searchParams.has('service')).toBe(false);
-      return ok(state.domains);
+      return Response.json({ success: true, result: state.domains, result_info: state.domainInfo });
+    }
+    if (url.pathname === '/client/v4/accounts/' + accountId + '/workers/domains/records/domain') {
+      expect(options.method).toBe('GET');
+      if (state.recordFailure) return Response.json({ success: false }, { status: 403 });
+      return ok(state.record);
     }
     if (url.pathname.endsWith('/workers/routes')) return ok(state.routes);
     if (url.pathname.endsWith('/dns_records')) {
@@ -45,6 +51,7 @@ function provider(change = {}) {
   return {
     read: () => inspectHostname(auth, state.hostname ?? hostname, worker),
     attach: (initial) => attachHostname(auth, initial),
+    recordReads: () => fetcher.mock.calls.filter(([url]) => url.pathname.includes('/workers/domains/records/')).length,
     writes: () => fetcher.mock.calls.filter(([, o]) => o.method !== 'GET').map(([url, o]) => ({
       path: url.pathname, method: o.method, body: JSON.parse(o.body),
     })),
@@ -74,6 +81,39 @@ describe('non-replacing Custom Domain publication', () => {
     await api.attach(binding);
     api.state.domains = [{ ...domain, id: 'another-domain' }];
     await expect(api.attach(binding)).rejects.toThrow('changed');
+    expect(api.writes()).toEqual([]);
+    expect(api.recordReads()).toBe(0);
+  });
+  it('resolves a summary without enabled using the exact Wrangler record and checks it again before attachment', async () => {
+    const api = provider({ domains: [summary], record: domain,
+      domainInfo: { page: 1, total_pages: 1, total_count: 1, count: 1 } });
+    const binding = await api.read();
+    expect(binding.domainId).toBe(domain.id);
+    await expect(api.attach(binding)).resolves.toEqual(binding);
+    api.state.record = { ...domain, service: 'changed' };
+    await expect(api.attach(binding)).rejects.toThrow('Custom Domain');
+    expect(api.recordReads()).toBe(3);
+    expect(api.writes()).toEqual([]);
+  });
+  it.each([
+    { record: null }, { record: [domain] }, { record: {} }, { recordFailure: true },
+    ...[{ enabled: false }, { enabled: 'true' }, { enabled: undefined }, { id: 'other' }, { zone_id: 'other' },
+      { hostname: 'other.example.org' }, { service: 'other' }, { environment: 'preview' }]
+      .map((fields) => ({ record: { ...domain, ...fields } })),
+  ])('never assumes an active domain when the exact record is uncertain %j', async (change) => {
+    const api = provider({ domains: [summary], ...change });
+    await expect(api.read()).rejects.toThrow('Custom Domain');
+    expect(api.writes()).toEqual([]);
+  });
+  it.each([
+    { domains: [summary, summary] }, { domains: [{ ...domain, enabled: false }] },
+    { domains: [{ ...summary, service: 'other' }] }, { domains: [{ ...summary, id: '..' }] },
+    { domainInfo: { total_pages: 2 } }, { domainInfo: { count: 0 } },
+    { domainInfo: { cursors: { after: 'more' } } },
+  ])('rejects an inconsistent listing before the detail request %j', async (change) => {
+    const api = provider({ domains: [summary], record: domain, ...change });
+    await expect(api.read()).rejects.toThrow('Custom Domain');
+    expect(api.recordReads()).toBe(0);
     expect(api.writes()).toEqual([]);
   });
   it.each([

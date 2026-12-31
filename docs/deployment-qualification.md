@@ -64,6 +64,8 @@ Les téléchargements de dépendances ont lieu avant les tests hors ligne.
   `/cadrora-release.json`. Le champ `workers/tag` doit correspondre au
   marqueur HTTPS. Vérifiez que `workers/message` conserve l’instance, le
   commit et le numéro de tentative sans coupure, y compris après reprise.
+  Si la liste des domaines omet `enabled`, confirmez que la fiche du même
+  identifiant indique `enabled=true` pour la zone, l’hôte et le Worker prévus.
   Les deux accès publics R2 sont fermés. Sans
   l’option visages, aucun bucket de modèles ni index n’est créé.
 - [ ] Connectez-vous, créez une galerie protégée de test, importez et
@@ -186,7 +188,9 @@ Dependency downloads precede offline testing.
 - [ ] Compare the run summary, Git SHA, digest, sole active Worker version
   at 100% and HTTPS marker at `/cadrora-release.json`. Match `workers/tag`
   to that marker. Check that `workers/message` retains the complete instance,
-  commit, run and attempt, including after resume. Both public R2 access
+  commit, run and attempt, including after resume. If the domain list omits
+  `enabled`, check that the record with the same ID reports `enabled=true`
+  for the intended zone, hostname and Worker. Both public R2 access
   paths must be closed. An installation without face search creates neither
   a model bucket nor an index.
 - [ ] Sign in and upload and download a fictional image in a protected gallery.
