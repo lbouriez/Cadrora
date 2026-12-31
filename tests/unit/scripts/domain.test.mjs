@@ -18,17 +18,19 @@ function provider(change = {}) {
     if (url.pathname.endsWith('/zones')) return ok(url.searchParams.get('name') === 'example.org'
       ? [{ id: 'zone', name: 'example.org', account: { id: accountId }, status: 'active' }] : []);
     if (url.pathname.endsWith('/workers/domains')) {
-      expect(url.searchParams.get('hostname')).toBe(hostname);
+      expect(url.searchParams.get('hostname')).toBe(state.hostname ?? hostname);
       expect(url.searchParams.has('service')).toBe(false);
       return ok(state.domains);
     }
     if (url.pathname.endsWith('/workers/routes')) return ok(state.routes);
     if (url.pathname.endsWith('/dns_records')) {
       if (state.dnsFailure) return state.dnsFailure();
-      return ok(state.dns.filter((r) => r.name === url.searchParams.get('name')));
+      return ok(state.dns.filter((r) => r.name === url.searchParams.get('name')
+        && (!url.searchParams.has('type') || url.searchParams.get('type') === r.type)));
     }
     if (url.pathname.endsWith('/domains/changeset')) {
       if (state.planFailure) return Response.json({ success: false }, { status: 503 });
+      if (state.dnsDuringPlan) state.dns = state.dnsDuringPlan;
       expect(url.searchParams.get('replace_state')).toBe('false');
       return ok(state.plan);
     }
@@ -41,7 +43,7 @@ function provider(change = {}) {
   });
   const auth = { accountId, token: 'fake-token', fetcher };
   return {
-    read: () => inspectHostname(auth, hostname, worker),
+    read: () => inspectHostname(auth, state.hostname ?? hostname, worker),
     attach: (initial) => attachHostname(auth, initial),
     writes: () => fetcher.mock.calls.filter(([, o]) => o.method !== 'GET').map(([url, o]) => ({
       path: url.pathname, method: o.method, body: JSON.parse(o.body),
@@ -110,6 +112,18 @@ describe('non-replacing Custom Domain publication', () => {
     await expect(api.attach(initial)).rejects.toThrow('DNS');
     expect(api.writes()).toEqual([]);
   });
+  it('refuses a delegated parent before provisioning, even if the exact DNS query was empty', async () => {
+    const api = provider({ hostname: 'photos.team.example.org', dns: [{ type: 'NS', name: 'team.example.org' }] });
+    await expect(api.read()).rejects.toThrow('Delegated');
+    expect(api.writes()).toEqual([]);
+    api.state.dns = [{ type: 'A', name: 'team.example.org' }];
+    await expect(api.read()).resolves.toMatchObject({ hostname: 'photos.team.example.org' });
+  });
+  it('checks DNS again if a wildcard appears during changeset preparation', async () => {
+    const api = provider({ dnsDuringPlan: [{ type: 'A', name: '*.example.org' }] });
+    await expect(api.attach(await api.read())).rejects.toThrow('DNS');
+    expect(api.writes().map((r) => r.method)).toEqual(['POST']);
+  });
   it.each([
     { errors: {} }, { errors: null }, { errors: '' }, { errors: ['failure'] }, { result_info: [] },
     ...[{ total_count: 1, total_pages: 1 }, { total_count: '0' }, { page: false }, { per_page: '1' },
@@ -129,6 +143,8 @@ describe('non-replacing Custom Domain publication', () => {
     { planFailure: true }, { plan: {} }, { plan: { ...plan, conflicting: [{ hostname }] } },
     { plan: { ...plan, updated: [{ hostname }] } }, { plan: { ...plan, removed: [{ hostname }] } },
     { plan: { ...plan, added: [{ hostname: 'wrong.example.org' }] } },
+    { plan: { ...plan, added: [{ hostname, enabled: false }] } },
+    { plan: { ...plan, added: [{ hostname, previews_enabled: true }] } },
   ])('requires a free, unambiguous changeset', async (state) => {
     const api = provider(state);
     await expect(api.attach(await api.read())).rejects.toThrow();
