@@ -19,3 +19,7 @@ The editable caption in the split layouts is normal text following the image, wi
 ## Short screens
 
 A short landscape viewport at least 38 rem wide puts copy beside a bounded photograph. The Studio photograph stays on the left and the product photograph on the right. The description retains its body text size. Owner-edited text and additional actions can still extend below the viewport.
+
+## Stable header
+
+Editorial interior pages keep the translated notice slot above the navigation whether or not a notice is enabled. The compact controls have reserved space even while the visitor theme and language policies are unknown. On narrow screens a second row of controls leaves the studio name space to wrap. The default Sessions page keeps its header mounted while checking availability so an open menu retains keyboard focus. The Home header is shown after settings resolve and can retain its compact single row. The immersive menu is unchanged. Arbitrary owner text, custom font metrics and enlarged text can require more lines. The header grows to retain readability in that case.

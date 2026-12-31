@@ -154,3 +154,56 @@
   .site-hero--editorial h1 { margin-block: var(--space-4); font-size: clamp(2.25rem,11vw,3.3rem); }
   .site-hero--editorial .site-hero__lead,.site-hero--editorial .site-actions { margin-top: var(--space-2); }
 }
+
+/* Interior pages can paint before the owner settings arrive. Keep the notice,
+   the name and the initially available controls in their own rows or columns. */
+.public-shell--editorial .public-brand {
+  min-height: var(--control-min-size);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.public-shell--editorial .public-brand__logo { flex-shrink: 0; }
+.public-shell--editorial .public-header__theme,
+.public-shell--editorial .public-nav a {
+  min-width: var(--control-min-size);
+  min-height: var(--control-min-size);
+}
+.public-masthead--reserved .public-construction-notice { overflow-wrap: anywhere; }
+@media (width > 54rem) {
+  .public-masthead--reserved .public-header__actions {
+    flex: 0 0 min(38rem, 67%);
+    justify-content: space-between;
+  }
+  .public-masthead--reserved .public-nav { flex-wrap: wrap; }
+  .public-masthead--reserved .public-header__controls { flex-shrink: 0; }
+  .public-masthead--reserved .public-header__controls:not(:has(button)) { border: 0; }
+}
+@media (max-width: 54rem) {
+  .public-masthead--reserved .public-header {
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+  }
+  .public-masthead--reserved .public-brand {
+    flex: 1 1 8rem;
+    line-height: 1.2;
+    letter-spacing: .05em;
+  }
+  .public-masthead--reserved .public-header__controls {
+    display: grid;
+    grid-template-columns: repeat(3, var(--control-min-size));
+    padding: 0;
+  }
+}
+@media (max-width: 34rem) {
+  .public-masthead--reserved .public-header { min-height: 7.25rem; }
+  .public-shell--editorial .public-page-intro { padding-top: var(--space-2); }
+  .public-masthead--reserved .public-brand { font-size: .8125rem; }
+  .public-masthead--reserved .public-header__controls {
+    grid-template-columns: repeat(2, var(--control-min-size));
+    grid-template-rows: repeat(2, var(--control-min-size));
+  }
+  .public-masthead--reserved .public-header__menu {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
