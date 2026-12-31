@@ -28,8 +28,9 @@ export function showContact(settings?: SiteSettings) {
 /** Optional catalog reads only affect navigation. A failed directory cannot block the site. */
 export function useStudioLinks(settings?: SiteSettings) {
   const directory = settings?.galleryDirectoryEnabled === true;
+  const requiresPortfolio = siteProfile.home.layout !== 'product';
   const collections = useQuery({
-    queryKey: ['public-portfolio'], queryFn: getPublicCollections, enabled: studioLayout,
+    queryKey: ['public-portfolio'], queryFn: getPublicCollections, enabled: requiresPortfolio,
     retry: false, retryOnMount: false, staleTime: 60_000,
   });
   const { publicGalleries, protectedGalleries } = useGalleryDirectory(studioLayout && directory);
@@ -37,11 +38,11 @@ export function useStudioLinks(settings?: SiteSettings) {
     queryKey: ['public-services'], queryFn: getPublicServices, enabled: studioLayout && settings?.sessionsPageEnabled === true,
     retry: false, retryOnMount: false, staleTime: 60_000,
   });
-  const work = studioLayout ? collections.data?.filter(item => item.published && item.photoCount > 0) ?? [] : [];
+  const work = collections.data?.filter(item => item.published && item.photoCount > 0) ?? [];
   return {
     work, about: settings?.aboutEnabled === true,
     contact: showContact(settings),
-    portfolio: !studioLayout || work.length > 0,
+    portfolio: !requiresPortfolio || work.length > 0,
     galleries: directory && (!studioLayout || Boolean(publicGalleries.length || protectedGalleries.length)),
     sessions: settings?.sessionsPageEnabled === true && (!studioLayout || catalog.isError || Boolean(catalog.data?.some(card => card.enabled))),
   };

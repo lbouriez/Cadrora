@@ -9,6 +9,7 @@ import { requestId } from '../../../src/server/middleware/requestId';
 import type { EventRow } from '../../../src/server/routes/public/data';
 import { registerPublicRoutes } from '../../../src/server/routes/public';
 import type { AppEnv } from '../../../src/server/types';
+import { galleryDatabase, seedGallery } from './galleryD1';
 
 const protectedEvent: EventRow = {
   id: 'event-1',
@@ -165,6 +166,37 @@ describe('protected gallery metadata', () => {
     expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
     expect(html).not.toContain(protectedEvent.title);
     expect(html).not.toContain(protectedEvent.description);
+  });
+
+  it.each(['fr', 'en'])('shares only the escaped studio identity for private and missing galleries in %s', async (language) => {
+    const { sqlite, db } = galleryDatabase();
+    const app = new Hono<AppEnv>();
+    app.use('*', ogMetadata);
+    try {
+      seedGallery(sqlite);
+      sqlite.prepare("UPDATE site_settings SET site_name='Studio & <photo>', default_language=?").run(language);
+      sqlite.exec("UPDATE events SET description='Private details', cover_photo_id='photo-1', retention_days=NULL");
+      for (const path of ['/e/family', '/e/family/photo/photo-1', '/e/missing']) {
+        const response = await app.request(path, { headers: { 'User-Agent': 'ExampleBot' } }, bindings(db));
+        expect(response.status).toBe(path === '/e/missing' ? 404 : 200);
+        expect(response.headers.get('Content-Language')).toBe(language);
+        expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+        expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+        const html = await response.text();
+        expect(html).toContain(`<html lang="${language}">`);
+        expect(html).toContain('<title>Studio &amp; &lt;photo&gt;</title>');
+        expect(html).toContain('property="og:title" content="Studio &amp; &lt;photo&gt;"');
+        expect(html).not.toMatch(/Cadrora|family|Private details|photo-1|description|og:image|og:url|canonical|\/media\//iu);
+      }
+    } finally { sqlite.close(); }
+  });
+
+  it('uses a neutral localized name if the identity read fails', async () => {
+    const app = new Hono<AppEnv>();
+    app.use('*', ogMetadata);
+    const response = await app.request('/e/private-wedding', { headers: { 'User-Agent': 'ExampleBot' } },
+      { ...bindings(databaseReturning(protectedEvent)), SITE_DEFAULT_LANG: 'en' });
+    expect(await response.text()).toContain('<title>Galleries</title>');
   });
 
   it('keeps a public gallery share preview while preventing search indexing', async () => {

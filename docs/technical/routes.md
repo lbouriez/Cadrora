@@ -28,6 +28,10 @@ Run `npm run check:routes` to compare this table with the running router definit
 | `GET /en/` | public | — | HTML | [homeDocument](../../src/server/routes/homeDocument.ts) |
 | `GET /about` | public | — | redirect | [portfolioSeo](../../src/server/routes/portfolioSeo.ts) |
 | `GET /about/` | public | — | redirect | [portfolioSeo](../../src/server/routes/portfolioSeo.ts) |
+| `GET /fr/about` | public | — | HTML | [portfolioSeo](../../src/server/routes/portfolioSeo.ts) |
+| `GET /fr/about/` | public | — | HTML | [portfolioSeo](../../src/server/routes/portfolioSeo.ts) |
+| `GET /en/about` | public | — | HTML | [portfolioSeo](../../src/server/routes/portfolioSeo.ts) |
+| `GET /en/about/` | public | — | HTML | [portfolioSeo](../../src/server/routes/portfolioSeo.ts) |
 | `GET /contact` | public | — | redirect | [portfolioSeo](../../src/server/routes/portfolioSeo.ts) |
 | `GET /contact/` | public | — | redirect | [portfolioSeo](../../src/server/routes/portfolioSeo.ts) |
 | `GET /privacy` | public | — | redirect | [portfolioSeo](../../src/server/routes/portfolioSeo.ts) |

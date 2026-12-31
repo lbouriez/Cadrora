@@ -83,6 +83,14 @@ describe('public photographer website', () => {
     expect(view.container.querySelector('a[href$="/services"]')).toBeNull();
   });
 
+  it('renders an unavailable page without a portrait for client navigation to disabled About', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json({ ...runtimeSettings, aboutEnabled: false }))));
+    const { container } = renderPage(<AboutPage />);
+    await screen.findByRole('heading', { name: 'Page introuvable' });
+    expect(container.querySelector('.about-page, a[href$="/about"]')).toBeNull();
+    expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex,nofollow');
+  });
+
   it('renders an unavailable page for client navigation to disabled Sessions', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json({ ...runtimeSettings, sessionsPageEnabled: false }))));
     renderPage(<ServicesPage />);

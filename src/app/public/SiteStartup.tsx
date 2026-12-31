@@ -22,13 +22,9 @@ export function SiteStartup({ failed = false, leaving = false, mediaReveal = fal
     <details className="site-startup__fallback">
       <summary>{copy[language].navigation}</summary>
       <nav aria-label={copy[language].navigation} className="site-startup__content">
-        {siteProfile.home.layout === 'studio' ? <>
-          <Link to={`/${language}/`}>{t('gallery.home')}</Link>
-          <Link to={`/${language}/privacy`}>{t('gallery.privacy')}</Link>
-        </> : <>
-          <Link to={`/${language}/portfolio`}>{t('gallery.portfolio')}</Link>
-          <Link to={`/${language}/contact`}>{t('gallery.contact')}</Link>
-        </>}
+        <Link to={`/${language}/`}>{t('gallery.home')}</Link>
+        <Link to={`/${language}/privacy`}>{t('gallery.privacy')}</Link>
+        {siteProfile.home.layout !== 'studio' ? <Link to={`/${language}/contact`}>{t('gallery.contact')}</Link> : null}
       </nav>
     </details>
   </section>;

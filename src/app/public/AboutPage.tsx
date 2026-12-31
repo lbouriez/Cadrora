@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 import { ProgressivePhoto } from '../components';
 import { getPublicSiteSettings } from './api';
 import { FirstFrameReveal } from './FirstFrameReveal';
+import { NotFoundPage } from './NotFoundPage';
 import { PublicLayout } from './PublicLayout';
 import { showContact, studioLayout } from './studioLinks';
 import { siteProfile } from './siteProfile';
@@ -17,7 +18,7 @@ export function AboutPage() {
   const [heroPhotoReady, setHeroPhotoReady] = useState(false);
   const markHeroPhotoReady = useCallback(() => setHeroPhotoReady(true), []);
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, staleTime: 60_000 });
-  if (settings.data?.aboutEnabled === false) return <Navigate replace to={localizedMarketingPath('/', i18n.language)} />;
+  if (settings.data?.aboutEnabled === false) return <NotFoundPage />;
 
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
   const copy = settings.data?.aboutCopy?.[language];
@@ -56,9 +57,9 @@ export function AboutPage() {
       {!split ? story : null}
     </article>
   </PublicLayout>;
-  if (!revealPhoto) return page;
-  const ready = !settings.isPending && heroPhotoReady;
+  if (!revealPhoto && !settings.isPending) return page;
+  const ready = !settings.isPending && (!hasPortrait || heroPhotoReady);
   return <div className={`session-home${ready ? '' : ' session-home--pending'}`}>
-    <FirstFrameReveal mediaReveal prepared={!settings.isPending} ready={ready}>{page}</FirstFrameReveal>
+    <FirstFrameReveal mediaReveal={revealPhoto} prepared={!settings.isPending} ready={ready}>{page}</FirstFrameReveal>
   </div>;
 }

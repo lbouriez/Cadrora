@@ -123,6 +123,26 @@ test('Atelier Giulia inherits the shared site without demo journeys or invented 
   await expect(page.getByText('Derrière l’objectif')).toHaveCount(0);
 });
 
+for (const language of ['fr', 'en']) {
+  test(`the menu only promotes published work while direct Portfolio remains available in ${language}`, async ({ page }) => {
+    const copy = { title: 'Portraits', description: 'Portraits' };
+    const collection = { id: 'one', slug: 'portraits', categoryId: 'portrait', sortOrder: 0, published: true,
+      copy: { fr: copy, en: copy }, coverPhotoId: 'image', coverSources: [], photoCount: 1 };
+    await page.route('**/api/v1/portfolio', route => route.fulfill({ json: [] }));
+    await page.goto(`/${language}/portfolio/`);
+    await expect(page.locator('.gallery-notice')).toBeVisible();
+    const link = page.locator('#public-navigation a[href$="/portfolio"]');
+    await expect(link).toHaveCount(0);
+    await page.route('**/api/v1/portfolio', route => route.fulfill({ json: [collection] }));
+    await page.goto(`/${language}/contact/`);
+    await expect(link).toHaveAttribute('href', `/${language}/portfolio`);
+    await page.route('**/api/v1/portfolio', route => route.fulfill({ status: 503 }));
+    await page.goto(`/${language}/privacy/`);
+    await expect(page.locator('.public-header')).toBeVisible();
+    await expect(link).toHaveCount(0);
+  });
+}
+
 test('owner-edited brand copy updates both languages without changing the designed home page', async ({ page }) => {
   await page.route('**/api/v1/site', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
     siteName: 'Studio Boréal', defaultLanguage: 'fr', enabledLanguages: ['fr', 'en'],
