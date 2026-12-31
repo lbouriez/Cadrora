@@ -1,4 +1,4 @@
-import { expect, test, assertNoHorizontalOverflow } from './fixtures';
+import { expect, test, assertNoHorizontalOverflow, sessionButtonName } from './fixtures';
 import { pauseMetadataClock, simulateMissingHomeSnapshot } from './homeDocument';
 
 for (const language of ['fr', 'en'] as const) {
@@ -22,8 +22,9 @@ for (const language of ['fr', 'en'] as const) {
     await expect(page.getByRole('heading', { name: language === 'fr' ? 'Famille' : 'Family', exact: true })).toBeVisible();
     await expect(page.locator('a[href$="/services"]')).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
-    const details = page.getByRole('button', { name: language === 'fr' ? 'Découvrir cette séance' : 'Explore this session', exact: true });
-    // Both profile presentations retain their existing detail-dialog action.
+    const details = page.getByRole('button', {
+      name: sessionButtonName(language, language === 'fr' ? 'Famille' : 'Family'), exact: true,
+    });
     await expect(details).toBeVisible();
     await details.click();
     await expect(page.getByRole('dialog')).toBeVisible();

@@ -1,4 +1,4 @@
-import { assertNoHorizontalOverflow, expect, test } from './fixtures';
+import { assertNoHorizontalOverflow, expect, sessionButtonName, test } from './fixtures';
 
 const immersive = process.env.CADRORA_SITE === 'atelier-giulia';
 const session = {
@@ -31,8 +31,8 @@ test.beforeEach(async ({ page }) => {
 
 for (const language of ['fr', 'en'] as const) {
   test(`${language}: Home and Sessions share details, restore focus, and carry the session to Contact`, async ({ page }, testInfo) => {
-    const label = language === 'fr' ? 'Découvrir cette séance' : 'Explore this session';
-    const contactLabel = immersive
+    const label = sessionButtonName(language, session.copy[language].title);
+    const contactLabel = immersive || process.env.CADRORA_SITE === 'studio'
       ? language === 'fr' ? 'Parlons de votre séance' : 'Let’s talk about your session'
       : language === 'fr' ? 'Voir la page Contact d’exemple' : 'View the sample Contact page';
     const title = session.copy[language].title;

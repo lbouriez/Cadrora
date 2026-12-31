@@ -1,5 +1,5 @@
 import { pauseMetadataClock, simulateMissingHomeSnapshot } from './homeDocument';
-import { assertNoHorizontalOverflow, expect, test } from './fixtures';
+import { assertNoHorizontalOverflow, expect, sessionButtonName, test } from './fixtures';
 
 test.beforeEach(async ({ page }) => {
   await simulateMissingHomeSnapshot(page);
@@ -65,7 +65,8 @@ for (const path of ['/', '/services']) {
       for (const image of await page.locator('.service-photo img').all()) {
         await expect(image).toHaveAttribute('src', /^\/service-media\/maternity\/1\//u);
       }
-      await expect(page.getByRole('heading', { name: english ? 'My custom session' : 'Ma séance personnalisée' })).toBeVisible();
+      const title = english ? 'My custom session' : 'Ma séance personnalisée';
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
       if (immersive) await expect(page.locator('.session-home__stage--pending')).toHaveCount(0);
       expect(defaults).toEqual([]);
       await assertNoHorizontalOverflow(page);
@@ -75,7 +76,7 @@ for (const path of ['/', '/services']) {
         await page.keyboard.press('Tab');
         await expect(page.locator(':focus')).toBeVisible();
       } else {
-        await page.getByRole('button', { name: /découvrir cette séance|explore this session/i }).click();
+        await page.getByRole('button', { name: sessionButtonName(english ? 'en' : 'fr', title), exact: true }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
       }
     } finally { release(); }

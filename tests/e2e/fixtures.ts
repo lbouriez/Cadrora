@@ -3,6 +3,14 @@ import type { Page, Route } from '@playwright/test';
 
 export const NOW = '2026-09-20T16:00:00.000Z';
 
+/** Studio's accessible action identifies the session when several cards share a page. */
+export function sessionButtonName(language: 'fr' | 'en', title: string) {
+  if (process.env.CADRORA_SITE === 'studio') {
+    return language === 'fr' ? 'Voir la séance ' + title : 'View the ' + title + ' session';
+  }
+  return language === 'fr' ? 'Découvrir cette séance' : 'Explore this session';
+}
+
 export const publicEvent = {
   access: 'public',
   allowDownloads: true,

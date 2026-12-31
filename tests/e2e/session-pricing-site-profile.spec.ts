@@ -1,4 +1,4 @@
-import { assertNoHorizontalOverflow, expect, test } from './fixtures';
+import { assertNoHorizontalOverflow, expect, sessionButtonName, test } from './fixtures';
 
 const session = {
   id: 'family', isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
@@ -82,7 +82,7 @@ for (const language of ['fr', 'en'] as const) {
     await page.goto(`/${language}/services`);
     const consent = page.getByRole('button', { name: /nécessaire seulement|necessary only/i });
     if (await consent.isVisible()) await consent.click();
-    const opener = page.getByRole('button', { name: language === 'fr' ? 'Découvrir cette séance' : 'Explore this session' });
+    const opener = page.getByRole('button', { name: sessionButtonName(language, session.copy[language].title), exact: true });
     await opener.click();
     const dialog = page.getByRole('dialog', { name: session.copy[language].title });
     await expect(dialog).toContainText(session.copy[language].priceRange);
