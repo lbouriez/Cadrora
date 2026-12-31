@@ -1,10 +1,22 @@
 # Cadrora
 
+**[Installer Cadrora sur Windows en français](docs/demarrer-fr.md)** · [Première livraison privée](docs/livraison-privee.md) · [Coûts et limites](docs/free-tier.md#budget-fr)
+
+Présentez votre travail et livrez vos photos en français et en anglais, sur votre domaine et votre compte Cloudflare. Créez votre propre copie sur GitHub, clonez-la sur votre PC puis ouvrez PowerShell dans ce dossier.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Language fr
+```
+
+À la confirmation finale, **Entrée enregistre le plan et suspend la publication**. Saisissez le nom d’hôte complet pour publier. Le [guide français](docs/demarrer-fr.md) explique les droits, les frais éventuels et la reprise.
+
+---
+
 **Your photography website and client galleries, on your own account.**
 
 Show your work, present your services and share photos through public or password-protected galleries. Manage your content from your browser, in **English or French**.
 
-[Explore the demo](https://cadrora.com/) · [Install your site](docs/deployment.md) · [Open the installer](setup.ps1)
+[Explore the demo](https://cadrora.com/) · [Install your site](docs/deployment.md) · [Review the installer source](setup.ps1)
 
 ## Install on Windows
 
@@ -18,9 +30,9 @@ You need a **Windows computer**, a **GitHub account** and a **domain you own**. 
 powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Language en
 ```
 
-For French, replace `en` with `fr`.
+[Guide d’installation en français](docs/demarrer-fr.md)
 
-The assistant installs missing tools, creates your studio profile or lists your existing profiles, and opens the Cloudflare pages with instructions. You do not need to prepare API keys first. It asks for confirmation before publishing your site and setting up automatic updates through GitHub.
+The assistant installs missing tools, creates your studio profile or lists your existing profiles, and opens the Cloudflare pages with instructions. You do not need to prepare API keys first. Review the files, hostname and GitHub branch. **Press Enter to save and pause, or type the exact hostname to approve publication.** Publication configures your GitHub environment, pushes the listed files and runs GitHub Actions on your Cloudflare account.
 
 **Need to stop?** Run the same command later and use the same installation name to resume. Keep the project folder and its saved installation files.
 
@@ -29,9 +41,9 @@ The assistant installs missing tools, creates your studio profile or lists your 
 - A website for your portfolio, services and contact details.
 - Public, unlisted or password-protected galleries, with optional downloads.
 - An administration area to manage your photos and site content.
-- Optional face search within a gallery; the visitor's selfie stays in their browser.
+- Optional face search is off by default. The reference photo stays in the browser. A numerical representation of the face is sent to the server for matching. [Data and retention](docs/privacy.md).
 
-Your site runs on **your Cloudflare account**. Hosting and your domain may cost money; see [costs and usage limits](docs/free-tier.md). The demo's sample photos and text should be replaced before sharing your site.
+Your site runs on **your Cloudflare account**. Hosting and your domain may cost money. See [costs and usage limits](docs/free-tier.md). The demo's sample photos and text should be replaced before sharing your site.
 
 ## Useful guides
 
@@ -39,6 +51,7 @@ Your site runs on **your Cloudflare account**. Hosting and your domain may cost 
 - [Personalize it and prepare to launch](docs/after-deployment.md)
 - [Manage galleries and settings](docs/admin-guide.md)
 - [Update an existing site](docs/upgrading.md)
+- [Back up and rehearse a recovery](docs/backup.md)
 - [Features](docs/features.md) · [Privacy](docs/privacy.md)
 - [Contribute](CONTRIBUTING.md) · [Technical documentation](docs/technical/README.md)
 
