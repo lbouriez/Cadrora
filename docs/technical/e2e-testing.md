@@ -20,7 +20,7 @@ Avant chaque lancement du serveur, [le script de préparation](../../tests/e2e/p
 
 Pour `/services`, `/fr/services` et `/en/services`, le Worker lit l’état de la page Séances dans D1 avant de servir le HTML. Sur une base sans schéma, il renvoie une page HTTP 503 même si Playwright simule les réponses de `/api/v1/site` et de `/api/v1/services`. Voir [ADR-046](../decisions/ADR-046-optional-sessions-page.md).
 
-`npm run test:e2e:headed` ouvre Chromium pour une inspection locale. En cas d'echec, Playwright conserve une capture, une trace et une video sous `test-results/`; le rapport HTML est produit en CI sous `playwright-report/`. Ces dossiers ne sont pas versionnes.
+`npm run test:e2e:headed` ouvre Chromium pour une inspection locale. En cas d’échec, Playwright conserve une capture et une trace sous `test-results/`. Il conserve aussi la vidéo de l’échec en local. Dans la CI, seule la première nouvelle tentative enregistre une vidéo. Les deux processus de test évitent ainsi d’encoder toutes les visites réussies. Ces dossiers ne sont pas versionnés.
 
 Dans une même copie, lancer les profils l’un après l’autre. Vite verrouille le serveur du projet et les compilations partagent `dist/`. Playwright laisse le serveur libérer le verrou à l’arrêt sur les systèmes compatibles. Pour valider deux profils en parallèle, utiliser des copies distinctes et définir `CADRORA_E2E_PORT` sur un port libre différent pour chacune. Laisser Playwright démarrer le serveur avec les variables du profil attendu.
 
@@ -29,6 +29,10 @@ Vite ignore `.artifacts/`, `test-results*/` et `playwright-report/` pour éviter
 La suite `compact-header-site-profile.spec.ts` couvre le header compact sur les slides et les pages ordinaires, le retour en haut, le paysage, les textes longs agrandis, le defilement tactile/clavier et la reprise apres un chargement bloque. Les attentes de placement des seances suivent ADR-047 ; la visionneuse telephone conserve le ratio de la photo suivant ADR-042.
 
 ## Couverture actuelle
+
+### Vitrine et galeries
+
+Les vérifications du bandeau agrandi à 320 et 390 px utilisent deux contextes indépendants. Les textes par défaut et les boutons personnalisés ont chacun leur première visite. Les tests partent du lien visible et attendent la réponse de la galerie ou de son aperçu avant de vérifier le contenu. Dans le scénario protégé, les requêtes de détail et de photos avant saisie du mot de passe renvoient toutes deux le refus attendu. Seul l’aperçu contient les informations publiques de cette galerie.
 
 ### Accueil d’Atelier Giulia
 

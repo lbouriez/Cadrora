@@ -5,19 +5,23 @@ test.skip(process.env.CADRORA_SITE === 'studio', 'Studio has its own owner-site 
 
 const atelier = process.env.CADRORA_SITE === 'atelier-giulia';
 
+const settings = {
+  siteName: atelier ? 'Atelier Giulia' : 'Cadrora', defaultLanguage: 'fr', enabledLanguages: ['fr', 'en'],
+  contactEmail: null, contactPhone: null, contactAddress: null, serviceArea: null,
+  map: { centerLatitude: null, centerLongitude: null, radiusKm: null },
+  enabledServices: ['wedding', 'family', 'corporate', 'children'], analyticsMeasurementId: null, themeMode: 'light',
+  galleryDirectoryEnabled: !atelier, sessionsPageEnabled: true, homeGalleries: { enabled: false, limit: 6 },
+  updatedAt: '2026-10-19T00:00:00.000Z',
+};
+
+test.beforeEach(async ({ page }) => {
+  await simulateMissingHomeSnapshot(page);
+  await page.route('**/api/v1/services', (route) => route.fulfill({ status: 503 }));
+});
+
 for (const language of ['fr', 'en'] as const) {
   test(`Home copy and actions stay clear in ${language}`, async ({ page }) => {
-    await simulateMissingHomeSnapshot(page);
-    const settings = {
-      siteName: atelier ? 'Atelier Giulia' : 'Cadrora', defaultLanguage: 'fr', enabledLanguages: ['fr', 'en'],
-      contactEmail: null, contactPhone: null, contactAddress: null, serviceArea: null,
-      map: { centerLatitude: null, centerLongitude: null, radiusKm: null },
-      enabledServices: ['wedding', 'family', 'corporate', 'children'], analyticsMeasurementId: null, themeMode: 'light',
-      galleryDirectoryEnabled: !atelier, sessionsPageEnabled: true, homeGalleries: { enabled: false, limit: 6 },
-      updatedAt: '2026-10-19T00:00:00.000Z',
-    };
     await page.route('**/api/v1/site', (route) => route.fulfill({ json: settings }));
-    await page.route('**/api/v1/services', (route) => route.fulfill({ status: 503 }));
     await page.goto(`/${language}/`);
     await expect(page.locator('.site-startup')).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('lang', language);
@@ -59,52 +63,55 @@ for (const language of ['fr', 'en'] as const) {
       await expect(page.locator('#installation').getByRole('link', { name: /macOS/ }))
         .toHaveAttribute('href', root + 'docs/deployment-advanced.md');
       await expect(page.locator('#installation a[href$="/LICENSE.md"]')).toBeVisible();
-      await page.evaluate(() => {
-        history.replaceState(history.state, '', location.pathname);
-        window.scrollTo({ top: 0, behavior: 'instant' });
-      });
-      const gallery = { ...publicEvent, slug: 'lumiere-et-promesses', title: 'Lumière et promesses',
-        faceSearchEnabled: false, nearbySearchEnabled: false, retentionDays: null };
-      const api = '**/api/v1/galleries/lumiere-et-promesses';
-      await page.route(api, route => route.fulfill({ json: gallery }));
-      await page.route(api + '/photos**', route => route.fulfill({ json: {
-        eventRevision: gallery.revision, nextCursor: null,
-        photos: [publicPhoto, { ...publicPhoto, filename: 'soirée.jpg', id: 'photo-2', sortKey: '00000002' }],
-      } }));
-      await page.route('**/e2e/photo-1.svg', route => route.fulfill({ contentType: 'image/svg+xml',
-        body: '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480"><rect width="720" height="480"/></svg>' }));
-      const requests: string[] = [];
-      page.on('request', request => {
-        if (request.url().includes('/api/v1/') && (request.method() !== 'GET' || request.url().includes('/admin/'))) requests.push(request.url());
-      });
       const heroLink = page.locator('.site-hero .site-actions .button--primary');
       await expect(heroLink).toHaveAccessibleName(french ? 'Ouvrir la galerie démo' : 'Open demo gallery');
       await expect(heroLink).toHaveAttribute('href', '/e/lumiere-et-promesses');
       await expect(page.locator('.site-hero figcaption a')).toHaveAttribute('href', '/e/lumiere-et-promesses');
-      // A saved introduction can retain the primary action and caption alongside owner edits.
-      const fr = { label: 'Photo', title: 'Notre vitrine', description: 'Une introduction.', imageAlt: 'Couple',
-        caption: 'Galerie de démonstration' };
-      const en = { label: 'Photography', title: 'Our showcase', description: 'An introduction.', imageAlt: 'Couple',
-        caption: 'Demo gallery' };
-      await page.route('**/api/v1/site', route => route.fulfill({ json: { ...settings, homeHeroCopy: { fr, en, buttons: [
-        { href: '#demo', labels: { fr: 'Ouvrir la galerie démo', en: 'Open demo gallery' }, variant: 'primary' },
-        { href: '#installation', labels: { fr: 'Mon guide', en: 'My guide' }, variant: 'secondary' },
-      ] } } }));
-      await page.reload();
-      await expect(page.locator('.site-hero h1')).toHaveText(french ? fr.title : en.title);
-      await expect(heroLink).toHaveAttribute('href', '/e/lumiere-et-promesses');
-      await expect(page.locator('.site-hero figcaption a')).toHaveAttribute('href', '/e/lumiere-et-promesses');
-      await expect(page.locator('.site-hero .button--secondary')).toHaveAccessibleName(french ? 'Mon guide' : 'My guide');
-      await heroLink.click();
-      await expect(page.locator('input[type="password"]')).toHaveCount(0);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(gallery.title);
-      await page.getByRole('button', { name: french ? 'Voir côté photographe' : 'See the photographer’s view' }).click();
-      const dialog = page.getByRole('dialog');
-      await expect(dialog).toContainText(french ? 'Lecture seule' : 'Read only');
-      await expect(dialog).toContainText(french ? 'restent dans votre navigateur' : 'stay in your browser');
-      await expect(dialog.locator('li')).toHaveText([publicPhoto.filename, 'soirée.jpg', 'soirée.jpg']);
-      expect(requests).toEqual([]);
-      await assertNoHorizontalOverflow(page);
     }
+  });
+
+  if (atelier) continue;
+  test(`saved Home actions open the read-only client and photographer views in ${language}`, async ({ page }) => {
+    const french = language === 'fr';
+    const gallery = { ...publicEvent, slug: 'lumiere-et-promesses', title: 'Lumière et promesses',
+      faceSearchEnabled: false, nearbySearchEnabled: false, retentionDays: null };
+    const api = '**/api/v1/galleries/lumiere-et-promesses';
+    await page.route(api, route => route.fulfill({ json: gallery }));
+    await page.route(api + '/photos**', route => route.fulfill({ json: {
+      eventRevision: gallery.revision, nextCursor: null,
+      photos: [publicPhoto, { ...publicPhoto, filename: 'soirée.jpg', id: 'photo-2', sortKey: '00000002' }],
+    } }));
+    await page.route('**/e2e/photo-1.svg', route => route.fulfill({ contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480"><rect width="720" height="480"/></svg>' }));
+    const requests: string[] = [];
+    page.on('request', request => {
+      if (request.url().includes('/api/v1/') && (request.method() !== 'GET' || request.url().includes('/admin/'))) requests.push(request.url());
+    });
+    const heroLink = page.locator('.site-hero .site-actions .button--primary');
+    // A saved introduction can retain the primary action and caption alongside owner edits.
+    const fr = { label: 'Photo', title: 'Notre vitrine', description: 'Une introduction.', imageAlt: 'Couple',
+      caption: 'Galerie de démonstration' };
+    const en = { label: 'Photography', title: 'Our showcase', description: 'An introduction.', imageAlt: 'Couple',
+      caption: 'Demo gallery' };
+    await page.route('**/api/v1/site', route => route.fulfill({ json: { ...settings, homeHeroCopy: { fr, en, buttons: [
+      { href: '#demo', labels: { fr: 'Ouvrir la galerie démo', en: 'Open demo gallery' }, variant: 'primary' },
+      { href: '#installation', labels: { fr: 'Mon guide', en: 'My guide' }, variant: 'secondary' },
+    ] } } }));
+    await page.goto(`/${language}/`);
+    await expect(page.locator('.site-hero h1')).toHaveText(french ? fr.title : en.title);
+    await expect(heroLink).toHaveAttribute('href', '/e/lumiere-et-promesses');
+    await expect(page.locator('.site-hero figcaption a')).toHaveAttribute('href', '/e/lumiere-et-promesses');
+    await expect(page.locator('.site-hero .button--secondary')).toHaveAccessibleName(french ? 'Mon guide' : 'My guide');
+    const [response] = await Promise.all([page.waitForResponse(api), heroLink.click()]);
+    expect(response.status()).toBe(200);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(gallery.title);
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
+    await page.getByRole('button', { name: french ? 'Voir côté photographe' : 'See the photographer’s view' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(french ? 'Lecture seule' : 'Read only');
+    await expect(dialog).toContainText(french ? 'restent dans votre navigateur' : 'stay in your browser');
+    await expect(dialog.locator('li')).toHaveText([publicPhoto.filename, 'soirée.jpg', 'soirée.jpg']);
+    expect(requests).toEqual([]);
+    await assertNoHorizontalOverflow(page);
   });
 }

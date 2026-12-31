@@ -70,9 +70,9 @@ for (const language of ['fr', 'en']) {
   }
 }
 
-test('enlarged header preserves owner branding and every control', async ({ page }) => {
-  await configureSite(page, false, 'Studio de photographie et portraits');
-  for (const width of [320, 390]) {
+for (const width of [320, 390]) {
+  test(`enlarged header preserves owner branding and every control at ${width}px`, async ({ page }) => {
+    await configureSite(page, false, 'Studio de photographie et portraits');
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/en/contact');
     await expect(page.locator('.public-brand__name')).toHaveText('Studio de photographie et portraits');
@@ -92,7 +92,5 @@ test('enlarged header preserves owner branding and every control', async ({ page
     });
     expect(bounds).toEqual({ separated: true, controlsFit: true, overflow: false });
     for (const control of await page.locator('.public-header__controls button').all()) await expectUncovered(control);
-    // Restore the notice for the next independent navigation.
-    await page.evaluate(() => localStorage.removeItem('cadrora-privacy-consent-v1'));
-  }
-});
+  });
+}

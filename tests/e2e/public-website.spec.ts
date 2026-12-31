@@ -529,7 +529,7 @@ test('presente les galeries publiees avec une couverture plein cadre et les visa
       contentType: 'application/json',
     });
   });
-  await page.route('**/api/v1/galleries/private-sample', async (route) => {
+  await page.route(/\/api\/v1\/galleries\/private-sample(?:\/photos)?(?:\?.*)?$/u, async (route) => {
     await route.fulfill({
       status: 401, contentType: 'application/json',
       body: JSON.stringify({ code: 'EVENT_ACCESS_REQUIRED', message: 'errors.eventAccessRequired', requestId: 'e2e' }),
@@ -575,7 +575,11 @@ test('presente les galeries publiees avec une couverture plein cadre et les visa
   }));
   expect(Math.max(...arrowBottomGaps) - Math.min(...arrowBottomGaps)).toBeLessThan(2);
   await assertNoHorizontalOverflow(page);
-  await protectedCard.locator('a').click();
+  const [preview] = await Promise.all([
+    page.waitForResponse('**/api/v1/galleries/private-sample/preview'),
+    protectedCard.locator('a').click(),
+  ]);
+  expect(preview.status()).toBe(200);
   await expect(page.getByRole('heading', { level: 1, name: 'A family afternoon' })).toBeVisible();
   await expect(page.getByText('An afternoon worth keeping.')).toBeVisible();
   await expect(page.getByRole('textbox', { name: /gallery password|mot de passe de la galerie/i })).toBeVisible();
