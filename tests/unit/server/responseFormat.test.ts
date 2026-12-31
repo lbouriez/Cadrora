@@ -22,7 +22,8 @@ app.use('*', async (context, next) => {
       id: 'owner-session', subject: 'owner', access: 'manage', authMode: 'password', createdAt: startsAt,
       expiresAt: '2030-03-10T17:00:00Z', revokedAt: null,
     } });
-  } else context.set('auth', {});
+  } else context.set('auth', context.req.header('X-Test-Grant') === 'current'
+    ? { eventGrant: { eventId: 'event-1', accessVersion: 2 } } : {});
   await next();
 });
 app.route('/api/v1', createPublicEventRoutes());
@@ -155,6 +156,22 @@ describe('compatible reads during a release', () => {
       expect(original).toMatchObject({ homeHeroCopy: { fr: language, en: language, buttons: [{ ...button, href: '#demo' }] } });
       expect(original).not.toHaveProperty('homeHeroCopy.mobilePhotoAlignment');
     }
+  });
+
+  it('never offers an unsupported individual toggle in a gallery using shared selection', async () => {
+    const grant = { 'X-Test-Grant': 'current' };
+    const detail = (headers: Record<string, string>) => request('galleries/family', { headers });
+    const legacyFree = await detail(grant);
+    expect(await legacyFree.json<unknown>()).toHaveProperty('retouchSelectionEnabled', true);
+    data.sqlite.exec("UPDATE events SET selection_quota=3 WHERE id='event-1'");
+    const legacy = await detail(grant);
+    const current = await detail({ ...grant, ...modern });
+    expect(legacy.headers.get('ETag')).not.toBe(current.headers.get('ETag'));
+    const visible = await legacy.json<unknown>();
+    expect(visible).toHaveProperty('retouchSelectionEnabled', false);
+    expect(visible).not.toHaveProperty('selectionQuota');
+    expect(await current.json<unknown>()).toMatchObject({ selectionQuota: 3, retouchSelectionEnabled: true });
+    expect((await detail(modern)).status).toBe(401);
   });
 
   it('negotiates directory and owner metadata without relaxing visitor access or the deadline', async () => {

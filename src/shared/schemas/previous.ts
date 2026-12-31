@@ -10,8 +10,13 @@ export const PreviousCollection = PortfolioCollectionDetailSchema.strip();
 export const PreviousCollections = PortfolioCollectionSchema.strip().array();
 export const PreviousPreview = ProtectedGalleryPreviewSchema.omit({ accessEndsAt: true }).strip();
 export const PreviousGallery = PublicEventSchema.omit({
-  accessEndsAt: true, faceSearchExpiresAt: true, selectionQuota: true,
-}).strip();
+  accessEndsAt: true, faceSearchExpiresAt: true,
+}).strip().transform(({ selectionQuota, ...event }) => ({
+  ...event,
+  // The original client only knows the individual toggle. A shared board
+  // requires its own revision and confirmation, so never advertise that toggle.
+  retouchSelectionEnabled: event.retouchSelectionEnabled && selectionQuota === undefined,
+}));
 export const PreviousGalleries = PublicEventListSchema.extend({
   events: PreviousGallery.array(), protectedGalleries: PreviousPreview.array(),
 });
