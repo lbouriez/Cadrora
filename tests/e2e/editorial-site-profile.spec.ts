@@ -107,3 +107,34 @@ for (const language of ['fr', 'en']) {
     expect(optional).toEqual([]);
   });
 }
+
+for (const language of ['fr', 'en']) {
+  test(`landscape shows the introduction and first action in ${language}`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.route('**/api/v1/site', route => route.fulfill({ json: {
+      ...ownerSettings, homeHeroCopy: null, homeHeroImageRevision: null, contactEmail: 'studio@example.org',
+      galleryDirectoryEnabled: true, sessionsPageEnabled: true, themeMode: 'both',
+    } }));
+    await page.goto(`/${language}/`);
+    await expect(page.locator('.site-startup')).toHaveCount(0);
+    const cover = page.locator('.site-hero__art');
+    const action = page.locator('.site-hero .site-actions a').first();
+    await expect(cover.locator('.progressive-photo--ready')).toBeVisible();
+    await expect(page.locator('.site-hero h1')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.site-hero__lead')).toHaveCSS('font-size', '16px');
+    await expect(action).toBeInViewport({ ratio: 1 });
+    expect(await action.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return box.height >= 44 && element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    })).toBe(true);
+    await expect(cover).toBeInViewport({ ratio: 1 });
+    await assertNoHorizontalOverflow(page);
+    await page.screenshot({ path: info.outputPath('landscape.png') });
+    await action.focus();
+    await expect(action).toBeFocused();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(action).toBeFocused();
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await assertNoHorizontalOverflow(page);
+  });
+}

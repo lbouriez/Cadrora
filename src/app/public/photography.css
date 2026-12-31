@@ -352,3 +352,39 @@
 @media (max-width: 54rem) {
   .site-hero--studio .site-hero__art[data-phone-focus] img { object-position: var(--phone-position); }
 }
+
+/* On a short landscape screen the introduction and photo fit side by side.
+   Longer owner copy still grows in normal document flow. */
+@media (orientation: landscape) and (min-width: 38rem) and (max-height: 32rem) {
+  .public-shell--editorial:has(.site-hero--split) .public-header {
+    padding-block: var(--space-2);
+    min-height: 3.75rem;
+  }
+  .site-hero.site-hero--split {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
+    gap: var(--space-5);
+    padding-block: var(--space-4) var(--space-5);
+    align-items: start;
+  }
+  .site-hero.site-hero--studio { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+  .site-hero--split .site-hero__copy { max-width: none; padding: 0; }
+  .site-hero--split .site-hero__art {
+    aspect-ratio: auto;
+    align-self: start;
+    --cover-height: clamp(10rem, calc(100svh - 7.5rem), 22rem);
+    height: var(--cover-height);
+    min-height: 0;
+  }
+  .site-hero--split .site-hero__art:has(.home-photo-caption) { display: block; height: auto; }
+  .site-hero--split .site-hero__art:has(.home-photo-caption) > .progressive-photo {
+    position: relative;
+    height: var(--cover-height);
+  }
+  .site-hero--product .site-hero__art { order: 0; }
+  .site-hero--split .site-eyebrow { margin-block: 0; }
+  .site-hero--split h1 { margin-block: var(--space-2); font-size: clamp(1.85rem, 4vw, 2.35rem); }
+  .site-hero--split .site-hero__lead { line-height: 1.4; margin: 0; }
+  .site-hero--split .site-actions { margin-top: var(--space-3); gap: var(--space-3); }
+  .site-hero--split .site-actions .button { min-height: var(--control-min-size); }
+  .site-hero--split .site-hero__proof { margin-top: var(--space-3); }
+}
