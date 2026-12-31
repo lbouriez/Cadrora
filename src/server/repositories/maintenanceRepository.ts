@@ -67,6 +67,27 @@ export type GalleryCleanupBatch =
   | { kind: 'complete' };
 export interface OriginalCleanupRow { photoId: string; storageKey: string }
 
+// A photo job does not own media once its gallery has taken over deletion.
+// Check the natural key and the fence on both selection and claim. In
+// particular, an old failed job must never target a reused photo ID.
+const photoIdentity = `
+  json_type(payload_json, '$.photoId') = 'text'
+  AND json_type(payload_json, '$.eventId') = 'text'
+  AND length(json_extract(payload_json, '$.photoId')) BETWEEN 1 AND 128
+  AND length(json_extract(payload_json, '$.eventId')) BETWEEN 1 AND 128
+  AND idempotency_key = 'delete-photo:' || json_extract(payload_json, '$.photoId')`;
+
+const claimable = `
+  ((state = 'pending' AND available_at <= ?1)
+    OR (state = 'running' AND updated_at <= ?2)
+    OR (state = 'failed' AND kind = 'delete_photo_media' AND available_at <= ?1))
+  AND (kind <> 'delete_photo_media' OR (${photoIdentity} AND EXISTS (
+    SELECT 1 FROM photos p JOIN events e ON e.id = p.event_id
+    WHERE p.id = json_extract(maintenance_jobs.payload_json, '$.photoId')
+      AND p.event_id = json_extract(maintenance_jobs.payload_json, '$.eventId')
+      AND p.state = 'deleting' AND e.deleting_at IS NULL
+  )))`;
+
 export interface MaintenanceRepository {
   claimNext(now: string): Promise<MaintenanceJobRecord | null>;
   completeEventFacePurge(jobId: string, eventId: string, now: string): Promise<void>;
@@ -75,12 +96,13 @@ export interface MaintenanceRepository {
   completeGalleryCleanupBatch(jobId: string, eventId: string, batch: Exclude<GalleryCleanupBatch, { kind: 'complete' }>, now: string): Promise<void>;
   completeOriginalCleanupBatch(jobId: string, rows: OriginalCleanupRow[], now: string): Promise<void>;
   completeJob(jobId: string, now: string): Promise<void>;
-  completePhotoDeletion(jobId: string, photoId: string, now: string): Promise<void>;
+  completePhotoDeletion(job: MaintenanceJobRecord, cleanup: PhotoCleanupData, now: string): Promise<void>;
+  reconcileDeletedGalleryPhotos(now: string, limit: number): Promise<void>;
   eventFaceVectorIds(eventId: string): Promise<string[]>;
   expiredFaceVectorIds(eventId: string, expiresBefore: string): Promise<string[]>;
   galleryCleanupBatch(eventId: string): Promise<GalleryCleanupBatch>;
   originalCleanupBatch(eventId: string): Promise<{ shouldDelete: boolean; rows: OriginalCleanupRow[] }>;
-  photoCleanupData(photoId: string): Promise<PhotoCleanupData>;
+  photoCleanupData(photoId: string, eventId: string): Promise<PhotoCleanupData>;
   reconcileUsage(now: string): Promise<void>;
   retryJob(job: MaintenanceJobRecord, error: string, availableAt: string, now: string): Promise<void>;
 }
@@ -94,8 +116,7 @@ export class D1MaintenanceRepository implements MaintenanceRepository {
       .prepare(
         `SELECT id, kind, payload_json, attempts
            FROM maintenance_jobs
-          WHERE (state = 'pending' AND available_at <= ?1)
-             OR (state = 'running' AND updated_at <= ?2)
+          WHERE ${claimable}
           ORDER BY available_at, created_at
           LIMIT 1`,
       )
@@ -106,12 +127,10 @@ export class D1MaintenanceRepository implements MaintenanceRepository {
     const claimed = await this.database
       .prepare(
         `UPDATE maintenance_jobs
-            SET state = 'running', attempts = attempts + 1, updated_at = ?2
-          WHERE id = ?1
-            AND ((state = 'pending' AND available_at <= ?2)
-              OR (state = 'running' AND updated_at <= ?3))`,
+            SET state = 'running', attempts = attempts + 1, updated_at = ?1
+          WHERE id = ?3 AND attempts = ?4 AND ${claimable}`,
       )
-      .bind(row.id, now, staleBefore)
+      .bind(now, staleBefore, row.id, row.attempts)
       .run();
     if ((claimed.meta.changes ?? 0) !== 1) return null;
 
@@ -123,15 +142,44 @@ export class D1MaintenanceRepository implements MaintenanceRepository {
     };
   }
 
-  async photoCleanupData(photoId: string): Promise<PhotoCleanupData> {
+  // Also covers galleries deleted before this Worker was installed. Only
+  // these child jobs derive *all* their targets from live gallery rows.
+  // A replacement cleanup, for example, still owns its separate key list.
+  async reconcileDeletedGalleryPhotos(now: string, limit: number): Promise<void> {
+    const staleBefore = new Date(Date.parse(now) - MAINTENANCE_LEASE_MS).toISOString();
+    await this.database.prepare(
+      `UPDATE maintenance_jobs SET state = 'completed', last_error = NULL, updated_at = ?1
+       WHERE id IN (
+         SELECT j.id FROM maintenance_jobs j
+         WHERE j.kind = 'delete_photo_media' AND ${photoIdentity}
+           AND (j.state IN ('failed', 'pending') OR (j.state = 'running' AND j.updated_at <= ?2))
+           AND EXISTS (
+             SELECT 1 FROM maintenance_jobs g
+             WHERE g.idempotency_key = 'delete-gallery:' || json_extract(j.payload_json, '$.eventId')
+               AND g.kind = 'delete_gallery' AND g.state = 'completed'
+               AND json_extract(g.payload_json, '$.eventId') = json_extract(j.payload_json, '$.eventId')
+               AND julianday(g.updated_at) >= julianday(j.created_at)
+           )
+           AND NOT EXISTS (SELECT 1 FROM events WHERE id = json_extract(j.payload_json, '$.eventId'))
+           AND NOT EXISTS (SELECT 1 FROM photos WHERE id = json_extract(j.payload_json, '$.photoId'))
+           AND NOT EXISTS (SELECT 1 FROM photo_variants WHERE photo_id = json_extract(j.payload_json, '$.photoId'))
+           AND NOT EXISTS (SELECT 1 FROM faces WHERE photo_id = json_extract(j.payload_json, '$.photoId'))
+         LIMIT ?3
+       )`,
+    ).bind(now, staleBefore, limit).run();
+  }
+
+  async photoCleanupData(photoId: string, eventId: string): Promise<PhotoCleanupData> {
     const [variantRows, faceRows] = await Promise.all([
       this.database
-        .prepare('SELECT storage_key FROM photo_variants WHERE photo_id = ?1')
-        .bind(photoId)
+        .prepare(`SELECT v.storage_key FROM photo_variants v JOIN photos p ON p.id = v.photo_id
+          WHERE p.id = ?1 AND p.event_id = ?2 AND p.state = 'deleting'`)
+        .bind(photoId, eventId)
         .all<{ storage_key: string }>(),
       this.database
-        .prepare('SELECT vector_id FROM faces WHERE photo_id = ?1')
-        .bind(photoId)
+        .prepare(`SELECT f.vector_id FROM faces f JOIN photos p ON p.id = f.photo_id
+          WHERE p.id = ?1 AND p.event_id = ?2 AND p.state = 'deleting' AND f.event_id = ?2`)
+        .bind(photoId, eventId)
         .all<{ vector_id: string }>(),
     ]);
 
@@ -278,27 +326,43 @@ export class D1MaintenanceRepository implements MaintenanceRepository {
     ]);
   }
 
-  async completePhotoDeletion(jobId: string, photoId: string, now: string): Promise<void> {
-    await this.database.batch([
-      this.database.prepare('DELETE FROM faces WHERE photo_id = ?1').bind(photoId),
+  async completePhotoDeletion(job: MaintenanceJobRecord, cleanup: PhotoCleanupData, now: string): Promise<void> {
+    const { photoId, eventId } = parseDeletePhotoPayload(job.payload);
+    // A late acknowledgement cannot delete a different claim's rows. Bind
+    // only the keys acknowledged by the providers, even for a full face set.
+    const owned = `EXISTS (SELECT 1 FROM maintenance_jobs
+      WHERE id = ?1 AND state = 'running' AND attempts = ?2)`;
+    const fenced = `EXISTS (SELECT 1 FROM photos WHERE id = ?3 AND event_id = ?4 AND state = 'deleting')`;
+    const args = [job.id, job.attempts, photoId, eventId];
+    const result = await this.database.batch([
+      this.database.prepare(
+        `DELETE FROM faces WHERE photo_id = ?3 AND event_id = ?4 AND ${owned} AND ${fenced}
+          AND vector_id IN (SELECT value FROM json_each(?5))`,
+      ).bind(...args, JSON.stringify(cleanup.vectorIds)),
       this.database.prepare(
         `UPDATE face_partitions
             SET face_count = (SELECT COUNT(*) FROM faces WHERE partition_id = face_partitions.id)
-          WHERE event_id = (SELECT event_id FROM photos WHERE id = ?1)`,
-      ).bind(photoId),
+          WHERE event_id = ?4 AND ${owned} AND ${fenced}`,
+      ).bind(...args),
       this.database.prepare(
-        `DELETE FROM face_partitions
-          WHERE event_id = (SELECT event_id FROM photos WHERE id = ?1)
-            AND face_count = 0`,
-      ).bind(photoId),
-      this.database.prepare('DELETE FROM photo_variants WHERE photo_id = ?1').bind(photoId),
-      this.database
-        .prepare("UPDATE photos SET state = 'deleted', face_state = 'disabled', updated_at = ?2 WHERE id = ?1")
-        .bind(photoId, now),
-      this.database
-        .prepare("UPDATE maintenance_jobs SET state = 'completed', last_error = NULL, updated_at = ?2 WHERE id = ?1")
-        .bind(jobId, now),
+        `DELETE FROM face_partitions WHERE event_id = ?4 AND face_count = 0 AND ${owned} AND ${fenced}`,
+      ).bind(...args),
+      this.database.prepare(
+        `DELETE FROM photo_variants WHERE photo_id = ?3 AND ${owned} AND ${fenced}
+          AND storage_key IN (SELECT value FROM json_each(?5))`,
+      ).bind(...args, JSON.stringify(cleanup.storageKeys)),
+      this.database.prepare(
+        `UPDATE photos SET state = 'deleted', face_state = 'disabled', updated_at = ?5
+          WHERE id = ?3 AND event_id = ?4 AND state = 'deleting' AND ${owned}
+            AND NOT EXISTS (SELECT 1 FROM photo_variants WHERE photo_id = ?3)
+            AND NOT EXISTS (SELECT 1 FROM faces WHERE photo_id = ?3)`,
+      ).bind(...args, now),
+      this.database.prepare(
+        `UPDATE maintenance_jobs SET state = 'completed', last_error = NULL, updated_at = ?3
+          WHERE id = ?1 AND state = 'running' AND attempts = ?2 AND changes() = 1`,
+      ).bind(job.id, job.attempts, now),
     ]);
+    if (result.at(-1)?.meta.changes !== 1) throw new Error('Photo cleanup changed');
   }
 
   async eventFaceVectorIds(eventId: string): Promise<string[]> {
@@ -400,15 +464,15 @@ export class D1MaintenanceRepository implements MaintenanceRepository {
     now: string,
   ): Promise<void> {
     // Deletion and cache invalidation keep retrying until Cloudflare acknowledges cleanup.
-    // Other maintenance jobs retain the bounded retry policy and surface as failed for operator review.
+    // Photo failures remain visible after five attempts. Only a verified claim can retry them.
     const state = job.kind === 'delete_gallery' || job.kind === 'purge_gallery_cache' || job.attempts < 5 ? 'pending' : 'failed';
     await this.database
       .prepare(
         `UPDATE maintenance_jobs
             SET state = ?2, last_error = ?3, available_at = ?4, updated_at = ?5
-          WHERE id = ?1`,
+          WHERE id = ?1 AND state = 'running' AND attempts = ?6`,
       )
-      .bind(job.id, state, error.slice(0, 1_000), availableAt, now)
+      .bind(job.id, state, error.slice(0, 1_000), availableAt, now, job.attempts)
       .run();
   }
 }

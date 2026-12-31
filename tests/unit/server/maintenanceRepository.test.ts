@@ -38,6 +38,6 @@ describe('maintenance repository leases', () => {
       payload: { eventId: 'event-1', photoId: 'photo-1' },
     });
     expect(select.bind).toHaveBeenCalledWith(now, staleBefore);
-    expect(update.bind).toHaveBeenCalledWith('job-1', now, staleBefore);
+    expect(update.bind).toHaveBeenCalledWith(now, staleBefore, 'job-1', 2);
   });
 });

@@ -112,6 +112,11 @@ export function localReader(db, bucket) {
 
 export async function readSnapshot(source) {
   const names = new Set((await source.query("SELECT name FROM sqlite_master WHERE type='table'")).map((item) => item.name));
+  // Temporary upload leases were introduced in 063. Never archive them.
+  if (names.has('media_upload_reservations')) {
+    const active = await source.query('SELECT 1 FROM media_upload_reservations WHERE expires_at > unixepoch() LIMIT 1');
+    assertArchive(active.length === 0, 'Finish active media uploads before exporting.');
+  }
   const pending = await source.query(`SELECT COUNT(*) AS n FROM maintenance_jobs
     WHERE state <> 'completed' AND kind IN ('delete_gallery','delete_photo_media','delete_gallery_originals',
       'delete_service_media','delete_portfolio_media','delete_replaced_media')`);
@@ -192,6 +197,17 @@ export function validateData(input, { rotateGrants = false } = {}) {
     // Schema creation precedes data loading. Run the trusted 059 triggers in
     // this private copy as well, before comparing or restoring an old archive.
     scratch.exec("UPDATE imports SET state = state WHERE state = 'cancelled' OR replacement_photo_id IS NOT NULL");
+    // Migration 061 runs on an empty target. Its INSERT trigger splits the
+    // legacy phone crop, but its one-time promotion of the exact bilingual
+    // shortcut must also apply to pre-061 rows. Respect an explicit [].
+    if (!Object.hasOwn(data.site_settings[0], 'home_hero_demo_buttons')) {
+      scratch.exec(`UPDATE site_settings SET home_hero_demo_buttons = '[0]'
+        WHERE json_valid(home_hero_copy)
+          AND json_extract(home_hero_copy, '$.buttons[0].href') = '#demo'
+          AND json_extract(home_hero_copy, '$.buttons[0].variant') = 'primary'
+          AND json_extract(home_hero_copy, '$.buttons[0].labels.fr') = 'Ouvrir la galerie démo'
+          AND json_extract(home_hero_copy, '$.buttons[0].labels.en') = 'Open demo gallery'`);
+    }
     if (data.site_settings[0].gallery_directory_enabled === 0) scratch.exec(hideDirectory);
     assertArchive(!scratch.prepare('PRAGMA foreign_key_check').get(), 'Backup has broken references.');
     const normalized = Object.fromEntries(tables.map((table) =>

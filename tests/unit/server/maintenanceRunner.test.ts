@@ -41,6 +41,7 @@ function repositoryFor(job: MaintenanceJobRecord) {
     originalCleanupBatch,
     photoCleanupData: vi.fn().mockResolvedValue({ storageKeys: ['a', 'b'], vectorIds: ['v'] }),
     reconcileUsage: vi.fn(),
+    reconcileDeletedGalleryPhotos: vi.fn(),
     retryJob,
   };
   return { completeExpiredFacePurge, completeGalleryCleanupBatch, completeGalleryDeletion, completeOriginalCleanupBatch, completeJob, completePhotoDeletion, expiredFaceVectorIds, originalCleanupBatch, repository, retryJob };
@@ -117,8 +118,8 @@ describe('maintenance runner', () => {
     expect(deleteStorage).toHaveBeenCalledWith(['a', 'b']);
     expect(deleteVectors).toHaveBeenCalledWith(['v']);
     expect(completePhotoDeletion).toHaveBeenCalledWith(
-      'job-1',
-      'photo-1',
+      job,
+      { storageKeys: ['a', 'b'], vectorIds: ['v'] },
       '2030-01-01T00:00:00.000Z',
     );
   });

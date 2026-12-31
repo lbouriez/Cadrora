@@ -80,6 +80,69 @@ describe('deleting one gallery photo', () => {
     expect(await progress()).toMatchObject({ cleanup: { pending: 0, failed: 0, completed: 1 } });
   });
 
+  it('rechecks failed photo jobs after the delay and acknowledges only the claimed keys', async () => {
+    const { sqlite, db } = data;
+    expect((await application()(remove, 'DELETE')).status).toBe(204);
+    const repository = new D1MaintenanceRepository(db);
+    const due = '2030-01-01T00:00:00.000Z';
+    sqlite.prepare("UPDATE maintenance_jobs SET state='failed', attempts=5, available_at = ?").run(due);
+    expect(await repository.claimNext('2029-12-31T23:59:59.999Z')).toBeNull();
+    const first = await repository.claimNext(due);
+    if (!first) throw new Error('Missing retry');
+    expect(first.attempts).toBe(6);
+    const cleanup = await repository.photoCleanupData('photo-1', 'event-1');
+    const next = '2030-01-01T00:15:00.000Z';
+    const current = await repository.claimNext(next);
+    if (!current) throw new Error('Missing lease recovery');
+    await expect(repository.completePhotoDeletion(first, cleanup, next)).rejects.toThrow(/changed/u);
+    await repository.retryJob(first, 'late failure', next, next);
+    expect(sqlite.prepare('SELECT state, attempts FROM maintenance_jobs').get()).toEqual({ state: 'running', attempts: 7 });
+    expect(sqlite.prepare('SELECT count(*) AS n FROM photo_variants').get()?.n).toBe(4);
+
+    sqlite.exec(`INSERT INTO photo_variants SELECT photo_id, 'small', 'media/late.jpg', content_type, byte_size,
+      width, height, checksum_sha256, created_at FROM photo_variants WHERE variant = 'thumb'`);
+    await expect(repository.completePhotoDeletion(current, cleanup, next)).rejects.toThrow(/changed/u);
+    expect(sqlite.prepare('SELECT state FROM photos').get()?.state).toBe('deleting');
+    await repository.retryJob(current, 'changed', next, next);
+    const deleteMany = vi.fn().mockResolvedValue(undefined);
+    const runner = new MaintenanceRunner({
+      now: () => new Date(next), repository, storage: { deleteMany, get: vi.fn() }, vectors: { deleteMany: vi.fn() },
+    });
+    expect(await runner.run()).toBe(1);
+    expect(deleteMany).toHaveBeenCalledWith(['media/late.jpg']);
+    expect(sqlite.prepare('SELECT state FROM photos').get()?.state).toBe('deleted');
+    expect(sqlite.prepare('SELECT state, attempts FROM maintenance_jobs').get()).toEqual({ state: 'completed', attempts: 8 });
+  });
+
+  it('keeps unproven and independently owned cleanup jobs blocked', async () => {
+    const { sqlite, db } = data;
+    const insert = sqlite.prepare(`INSERT INTO maintenance_jobs
+      (id, kind, state, payload_json, idempotency_key, attempts, available_at, created_at, updated_at)
+      VALUES (?, ?, 'failed', ?, ?, 5, ?, ?, ?)`);
+    const now = '2030-01-01T00:00:00.000Z';
+    for (const [id, eventId, kind] of [
+      ['photo-1', 'event-1', 'delete_photo_media'], // still published
+      ['missing', 'unknown', 'delete_photo_media'], // no parent receipt
+      ['unverified', 'removed', 'delete_photo_media'], // wrong parent payload
+      ['other', 'gone', 'delete_replaced_media'], // owns independent keys
+    ] as const) {
+      insert.run(id, kind, JSON.stringify({ eventId, photoId: id }), 'delete-photo:' + id, now, now, now);
+    }
+    for (const id of ['removed', 'gone']) {
+      insert.run(id, 'delete_gallery', '{"eventId":"gone"}', 'delete-gallery:' + id, now, now, now);
+    }
+    sqlite.exec("UPDATE maintenance_jobs SET state='completed' WHERE kind='delete_gallery'");
+    const deleteMany = vi.fn();
+    const runner = new MaintenanceRunner({
+      now: () => new Date(now), repository: new D1MaintenanceRepository(db),
+      storage: { deleteMany, get: vi.fn() }, vectors: { deleteMany: vi.fn() },
+    });
+    expect(await runner.run()).toBe(0);
+    expect(deleteMany).not.toHaveBeenCalled();
+    expect(sqlite.prepare("SELECT COUNT(*) AS n FROM maintenance_jobs WHERE state='failed'").get()?.n).toBe(4);
+    expect(sqlite.prepare('SELECT count(*) AS n FROM photo_variants').get()?.n).toBe(4);
+  });
+
   it('leaves active transfers, replacement targets and demo data intact', async () => {
     expect((await application('read-only')(remove, 'DELETE')).status).toBe(403);
     const request = application();
