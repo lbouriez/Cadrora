@@ -6,31 +6,45 @@ import { inspectResources } from '../instances/resources.mjs';
 import { inspectHostname } from '../instances/domain.mjs';
 import { assertManifestTarget, instanceResourceNames, parseInstanceArguments } from '../instances/instanceConfig.mjs';
 
+// Keep the wire format in sync with src/server/auth/password.ts. Existing
+// credentials may have a longer salt than the default 32 bytes.
+export function validAdminPair(adminHash, pepper) {
+  const [algorithm, salt, hash, extra] = (adminHash ?? '').split('$');
+  return algorithm === 'hmac-sha256' && extra === undefined && Buffer.byteLength(pepper ?? '') >= 32
+    && /^[A-Za-z0-9_-]{43,}$/u.test(salt ?? '') && salt.length % 4 !== 1
+    && /^[A-Za-z0-9_-]{43}$/u.test(hash ?? '');
+}
+
 export function validateSavedCredentials(content) {
   const values = Object.fromEntries(content.split(/\r?\n/u).filter((line) => /^[A-Z_]+=/u.test(line)).map((line) => {
     const separator = line.indexOf('=');
     return [line.slice(0, separator), line.slice(separator + 1)];
   }));
-  const [algorithm, salt, hash, extra] = (values.ADMIN_SECRET_HASH ?? '').split('$');
-  if (!values.ADMIN_PASSWORD || Buffer.byteLength(values.AUTH_PEPPER ?? '') < 32
-    || algorithm !== 'hmac-sha256' || !/^[A-Za-z0-9_-]{43}$/u.test(salt ?? '')
-    || !/^[A-Za-z0-9_-]{43}$/u.test(hash ?? '') || extra !== undefined) {
+  if (!values.ADMIN_PASSWORD || !validAdminPair(values.ADMIN_SECRET_HASH, values.AUTH_PEPPER)) {
     throw new Error('Saved admin credentials are incomplete. Restore the original private credential file; do not regenerate it.');
   }
+  const [, salt, hash] = values.ADMIN_SECRET_HASH.split('$');
   const expected = createHmac('sha256', `cadrora-password-admin-v1:${values.AUTH_PEPPER}`)
     .update(`${salt}:${values.ADMIN_PASSWORD}`, 'utf8').digest();
   const actual = Buffer.from(hash, 'base64url');
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
     throw new Error('Saved admin credentials do not match. Restore the original private credential file.');
   }
+  return { authPepper: values.AUTH_PEPPER, adminHash: values.ADMIN_SECRET_HASH };
+}
+
+export function validateTurnstileKeys(environment) {
+  for (const key of [environment.TURNSTILE_SECRET_KEY, environment.VITE_TURNSTILE_SITE_KEY]) {
+    if (/^[123]x00000000000000000000/u.test(key?.trim() ?? '')) {
+      throw new Error('Turnstile test credentials are not allowed for deployment.');
+    }
+  }
 }
 
 export async function checkInstallation({ target, environment = process.env, workspace = process.cwd(), fetcher = fetch }) {
   const accountId = environment.CLOUDFLARE_ACCOUNT_ID;
   const token = environment.CLOUDFLARE_API_TOKEN;
-  if (/^[123]x00000000000000000000/u.test(environment.TURNSTILE_SECRET_KEY ?? '')) {
-    throw new Error('Turnstile test credentials are not allowed for deployment.');
-  }
+  validateTurnstileKeys(environment);
   const directory = resolve(workspace, '.artifacts', 'instances', target.instance);
   const credentialPath = resolve(directory, 'admin-credentials.env');
   const hasCredentials = existsSync(credentialPath);

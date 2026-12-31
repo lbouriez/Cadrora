@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { availableProfiles, createStudioProfile } from './siteProfile.mjs';
 import { readDeployments, validateDeployment, workflowFile } from './deploymentConfig.mjs';
-import { validateSavedCredentials } from './instancePreflight.mjs';
+import { validateSavedCredentials, validateTurnstileKeys } from './instancePreflight.mjs';
 import { assertSiteTarget } from '../instances/instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
 import { planSecrets, writeSecrets } from './githubSecrets.mjs';
@@ -125,6 +125,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     return { config, files: plan.files, commit: plan.head, completed: state.completed ?? [] };
   }
   function desiredVariables(config) {
+    validateTurnstileKeys(env);
     const desired = { CADRORA_SITE: config.profile, CADRORA_INSTANCE: config.instance, CADRORA_HOSTNAME: config.hostname,
       CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID, VITE_TURNSTILE_SITE_KEY: env.VITE_TURNSTILE_SITE_KEY };
     if (config.faceSearch !== undefined) desired.CADRORA_FACE_SEARCH = String(config.faceSearch);
@@ -135,14 +136,10 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
   function credentialSettings(config) {
     const path = join(directory, 'admin-credentials.env');
     if (!existsSync(path)) throw new Error('githubCredentialsMissing');
-    const content = readFileSync(path, 'utf8');
-    validateSavedCredentials(content);
-    const credentials = Object.fromEntries(content.split(/\r?\n/u).filter((line) => /^[A-Z_]+=/u.test(line)).map((line) => {
-      const separator = line.indexOf('='); return [line.slice(0, separator), line.slice(separator + 1)];
-    }));
+    const credentials = validateSavedCredentials(readFileSync(path, 'utf8'));
     const desired = desiredVariables(config);
-    const secrets = { CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN, ADMIN_SECRET_HASH: credentials.ADMIN_SECRET_HASH,
-      AUTH_PEPPER: credentials.AUTH_PEPPER, TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY };
+    const secrets = { CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN, ADMIN_SECRET_HASH: credentials.adminHash,
+      AUTH_PEPPER: credentials.authPepper, TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY };
     return { desired, secrets, signature: createHash('sha256').update(JSON.stringify({ desired, secrets })).digest('hex') };
   }
   function settings(config) {
@@ -334,7 +331,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
       const selected = publications.find((job) => job.name.endsWith('Publication / ' + config.environment));
       if (!selected && (publications.length || (run.event === 'workflow_dispatch' && !state.dispatchId))) return;
       if (!selected && run.status === 'completed' && run.conclusion === 'success') return;
-      return { run, selected };
+      return { run, selected, shared: publications.length > 1 };
     };
     if (submit && !state.runId && !state.dispatchRequested) dispatch(config, state.commit);
     let match;
@@ -363,7 +360,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
       return { status: expired ? 'completed' : 'queued', conclusion: expired ? 'rerun-unconfirmed' : '',
         commit: state.commit, url: actions };
     }
-    const { run: result, selected } = match;
+    const { run: result, selected, shared } = match;
     if (state.expectedRunAttempt && result.run_attempt < state.expectedRunAttempt) {
       const waiting = now() - (state.rerunRequestedAt ?? 0) < 120_000 || result.status !== 'completed';
       return { status: waiting ? 'queued' : 'completed', conclusion: waiting ? '' : 'rerun-unconfirmed',
@@ -374,13 +371,17 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
       if (state.rerunSignature === state.secretSignature) state.refreshRequired = false;
       clearRerun(); save();
     }
-    if (result.status === 'completed' && result.conclusion === 'success'
+    // A push can publish several studios. A sibling failure must never
+    // trigger a retry of the wrong site or hide this studio's success.
+    const conclusion = shared && result.status === 'completed' && selected?.conclusion ? selected.conclusion : result.conclusion;
+    if (result.status === 'completed' && conclusion === 'success'
       && (selected?.conclusion !== 'success' || !selected.steps?.some((step) => step.name === 'Publish the selected site' && step.conclusion === 'success'))) {
       throw new Error('githubRunInvalid');
     }
-    return { status: result.status, conclusion: result.conclusion ?? '', runId: state.runId, commit: state.commit,
+    const job = Number.isSafeInteger(selected?.id) ? '/job/' + selected.id : '';
+    return { status: result.status, conclusion: conclusion ?? '', runId: state.runId, commit: state.commit, shared,
       runAttempt: result.run_attempt, createdAt: result.created_at, verifiedArtifact: state.artifactVersion === 1,
-      url: actions + '/runs/' + state.runId };
+      url: actions + '/runs/' + state.runId + job };
   }
   function clearRerun() {
     for (const key of ['expectedRunAttempt', 'rerunRequestedAt', 'rerunSignature', 'rerunKind']) delete state[key];
@@ -415,7 +416,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     if (current.status === 'completed' && current.conclusion === 'success') return current;
     if (current.status !== 'completed' && (state.runId || state.dispatchRequested)) return current;
     const plan = review(config, bind(config));
-    if (!current.runId || current.commit !== plan.head || state.refreshRequired
+    if (!current.runId || current.shared || current.commit !== plan.head || state.refreshRequired
       || now() - Date.parse(current.createdAt) >= 30 * 86400_000) {
       dispatch(config, plan.head);
       return status(config);

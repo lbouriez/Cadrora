@@ -16,9 +16,9 @@ function workspace() {
   mkdirSync(join(folder, '.artifacts/instances/example'), { recursive: true });
   return folder;
 }
-function credentials() {
+function credentials(saltLength = 43) {
   const pepper = 'p'.repeat(43);
-  const salt = 's'.repeat(43);
+  const salt = 's'.repeat(saltLength);
   const hash = createHmac('sha256', `cadrora-password-admin-v1:${pepper}`).update(`${salt}:fixture-password`).digest('base64url');
   return `ADMIN_PASSWORD=fixture-password\nAUTH_PEPPER=${pepper}\nADMIN_SECRET_HASH=hmac-sha256$${salt}$${hash}\n`;
 }
@@ -62,6 +62,11 @@ describe('guided installation preflight', () => {
     await expect(checkInstallation({ target, environment, workspace: folder, fetcher })).rejects.toThrow('do not match');
     expect(fetcher).not.toHaveBeenCalled();
   });
+  it('accepts longer salts supported by the Worker and rejects malformed base64url lengths', () => {
+    expect(validateSavedCredentials(credentials(64)).adminHash).toContain('s'.repeat(64));
+    expect(() => validateSavedCredentials(credentials(45))).toThrow('incomplete');
+    expect(() => validateSavedCredentials(credentials(42))).toThrow('incomplete');
+  });
   it('rejects incomplete credentials without exposing their values', () => {
     expect(() => validateSavedCredentials('ADMIN_PASSWORD=do-not-print')).toThrow('incomplete');
   });
@@ -77,9 +82,12 @@ describe('guided installation preflight', () => {
     await expect(checkInstallation({ target, environment, workspace: workspace(), fetcher })).rejects.toThrow();
     expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/workers/scripts'))).toBe(false);
   });
-  it('rejects test Turnstile secrets before remote calls', async () => {
+  it.each([
+    { TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' },
+    { VITE_TURNSTILE_SITE_KEY: '2x00000000000000000000AB' },
+  ])('rejects Turnstile test credentials before remote calls', async (testKeys) => {
     const fetcher = provider();
-    await expect(checkInstallation({ target, environment: { ...environment, TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' }, workspace: workspace(), fetcher })).rejects.toThrow('test credentials');
+    await expect(checkInstallation({ target, environment: { ...environment, ...testKeys }, workspace: workspace(), fetcher })).rejects.toThrow('test credentials');
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
