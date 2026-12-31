@@ -61,7 +61,15 @@ function targetConfig(config, target) {
 }
 
 export async function prepareRemoteConfig(target, environment = process.env) {
+  const profile = loadSiteProfile('cadrora');
+  if ((environment.CADRORA_SITE?.trim() || 'cadrora') !== profile.id || environment.CADRORA_INSTANCE?.trim()
+    || (environment.CADRORA_HOSTNAME?.trim() && 'https://' + environment.CADRORA_HOSTNAME.trim() !== profile.document.origin)) {
+    throw new Error('This release path only supports the Cadrora showcase. Use npm run deploy:instance for a studio.');
+  }
   const config = JSON.parse(await readFile('wrangler.jsonc', 'utf8'));
+  if (config.route || config.routes || config.env?.preview?.route || config.env?.preview?.routes) {
+    throw new Error('The showcase release cannot manage routes or replace DNS. Review the domain separately.');
+  }
   const selectedConfig = targetConfig(config, target);
   if (!selectedConfig?.d1_databases?.[0] || !selectedConfig?.r2_buckets?.[0] || !selectedConfig?.r2_buckets?.[1]) {
     throw new Error(`The ${target.label} environment has incomplete Cloudflare resource bindings.`);
@@ -74,9 +82,9 @@ export async function prepareRemoteConfig(target, environment = process.env) {
   selectedConfig.vars.DEMO_SHOWCASE_ENABLED = environment.CADRORA_SEED_DEMO?.trim().toLowerCase() === 'true'
     ? 'true'
     : 'false';
-  Object.assign(selectedConfig.vars, profileWorkerVars(loadSiteProfile('cadrora')));
+  Object.assign(selectedConfig.vars, profileWorkerVars(profile));
   selectedConfig.vars = featureFlagVars(selectedConfig.vars, environment);
-  await writeFile(generatedConfigPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+  await writeFile(generatedConfigPath, `${JSON.stringify(config, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' });
 
   return {
     configPath: generatedConfigPath,

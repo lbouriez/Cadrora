@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { buildEnvironment } from './buildEnvironment.mjs';
 
 const wranglerPath = 'node_modules/wrangler/bin/wrangler.js';
 
@@ -47,8 +49,11 @@ export function runWrangler(argumentsList, environment = process.env) {
 }
 
 export function runNpmBuild(cloudflareEnv) {
-  const environment = { ...process.env, ...(cloudflareEnv ? { CLOUDFLARE_ENV: cloudflareEnv } : {}) };
-  const result = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], {
+  const environment = buildEnvironment(process.env, { CADRORA_SITE: 'cadrora', VITE_APP_NAME: 'Cadrora',
+    ...(cloudflareEnv ? { CLOUDFLARE_ENV: cloudflareEnv } : {}) });
+  const npmCli = process.env.npm_execpath || join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
+  const result = spawnSync(process.platform === 'win32' ? process.execPath : 'npm',
+    process.platform === 'win32' ? [npmCli, 'run', 'build'] : ['run', 'build'], {
     env: environment,
     stdio: 'inherit',
   });

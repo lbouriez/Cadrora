@@ -4,6 +4,8 @@ For a new site on Windows, follow the short [installation guide](deployment.md).
 This reference covers manual deployment, local development and maintained installations.
 The guided installer has its own [technical reference](guided-windows-setup.md).
 Use only one automatic publication mechanism for each site.
+For a studio, use `npm run deploy:instance` with the intended profile and hostname.
+Generic releases through Workers Builds are reserved for the Cadrora showcase.
 
 ## Before you start
 
@@ -23,7 +25,7 @@ npm ci
 
 **Ready to continue:** dependency installation succeeds from your fork. None of these commands creates a Cloudflare resource or publishes a website.
 
-For a normal photographer's installation, leave `CADRORA_SEED_DEMO` unset. Cadrora.com intentionally enables it to demonstrate the product; other sites should not inherit its fictional galleries or read-only demo login. The normal Workers Builds path defaults to the `cadrora` presentation profile; select and customize a different checked-in profile with `CADRORA_SITE` if needed. The instance provisioner's different default is documented in its own section.
+For a normal photographer's installation, leave `CADRORA_SEED_DEMO` unset. Cadrora.com intentionally enables it to demonstrate the product; other sites should not inherit its fictional galleries or read-only demo login. The generic Workers Builds commands, including `npm run deploy`, `deploy:preview` and `release:migrate`, are reserved for the official `cadrora` profile in both environments. They reject other profiles and cannot change domain routing. For a photographer use the guided fork or `npm run deploy:instance`, which builds the chosen profile using its exact hostname.
 
 ## Existing-repository Cloudflare Builds
 
@@ -92,7 +94,7 @@ Do not place actual values in this public repository or in a ticket/screenshot. 
 | Cloudflare setup field | Value to enter | Encrypt? | Where to retrieve it safely |
 | --- | --- | --- | --- |
 | `NODE_VERSION` | A supported installed version, for example `22.23.4` | No | Match `package.json` engines and the local version used for validation. Set in Workers Builds, not Worker runtime settings. |
-| `CADRORA_SITE` | Optional checked-in profile ID, for example `studio`; default `cadrora` for this path | No | `sites/<site-id>/profile.json` and `site.ts`. This selects presentation, not a Cloudflare account or database. Customize its static metadata before launch. |
+| `CADRORA_SITE` | Leave unset or choose `cadrora` | No | This path publishes the Cadrora showcase only. Use the isolated instance command for a studio. |
 | `CADRORA_D1_DATABASE_ID` | The UUID of the production `cadrora` D1 database | No | **Storage & databases → D1 → cadrora → Overview** |
 | `CADRORA_MEDIA_BUCKET_NAME` | `cadrora-media` (or the exact private media bucket name chosen for this deployment) | No | **Storage & databases → R2** |
 | `CADRORA_MODELS_BUCKET_NAME` | `cadrora-models` (or the exact private models bucket name chosen for this deployment) | No | **Storage & databases → R2** |
@@ -272,7 +274,7 @@ The command deploys an empty customer instance and deliberately does not seed th
 
 This is a local Wrangler provisioning/deployment flow, not a new Workers Builds Git integration. A later customer release is published by updating that fork or checkout and rerunning the same instance command. The optional Atelier Giulia workflow below invokes the same provisioner in GitHub Actions with its own protected secrets; the guided Windows installer configures the generic GitHub Actions pipeline for new customers.
 
-The repository's ordinary Cadrora Workers Builds still default to `cadrora`, and `CADRORA_SEED_DEMO=true` remains opt-in. Migration `027_site_copy.sql` must run before either site seed; the provisioner already applies migrations first. Owner-edited D1 copy is not overwritten on subsequent deployments. The `studio` profile includes provisional sample photos that must be replaced before a real launch.
+The repository's ordinary Cadrora Workers Builds only allow `cadrora`, and `CADRORA_SEED_DEMO=true` remains opt-in. Migration `027_site_copy.sql` must run before either site seed; the provisioner already applies migrations first. Owner-edited D1 copy is not overwritten on subsequent deployments. The `studio` profile includes provisional sample photos that must be replaced before a real launch.
 
 ## Atelier Giulia from this repository
 
