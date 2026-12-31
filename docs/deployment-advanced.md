@@ -4,6 +4,8 @@ For a new site on Windows, follow the short [installation guide](deployment.md).
 This reference covers manual deployment, local development and maintained installations.
 The guided installer has its own [technical reference](guided-windows-setup.md).
 Use only one automatic publication mechanism for each site.
+For a studio, use `npm run deploy:instance` with the intended profile and hostname.
+Generic releases through Workers Builds are reserved for the Cadrora showcase.
 
 ## Before you start
 
@@ -23,7 +25,7 @@ npm ci
 
 **Ready to continue:** dependency installation succeeds from your fork. None of these commands creates a Cloudflare resource or publishes a website.
 
-For a normal photographer's installation, leave `CADRORA_SEED_DEMO` unset. Cadrora.com intentionally enables it to demonstrate the product; other sites should not inherit its fictional galleries or read-only demo login. The normal Workers Builds path defaults to the `cadrora` presentation profile; select and customize a different checked-in profile with `CADRORA_SITE` if needed. The instance provisioner's different default is documented in its own section.
+For a normal photographer's installation, leave `CADRORA_SEED_DEMO` unset. Cadrora.com intentionally enables it to demonstrate the product; other sites should not inherit its fictional galleries or read-only demo login. The generic Workers Builds commands, including `npm run deploy`, `deploy:preview` and `release:migrate`, are reserved for the official `cadrora` profile in both environments. They reject other profiles and cannot change domain routing. For a photographer use the guided fork or `npm run deploy:instance`, which builds the chosen profile using its exact hostname.
 
 ## Existing-repository Cloudflare Builds
 
@@ -92,7 +94,7 @@ Do not place actual values in this public repository or in a ticket/screenshot. 
 | Cloudflare setup field | Value to enter | Encrypt? | Where to retrieve it safely |
 | --- | --- | --- | --- |
 | `NODE_VERSION` | A supported installed version, for example `22.23.4` | No | Match `package.json` engines and the local version used for validation. Set in Workers Builds, not Worker runtime settings. |
-| `CADRORA_SITE` | Optional checked-in profile ID, for example `studio`; default `cadrora` for this path | No | `sites/<site-id>/profile.json` and `site.ts`. This selects presentation, not a Cloudflare account or database. Customize its static metadata before launch. |
+| `CADRORA_SITE` | Leave unset or choose `cadrora` | No | This path publishes the Cadrora showcase only. Use the isolated instance command for a studio. |
 | `CADRORA_D1_DATABASE_ID` | The UUID of the production `cadrora` D1 database | No | **Storage & databases → D1 → cadrora → Overview** |
 | `CADRORA_MEDIA_BUCKET_NAME` | `cadrora-media` (or the exact private media bucket name chosen for this deployment) | No | **Storage & databases → R2** |
 | `CADRORA_MODELS_BUCKET_NAME` | `cadrora-models` (or the exact private models bucket name chosen for this deployment) | No | **Storage & databases → R2** |
@@ -258,7 +260,7 @@ A matching name never permits takeover. Preflight checks the deployed Worker bin
 
 For a site deployed from GitHub, set `CADRORA_SITE` to its profile and supply the read permissions described below. Reconstruct the local backup configuration with `node scripts/instances/inspect.mjs --instance alice --hostname alice-photography.com --confirm`. It reads the attached Worker and resources and writes only `.artifacts/instances/alice/wrangler.json` locally. It cannot recover credentials.
 
-The hostname must already belong to an active zone in the selected Cloudflare account. The root-domain Turnstile widget may cover its subdomains; otherwise add the exact hostname before deployment. The token requires **Zone Read**, **DNS Read** and Worker Routes read access for preflight, D1/R2/Vectorize write access, Workers product access, and **Workers Routes Write** for the Custom Domain. It must be scoped to the intended account and zone. An account ID alone does not give an OAuth session access to that account; `npx wrangler whoami` showing only another account is a stop sign. Never store the token in a `VITE_*` variable. See [Cloudflare's current Workers permissions](https://developers.cloudflare.com/workers/authorization/workers/) and [Zones API](https://developers.cloudflare.com/api/resources/zones/methods/list/).
+The hostname must already belong to an active zone in the selected Cloudflare account. The root-domain Turnstile widget may cover its subdomains; otherwise add the exact hostname before deployment. Grant the [permissions for the intended operation](#cloudflare-permissions). Keep all tokens outside the repository and out of `VITE_*`.
 
 Cloudflare hosting checks also cover existing Custom Domains, matching Worker Routes and exact or wildcard DNS records. Unknown, conflicting or incomplete results stop the script. Existing mail and verification records are left alone. An existing binding must already be active on the intended Worker. The installer never switches a domain from another service. If you need to move an active site, plan that migration separately with its owner. Do not remove records just to pass preflight.
 
@@ -272,7 +274,43 @@ The command deploys an empty customer instance and deliberately does not seed th
 
 This is a local Wrangler provisioning/deployment flow, not a new Workers Builds Git integration. A later customer release is published by updating that fork or checkout and rerunning the same instance command. The optional Atelier Giulia workflow below invokes the same provisioner in GitHub Actions with its own protected secrets; the guided Windows installer configures the generic GitHub Actions pipeline for new customers.
 
-The repository's ordinary Cadrora Workers Builds still default to `cadrora`, and `CADRORA_SEED_DEMO=true` remains opt-in. Migration `027_site_copy.sql` must run before either site seed; the provisioner already applies migrations first. Owner-edited D1 copy is not overwritten on subsequent deployments. The `studio` profile includes provisional sample photos that must be replaced before a real launch.
+The repository's ordinary Cadrora Workers Builds only allow `cadrora`, and `CADRORA_SEED_DEMO=true` remains opt-in. Migration `027_site_copy.sql` must run before either site seed; the provisioner already applies migrations first. Owner-edited D1 copy is not overwritten on subsequent deployments. The `studio` profile includes provisional sample photos that must be replaced before a real launch.
+
+## Cloudflare permissions
+
+Use **Manage account → Settings → Account API tokens**. Review the selected
+account and exact zone manually. The legacy Workers Scripts Edit template maps
+to Editor and cannot create the first Worker. Use a short expiry for setup.
+Replace that token with `-ReplaceToken` after the domain is active, verify
+another release, then revoke the initial token.
+
+| Operation and scope | First installation | Attached site update |
+| --- | --- | --- |
+| Create or deploy Worker versions, secrets and schedules | Workers **Admin** at product scope | **Editor** on the selected Worker |
+| List Workers and read Custom Domains | Included in Workers Admin | Workers **Metadata Read-Only** at product scope, as per-Worker roles alone do not cover Custom Domains |
+| Verify the active zone and review Worker Routes | Zone Read and Workers Routes Write for this zone | Zone Read and Workers Routes Read for this zone |
+| Check exact and wildcard DNS before attachment | DNS Read on this zone | No DNS access while the binding remains unchanged |
+| Migrate and initialize D1 | D1 Write | D1 Write |
+| Read R2 inventories and access settings, provision private buckets | Workers R2 Storage Write | Workers R2 Storage Read, or Write if model uploads are needed |
+| Optional face index and metadata | Vectorize Write only when enabled | Vectorize Read only when enabled |
+| Verify the Turnstile widget in PowerShell | Separate temporary **user** token with Turnstile Read | Same for the wizard only |
+
+Cloudflare's [account token compatibility table](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/)
+excludes Turnstile. The wizard recognizes current `cfat_` account tokens,
+requests a separate user token for a single widget read and discards it.
+Revoke this temporary token afterwards. A compatible existing user token
+with Turnstile Read still works directly. GitHub needs neither the widget
+inspection permission nor that separate token. The widget secret used for
+visitor challenges remains a separate deployment secret.
+
+These scopes follow [Workers roles](https://developers.cloudflare.com/workers/authorization/workers/)
+and the API operations. **Validation on a fresh authorized account remains
+pending.** To qualify the split, use a disposable empty account, an unused
+hostname and a reviewed fork. Run setup and record the redacted permission
+names, Worker version and run link. Publish a second commit using the reduced
+token and confirm that IDs and domain attachment stay unchanged. Repeat
+with and without face search. Check that a blocked read aborts preflight.
+Never broaden the token silently on an ambiguous response.
 
 ## Atelier Giulia from this repository
 
@@ -284,7 +322,7 @@ The profile manifests in `sites/<id>/profile.json` own build metadata and option
 
 1. In the Cloudflare Dashboard account switcher, choose **AtelierGiulia**; open **Domains → Overview** and confirm `ateliergiulia.com` is **Active**. Open **Storage & databases → R2 Object Storage**. On a new account, Cloudflare displays **Get started with R2**, **Includes free monthly usage**, **Total Due Now $0.00**, and **Due Monthly $0.00 + additional usage**. The owner must review the payment details and terms, then personally click **Add R2 subscription to my account**. This activation is required even to use R2's monthly free allowances (currently 10 GB stored, 1 million Class A operations, and 10 million Class B operations); usage beyond them can be billed automatically. Return to **R2 Object Storage** and confirm the overview shows **Create bucket**. Cloudflare's Custom Domain operation will later arrange DNS/TLS for the exact hostname; it does not transfer a domain from another account. Do not reuse Cadrora's D1, buckets, Vectorize index, Turnstile keys, admin credentials, or API token.
 2. Open **Application security → Turnstile → Add widget manually**. Enter a descriptive **Widget name**, select `ateliergiulia.com` under **Hostname Management → Hostnames**, keep **Managed** under **Widget Mode** and leave **Skip future security rule challenges for verified visitors** off, then select **Create**. On the resulting screen use **Integrate the widget yourself** (Cadrora already implements both sides); copy **Site key (Click to copy)** and **Secret key (Click to copy)**. Cloudflare says the keys can be viewed again later. Do not choose **Set up with Spin** for this project.
-3. For the CI credential, use the account-owned token Cloudflare recommends: **Manage account → Account API tokens → Create Token → Start from scratch**. Set **Token name** to `Cadrora Atelier Giulia GitHub deploy`. In the first **Permission policies → Edit policy**, choose **Specified Domains → ateliergiulia.com** and grant **DNS & Zones → Zone → Read** plus **Developer Platform → Workers Routes → Edit**. Select **Add policy**, keep **Entire Account**, and grant **Developer Platform → D1 → Edit**, **Vectorize → Edit**, **Workers R2 Storage → Edit**, and **Workers → Admin**. Workers **Editor** cannot create the first Worker; Admin can, so remove Editor if both were selected. For GitHub-hosted runners, leave **Client IP address filtering** unset. Choose **No expiration** if this persistent CI credential is to remain usable without scheduled rotation, then **Review token** and verify the summary names exactly the two scopes and six permissions above before **Create token**. On **Token created successfully**, Cloudflare warns **This is the only time you will see this token**. Copy only **Your API Token → Copy to clipboard** into GitHub's `CLOUDFLARE_API_TOKEN` environment secret, then select **Confirm**. A second copy in a password manager is optional: GitHub's secret is sufficient for routine deployment, and a lost token can be rolled in Cloudflare and replaced in GitHub. Do **not** copy the separately displayed R2 **Access Key ID** or **Secret Access Key**: this deployment does not use S3 credentials. Never put any key in source or a screenshot. [Cloudflare account-token documentation](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/) covers later rotation or revocation. Copy the account ID from the AtelierGiulia Workers & Pages **Account details** panel. Never use a workstation's implicit Wrangler login here: it may select a different account.
+3. Create an account token scoped to AtelierGiulia and its exact zone, using the [permissions table](#cloudflare-permissions). For an existing attached installation use the maintenance column. Only supply the API token to the `CLOUDFLARE_API_TOKEN` environment secret. Keep the separate R2 access credentials out of this deployment. Copy the account ID from Workers & Pages.
 4. For a **new** Atelier Giulia installation, run `npm ci` and `npm run setup:admin-credentials -- --output .artifacts/instances/atelier-giulia/admin-credentials.env` on a trusted workstation. The command generates a random admin password, a stable pepper, and a matching verifier in that ignored file; it does not ask you to choose a password. Open the file privately and store `ADMIN_PASSWORD` in Giulia's password manager. Do not put the password in GitHub; only `ADMIN_SECRET_HASH` and the matching `AUTH_PEPPER` go to encrypted secrets. **Do not run the generator again for an existing site**: replacing the pair would invalidate login and protected-gallery verifiers.
 5. In GitHub → repository **Settings → Environments**, open the already-created `atelier-giulia-production` environment (a fork must select **New environment → Configure environment**). Under **Environment secrets**, use **Add environment secret → Name / Value → Add secret** for `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `ADMIN_SECRET_HASH`, `AUTH_PEPPER`, and `TURNSTILE_SECRET_KEY`. Under **Environment variables**, use **Add environment variable → Name / Value → Add variable** for public `VITE_TURNSTILE_SITE_KEY`; optionally add `FEATURE_PUBLIC_MEDIA_CACHE` with value `false` to disable the public photo cache. Its absent/default value is `true` in this revision. Check that each name appears in the proper table; secret values are not shown again. Add an approval reviewer if desired. Under repository **Settings → Secrets and variables → Actions → Variables**, create `ATELIER_GIULIA_DEPLOY_ENABLED` with value `true` only after every item is ready. This gate must be a **repository** variable because the deploy job reads it before entering the environment. See [GitHub's environment-screen guide](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments). Do not paste secret values into workflow YAML, logs, issues, or screenshots.
 6. Push reviewed code to `main`; the action first runs checks and builds **both** profiles. Once the account, zone, widget, credentials and GitHub Environment are ready, set the repository gate to `true`, then run **Actions → Atelier Giulia production → Run workflow** on `main`. The deploy job first verifies the account/zone without mutation, then provisions/reuses `cadrora-atelier-giulia` Worker/D1, two private R2 buckets and a Vectorize index, applies migrations and the guarded brand seed, uploads verified models, sets Worker secrets, binds `ateliergiulia.com`, then checks three HTTPS routes. Re-running the same workflow reuses those resources.

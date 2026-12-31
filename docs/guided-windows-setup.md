@@ -39,7 +39,9 @@ You do not need to prepare Cloudflare keys first: the assistant guides those ste
    theme tokens, a guarded settings seed and a customization README.
 4. Opens the Cloudflare account/domain, API-token, R2 and Turnstile pages with
    instructions. It checks the active zone, permissions and widget before continuing.
-   Include Zone DNS Read and Workers Routes read access for the hostname check.
+   Use the [Cloudflare permissions table](deployment-advanced.md#cloudflare-permissions).
+   Turnstile requires a temporary user token when using an account-owned
+   publication token. The assistant never saves that temporary value.
    Before configuring GitHub, the installer checks DNS, Worker Routes and Custom
    Domains. Unknown or occupied names stop publication. Existing websites are
    never replaced by this flow.

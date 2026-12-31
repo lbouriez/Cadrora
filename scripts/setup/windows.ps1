@@ -176,7 +176,7 @@ function Open-SetupPage {
         Write-SetupNotice ((Get-SetupText 'browserOpened') -f $address.GetLeftPart([UriPartial]::Path))
     } catch {
         Write-SetupNotice (Get-SetupText 'openFailed') 'Warning'
-        # Keep the full fallback URL copyable, including its token-template query.
+        # Keep the full fallback URL copyable, including the account identifier.
         Write-Host $Url -ForegroundColor Cyan
     }
 }
@@ -285,7 +285,23 @@ function Test-SetupCloudflareStep {
     param([ValidateSet('domain', 'r2', 'turnstile')][string]$Step, [hashtable]$Cloud, [string]$Hostname)
     if ($Step -eq 'turnstile') {
         if (-not $Cloud.SiteKey -or -not $Cloud.Turnstile) { return @{ ok = $false; message = 'turnstileMissing' } }
-        $response = Invoke-SetupCloudflareRead "accounts/$($Cloud.Account)/challenges/widgets/$($Cloud.SiteKey)" $Cloud.Token
+        $path = "accounts/$($Cloud.Account)/challenges/widgets/$($Cloud.SiteKey)"
+        $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Cloud.Token)
+        try { $accountToken = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer).StartsWith('cfat_') }
+        finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+        # Turnstile does not accept account-owned tokens. Keep the temporary
+        # user token in memory for one GET and never persist it with CI keys.
+        if ($accountToken) {
+            Write-SetupBlock (Get-SetupText 'widgetTokenHelp')
+            Open-SetupPage 'https://dash.cloudflare.com/profile/api-tokens'
+            $temporary = Read-SetupPrompt (Get-SetupText 'widgetToken') -AsSecureString
+            if (-not $temporary -or -not $temporary.Length) { return @{ ok = $false; message = 'widgetTokenInvalid' } }
+            try { $response = Invoke-SetupCloudflareRead $path $temporary }
+            finally { $temporary.Dispose() }
+            if (-not $response.ok -and $response.message -eq 'tokenRejected') {
+                return @{ ok = $false; message = 'widgetTokenInvalid' }
+            }
+        } else { $response = Invoke-SetupCloudflareRead $path $Cloud.Token }
         if (-not $response.ok) { return $response }
         $widget = $response.result
         if ($null -eq $widget -or @('sitekey', 'secret', 'domains', 'mode', 'clearance_level' | Where-Object { $widget.PSObject.Properties.Name -notcontains $_ }).Count) {
@@ -332,7 +348,14 @@ function Test-SetupCloudflareStep {
 function Read-SetupToken {
     param([hashtable]$Cloud)
     Set-SetupStep 'token' 'running'
-    Write-SetupBlock (Get-SetupText 'tokenStep')
+    $maintenance = $script:SetupSession.State.publication.Count -gt 0
+    $step = if ($maintenance) { 'maintenanceTokenStep' } else { 'tokenStep' }
+    Write-SetupBlock ((Get-SetupText $step) -f $Cloud.Account, (Get-SetupAnswer 'hostname'), $script:SetupSession.State.instance)
+    if ((Get-SetupAnswer 'faceSearch') -ne 'false') {
+        $vector = if ($maintenance) { 'maintenanceVector' } else { 'createVector' }
+        Write-SetupNotice (Get-SetupText $vector)
+    }
+    Write-SetupText (Get-SetupText 'tokenReview')
     $url = Get-SetupTokenUrl $Cloud.Account
     Open-SetupPage $url
     $replacement = Read-SetupPrivateValue 'token' -BrowserUrl $url
@@ -615,6 +638,7 @@ function Invoke-CadroraSetup {
             if (-not (Confirm-SetupFirstLogin $hostname $directory "$($publication.fingerprint)|$proof")) { return }
             $publication.proof = $proof
             Save-SetupProgress
+            Write-SetupNotice (Get-SetupText 'rotateAfterSetup')
             Write-SetupBlock ((Get-SetupText 'done') -f $hostname, (Join-Path $directory 'admin-credentials.env')) -Accent Green
             return
         }
@@ -683,6 +707,7 @@ function Invoke-CadroraSetup {
             Set-SetupStep 'deployment' 'completed' 'current-worker-deployment-and-custom-domain'
             if (-not (Confirm-SetupWebsite $hostname)) { return }
             if (-not (Confirm-SetupFirstLogin $hostname $directory "$release|$proof")) { return }
+            Write-SetupNotice (Get-SetupText 'rotateAfterSetup')
             Write-SetupBlock ((Get-SetupText 'done') -f $hostname, (Join-Path $directory 'admin-credentials.env')) -Accent Green
         } finally {
             foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
