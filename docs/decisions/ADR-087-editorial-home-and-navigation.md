@@ -11,3 +11,7 @@ The existing `homeImagePreload: "full-width"` manifest field remains an opt-in. 
 ## Verification
 
 Use new Chromium contexts for each language, viewport and pixel density. The optimized browser tests inspect the response bytes, selected file dimensions and visible frame at 390, 1000 and 1440 CSS pixels with DPR 1 and 2. A width descriptor or the browser’s density-adjusted `naturalWidth` alone cannot prove which file was served. The full-width regression check uses an unchanged first-generation Studio profile as documented in the [website guide](../technical/public-website.md). The browser can still choose a lower-resolution file when bandwidth or data-saving settings constrain it.
+
+## Captions and phone framing
+
+The editable caption in the split layouts is normal text following the image, with the same wrapping and proportions in the Studio editor and on the public page. A blank caption leaves no empty row. The editor renders the active draft and allows reviewing each translation independently. The demonstration link on the product cover stays a separate, keyboard-accessible action controlled by the configured destination.

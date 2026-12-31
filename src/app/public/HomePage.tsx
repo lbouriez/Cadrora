@@ -162,7 +162,7 @@ export function DefaultHomePage() {
                   <strong>{t('gallery.heroCollection')}</strong>
                   <ChevronRightIcon />
                 </Link>
-              </figcaption> : caption && !defaultCaption ? <figcaption>{caption}</figcaption> : null}
+              </figcaption> : caption && !defaultCaption ? <figcaption className={siteProfile.home.layout ? 'home-photo-caption' : undefined}>{caption}</figcaption> : null}
               {siteProfile.heroAccentImageUrl && !editorial ? <div className="site-hero__ai-card">
                 <BrandPhoto alt="" className="site-hero__accent-photo" immediate sizes="56px" src={siteProfile.heroAccentImageUrl} />
                 <div><span>{t('gallery.heroAiLabel')}</span><strong>{t('gallery.heroAiValue')}</strong></div>
