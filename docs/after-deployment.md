@@ -13,7 +13,7 @@ For installations using the GitHub wizard, `sites/<profile>/README.md` explains 
 
 Changes in the administration area take precedence over profile defaults. A successful **Home introduction photo published** notification only covers the photo. Leave a changed title unsaved and check in a second browser. The new photo should appear with the previous title. Review the English and French text, accessible description and buttons. Choose **Save introduction**. Save the public settings separately for the studio name, contact details and languages. Reload Home in both languages. The static logo, favicon, layout and fallback assets require a new build.
 
-On a new Studio profile, use **Before sharing your site** in Site settings. Check your contact details, service area, introduction and phone crop, prices, photography, portrait, published work and the public preview. Weddings, Family and Portraits initially appear on Home. The eight-session catalogue stays available. Adjust the featured group to suit your practice.
+On a new Studio profile, use **Before sharing your site** in Site settings. Check your contact details, service area, introduction and phone crop, prices, photography, portrait, published work and the public preview. Weddings and events, Family and Portraits initially appear on Home. The eight-session catalogue stays available. Adjust the featured group to suit your practice.
 
 ## Launch readiness checklist
 

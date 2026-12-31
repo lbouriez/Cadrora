@@ -40,7 +40,7 @@ async function provider(request) {
   return ProviderResponse.json({ success });
 }
 
-export async function openStudio({ identity = testIdentity(), initialize = true } = {}) {
+export async function openStudio({ identity = testIdentity(), initialize = true, storage } = {}) {
   const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
   const runtime = new Miniflare(convertV4MiniflareOptions({
     modules: true, scriptPath: resolve('dist/cadrora/index.js'), compatibilityDate: config.compatibility_date,
@@ -49,7 +49,7 @@ export async function openStudio({ identity = testIdentity(), initialize = true 
       ADMIN_SECRET_HASH: identity.verifier, AUTH_PEPPER: identity.pepper,
       TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' },
     ratelimits: Object.fromEntries(config.ratelimits.map(({ name, ...options }) => [name, options])),
-    d1Databases: ['DB'], r2Buckets: ['MEDIA_BUCKET'],
+    d1Databases: ['DB'], r2Buckets: ['MEDIA_BUCKET'], ...storage,
     assets: { directory: resolve('dist/client'), binding: 'ASSETS', run_worker_first: config.assets.run_worker_first,
       assetConfig: { not_found_handling: '404-page' },
       routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true } },
