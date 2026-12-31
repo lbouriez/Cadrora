@@ -643,6 +643,17 @@ function Get-SetupReleaseEvidence {
     return "$Fingerprint|$hash"
 }
 
+# Use the same local pin check as the publication command before requesting
+# Cloudflare account details. No npm packages or provider credentials needed.
+function Test-SetupProfileTarget {
+    param([string]$Root, [string]$Node, [string]$ProfileId, [string]$Instance, [string]$Hostname)
+    Push-Location $Root
+    try {
+        $result = & $Node 'scripts/setup/instancePreflight.mjs' '--check-target' $ProfileId $Instance $Hostname
+        return ($LASTEXITCODE -eq 0 -and $result -ceq 'target-ok')
+    } finally { Pop-Location }
+}
+
 function Invoke-CadroraSetup {
     param([string]$Root, [string]$Language, [switch]$Diagnose, [switch]$UseSavedLanguage, [switch]$EditAnswers, [switch]$ReplaceToken, [switch]$Preview, [switch]$FaceSearch, [Alias('Local')][switch]$PublishFromPC)
     $script:SetupText = Get-Content -LiteralPath (Join-Path $Root "scripts/setup/messages.$Language.json") -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -708,6 +719,9 @@ function Invoke-CadroraSetup {
             Set-SetupStep 'hostname' 'running'
             $hostname = Read-SetupValue 'hostname' '^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
         }
+        if (-not $node) { $node = Install-SetupNode $Root $minimums }
+        $profileId = if ($useGitHub) { Get-SetupAnswer 'profile' } else { 'studio' }
+        if (-not (Test-SetupProfileTarget $Root $node $profileId $instance $hostname)) { throw (Get-SetupText 'reserved') }
         Set-SetupStep 'hostname' 'completed' 'validated-exact-hostname'
         $cloud.Account = Get-SetupAnswer 'accountId'
         if (-not $cloud.Account) {

@@ -23,11 +23,15 @@ export function parseInstanceArguments(argumentsList) {
   if (argumentsList.length !== 5 || unknown.length > 0 || !instance || !hostname || !argumentsList.includes('--confirm')) {
     throw new Error(instanceUsage().trim());
   }
+  return validateInstanceTarget(instance, hostname);
+}
+
+export function validateInstanceTarget(instance, hostname) {
   if (instance === 'preview') throw new Error('Instance preview is reserved.');
-  if (!instancePattern.test(instance)) {
+  if (typeof instance !== 'string' || !instancePattern.test(instance)) {
     throw new Error('Instance names use 1-30 lowercase letters, numbers, or internal hyphens.');
   }
-  if (!hostnamePattern.test(hostname)) {
+  if (typeof hostname !== 'string' || !hostnamePattern.test(hostname)) {
     throw new Error('Hostname must be an exact domain or subdomain without a scheme, port, path, or wildcard.');
   }
   return { hostname, instance };
@@ -118,8 +122,11 @@ export function assertSiteTarget(profile, target, showcaseEnabled = false, profi
   if (pinnedInstance && (target.instance !== pinnedInstance || target.hostname !== pinnedHostname)) {
     throw new Error(`Site profile ${profile.id} may deploy only as ${profile.deployment.instance} on ${profile.deployment.hostname}.`);
   }
-  if (profiles.some((candidate) => candidate.id !== profile.id && candidate.deployment?.instance === target.instance)) {
-    throw new Error(`Instance ${target.instance} is reserved by another site profile.`);
+  for (const candidate of profiles) {
+    if (candidate.id === profile.id) continue;
+    if (candidate.deployment?.instance === target.instance || candidate.deployment?.hostname === target.hostname) {
+      throw new Error('The instance or hostname is reserved by another site profile.');
+    }
   }
 }
 
