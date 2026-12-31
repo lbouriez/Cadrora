@@ -8,6 +8,8 @@ describe('Windows guided setup', () => {
     const english = JSON.parse(readFileSync('scripts/setup/messages.en.json', 'utf8'));
     const french = JSON.parse(readFileSync('scripts/setup/messages.fr.json', 'utf8'));
     expect(Object.keys(french).sort()).toEqual(Object.keys(english).sort());
+    expect(french.done).toContain('docs/livraison-privee.md');
+    expect(english.done).toContain('docs/after-deployment.md');
     for (const [key, value] of Object.entries(english)) {
       expect(french[key].length).toBeGreaterThan(0);
       expect(french[key].match(/\{\d+\}/gu)).toEqual(value.match(/\{\d+\}/gu));

@@ -1,15 +1,16 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import guidePaths from '../../shared/guidePaths.json';
 import { ExternalLinkIcon } from '../components/Icons';
 import { localizedMarketingPath } from './localizedMarketingPath';
 
 export function SetupGuide({ primary = false }: { primary?: boolean }) {
   const { t, i18n } = useTranslation();
-  const guide = i18n.language.startsWith('fr') ? 'demarrer-fr' : 'deployment';
+  const guide = guidePaths.setup[i18n.language.startsWith('fr') ? 'fr' : 'en'];
   return <a className={primary ? 'button button--primary' : 'product-link'} data-marketing-action="setup_guide"
-    href={`https://github.com/lbouriez/Cadrora/blob/main/docs/${guide}.md`} rel="noreferrer" target="_blank">
-    {t(primary ? 'gallery.stack.github' : 'gallery.stack.readGuide')} <ExternalLinkIcon />
+    href={guide} rel="noreferrer" target="_blank">
+    {t(primary ? 'gallery.stack.setupGuide' : 'gallery.stack.readGuide')} <ExternalLinkIcon />
   </a>;
 }
 

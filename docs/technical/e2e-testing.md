@@ -32,6 +32,8 @@ La suite `compact-header-site-profile.spec.ts` couvre le header compact sur les 
 
 ### Vitrine et galeries
 
+Pour vérifier les guides de la vitrine, lancez `npm run test:showcase`. Le contrôle ouvre la page d’accueil dans un nouveau contexte pour chaque langue. Il suit le bouton de la section Installation puis le lien de première livraison dans l’onglet du guide. Les réponses HTML proviennent du site compilé. Le test exige un statut HTTP 200 et les bons titres. Il ne consulte aucun dépôt distant. Les [contrôles de publication](public-website.md#publishing-the-guides) restent nécessaires pour les domaines publics.
+
 Les tests du menu compact partent du bouton ouvert avec Entrée. Ils vérifient Tab, Maj+Tab, Échap et le retour à une largeur de bureau. Les tests Studio retardent aussi le portfolio pendant la navigation vers Contact ou Séances. Ils comparent la cible du lien qui a le focus et la position du titre après une réponse tardive ou une erreur.
 
 Chaque entrée directe dans une page possède son propre contexte de navigation. Le scénario du portfolio garde ensemble l’ouverture de la collection, le rechargement du document créé à partir de D1, le changement de langue et la consultation de la photo. Il ne dépend donc pas d’une visite préalable de la page Séances. Pour Studio, les visites directes des pages À propos, Contact et Confidentialité couvrent les liens disponibles avant ou après configuration. Le parcours depuis une séance reste vérifié de bout en bout jusqu’au lien de courriel personnalisé.

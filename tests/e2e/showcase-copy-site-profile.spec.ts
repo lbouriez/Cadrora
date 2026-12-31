@@ -56,13 +56,13 @@ for (const language of ['fr', 'en'] as const) {
       await expect(page.locator('#services a[href$="/services"]')).toBeVisible();
       await page.locator('.site-hero .site-actions a[href="#installation"]').click();
       await expect(page.locator('#stack-title')).toBeInViewport();
-      const root = 'https://github.com/lbouriez/Cadrora/blob/main/';
-      const beginnerGuide = root + (french ? 'docs/demarrer-fr.md' : 'docs/deployment.md');
+      const beginnerGuide = french ? '/fr/guides/installation/' : '/en/guides/setup/';
       await expect(page.locator('#installation a.button')).toHaveAttribute('href', beginnerGuide);
+      await expect(page.locator('#hosting a[href^="/guides/hosting/"]')).toHaveAttribute('href', `/guides/hosting/#budget-${language}`);
       await expect(page.locator('.product-faq a[data-marketing-action="setup_guide"]')).toHaveAttribute('href', beginnerGuide);
       await expect(page.locator('#installation').getByRole('link', { name: /macOS/ }))
-        .toHaveAttribute('href', root + 'docs/deployment-advanced.md');
-      await expect(page.locator('#installation a[href$="/LICENSE.md"]')).toBeVisible();
+        .toHaveAttribute('href', '/en/guides/deployment/');
+      await expect(page.locator('#installation a[href="/en/guides/license/"]')).toBeVisible();
       const heroLink = page.locator('.site-hero .site-actions .button--primary');
       await expect(heroLink).toHaveAccessibleName(french ? 'Ouvrir la galerie démo' : 'Open demo gallery');
       await expect(heroLink).toHaveAttribute('href', '/e/lumiere-et-promesses');

@@ -12,7 +12,7 @@ const sections = {
   featuredSites: prefix('featuredSites', ['eyebrow', 'title', 'lead', 'enlargeStudio', 'template', 'studioLead', 'storyTitle', 'visit']),
   hosting: prefix('hosting', ['eyebrow', 'title', 'subtitle', 'lead', 'ownership', 'plan', 'amount', 'period', 'caption',
     'mediaBody', 'site', 'photos', 'software', 'domain', 'limitsLink', 'providerTitle', 'providerBody', 'docs', 'note']),
-  stack: prefix('stack', ['eyebrow', 'title', 'body', 'github', 'advanced', 'license', 'cost',
+  stack: prefix('stack', ['eyebrow', 'title', 'body', 'setupGuide', 'advanced', 'license', 'cost',
     ...['prepare', 'install', 'customize'].flatMap(key => prefix(key, ['title', 'body']))]),
   workflow: prefix('workflow', ['eyebrow', 'title',
     ...['present', 'share', 'select'].flatMap(key => prefix(key, ['title', 'body']))]),

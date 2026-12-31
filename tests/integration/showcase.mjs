@@ -82,15 +82,33 @@ async function discover(site, lang, width, height) {
   assert.deepEqual(writes, ['/api/v1/admin/login']);
   assert.deepEqual(rejected, []);
   console.log(lang, 'public gallery, read-only sample choices, demo account and portfolio collection verified');
-  await page.goto('/' + lang + '/');
-  const guide = fr ? 'demarrer-fr' : 'deployment';
-  const read = page.locator('#installation a[href$="/docs/' + guide + '.md"]');
-  const [popup] = await Promise.all([page.waitForEvent('popup'), read.click()]);
-  await popup.getByText(fr ? 'Copie locale du guide' : 'Local guide copy').waitFor();
-  assert.equal(new URL(popup.url()).pathname, '/lbouriez/Cadrora/blob/main/docs/' + guide + '.md');
-  assert.deepEqual(rejected, []);
-  console.log(lang, 'five-second exposure and localized offline guide verified');
   await page.context().close();
+  const guest = await site.firstVisit(lang, width, height);
+  guest.on('response', r => { if (r.status() >= 400) rejected.push([r.status(), new URL(r.url()).pathname]); });
+  const setup = fr ? '/fr/guides/installation/' : '/en/guides/setup/';
+  const delivery = fr ? '/fr/guides/livraison-privee/' : '/en/guides/private-delivery/';
+  const read = guest.locator('#installation a.button');
+  assert.equal(await read.getAttribute('href'), setup);
+  const [popup, landing] = await Promise.all([
+    guest.waitForEvent('popup'),
+    guest.context().waitForEvent('response', r => r.url() === site.origin + setup && r.request().isNavigationRequest()),
+    read.click(),
+  ]);
+  assert.equal(landing.status(), 200);
+  await popup.getByRole('heading', { level: 1, name: fr ? 'Installer Cadrora sur Windows' : 'Install your photography website' }).waitFor();
+  assert.equal(popup.url(), site.origin + setup);
+  // Follow the actual document link. No route or fixture substitutes the guide.
+  const [reply] = await Promise.all([
+    popup.waitForResponse(r => r.url() === site.origin + delivery && r.request().isNavigationRequest()),
+    popup.locator('nav a[href="' + delivery + '"]').click(),
+  ]);
+  assert.equal(reply.status(), 200);
+  await popup.getByRole('heading', { level: 1, name: fr ? 'Première livraison privée' : 'Make the site yours after deployment' }).waitFor();
+  assert.equal(await popup.locator('html').getAttribute('lang'), lang);
+  assert.ok(await popup.locator('body').evaluate(el => el.scrollWidth <= innerWidth));
+  assert.deepEqual(rejected, []);
+  console.log(lang, 'five-second exposure and packaged setup and delivery guides verified');
+  await guest.context().close();
 }
 
 buildShowcase();

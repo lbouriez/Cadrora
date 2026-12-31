@@ -18,7 +18,7 @@ without a previous Worker can apply every migration in order.
 
 Have these ready:
 
-- A Cloudflare account and a domain or subdomain in an active zone you control. Review [costs and account-wide limits](free-tier.md), including R2 billing activation.
+- A Cloudflare account and a domain or subdomain in an active zone you control. Review [costs and account-wide limits](free-tier.md#budget-en), including R2 billing activation.
 - Git, a GitHub account, and a fork of this repository. Clone **your fork**, open a terminal in its root, and run the commands below. An existing maintainer checkout can use its current repository.
 - Node.js **22.23.4+ (22 LTS)** or **24.22.1+ (24 LTS)** and npm **10+**, matching the repository's supported versions. Use a supported version in Cloudflare Builds too.
 - A password manager for the generated admin password, and permission to connect the repository and configure the intended Cloudflare account.

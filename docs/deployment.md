@@ -13,7 +13,7 @@ The Windows assistant guides you from your own copy of Cadrora to a website on y
 - A **domain you own**, and access to the account where you bought it. Choose an unused website address, such as `photos.your-domain.com`.
 - Access to **[Cloudflare](https://dash.cloudflare.com/)**, which hosts the website. You can create an account during setup.
 
-You do **not** need to install Node.js or Wrangler, create an API token or configure photo storage beforehand. The assistant handles the tools and guides the account steps. Cloudflare may request billing details when activating storage. Review its terms before accepting. [About costs](free-tier.md).
+You do **not** need to install Node.js or Wrangler, create an API token or configure photo storage beforehand. The assistant handles the tools and guides the account steps. Cloudflare may request billing details when activating storage. Review its terms before accepting. [About costs](free-tier.md#budget-en).
 
 ## 1. Create your own copy
 

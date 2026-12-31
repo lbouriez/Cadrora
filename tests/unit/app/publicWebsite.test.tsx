@@ -68,10 +68,9 @@ describe('public photographer website', () => {
   it.each(['fr', 'en'])('routes %s readers to the beginner and advanced installation guides', async language => {
     await i18n.changeLanguage(language);
     const { container } = renderPage(<ProductInstallation />);
-    const root = 'https://github.com/lbouriez/Cadrora/blob/main/docs/';
     expect(container.querySelector('#installation a.button'))
-      .toHaveAttribute('href', root + (language === 'fr' ? 'demarrer-fr.md' : 'deployment.md'));
-    expect(screen.getByRole('link', { name: /macOS/ })).toHaveAttribute('href', root + 'deployment-advanced.md');
+      .toHaveAttribute('href', language === 'fr' ? '/fr/guides/installation/' : '/en/guides/setup/');
+    expect(screen.getByRole('link', { name: /macOS/ })).toHaveAttribute('href', '/en/guides/deployment/');
   });
 
   it('keeps Home sessions while removing disabled page links', async () => {
