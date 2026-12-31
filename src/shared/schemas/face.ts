@@ -15,14 +15,17 @@ export const FaceRefSchema = z.object({
 
 export const FaceEmbeddingSchema = z.array(z.number().finite()).length(128);
 
+export const FACE_MODEL_ID = 'sface-2021dec';
+
 export const AdminFaceInputSchema = z.object({
-  modelId: z.string().min(1).max(128),
+  modelId: z.literal(FACE_MODEL_ID),
   generation: z.number().int().nonnegative(),
+  revision: z.number().int().nonnegative().optional(),
   expiresAt: IsoDateTimeSchema,
   faces: z.array(z.object({
     faceNumber: z.number().int().nonnegative(),
     embedding: FaceEmbeddingSchema,
-  })).min(1).max(100),
+  })).max(100),
 }).superRefine((value, context) => {
   const faceNumbers = new Set<number>();
   for (const [index, face] of value.faces.entries()) {
@@ -37,6 +40,20 @@ export const AdminFaceResultSchema = z.object({
   indexed: z.number().int().nonnegative(),
   photoId: IdSchema,
 });
+
+export const AdminFaceIndexSchema = z.object({
+  state: z.enum(['unavailable', 'disabled', 'pending', 'indexing', 'empty', 'unpublished', 'ready', 'expired']),
+  source: z.enum(['demo', 'import']),
+  purge: z.enum(['idle', 'pending', 'running', 'failed', 'completed']),
+  total: z.number().int().nonnegative(),
+  scanned: z.number().int().nonnegative(),
+  storedFaces: z.number().int().nonnegative(),
+  publishedFaces: z.number().int().nonnegative(),
+  generation: z.number().int().nonnegative(),
+  expiresAt: IsoDateTimeSchema.nullable(),
+  candidates: z.array(z.object({ id: IdSchema, revision: z.number().int().nonnegative() })).max(12),
+});
+export type AdminFaceIndex = z.infer<typeof AdminFaceIndexSchema>;
 
 export const FaceSearchRequestSchema = z.object({
   embedding: FaceEmbeddingSchema,

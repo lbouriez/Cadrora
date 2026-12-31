@@ -6,6 +6,9 @@ import { Link, useParams } from 'react-router-dom';
 
 import type { DetectedFace, FaceInference } from '../../browser/faces';
 import type { FaceSearchMatch } from '../../shared/schemas';
+import { galleryDeadlineLabel } from '../../shared/galleryLifecycle';
+import type { PublicEvent } from '../../shared/schemas/gallery';
+import { useFaceSearchAccess } from './useFaceSearchAccess';
 import { BackLink, Button, ProgressivePhoto, Spinner } from '../components';
 import { Carousel } from '../components/Carousel';
 import { BrandPhoto } from './BrandPhoto';
@@ -25,8 +28,20 @@ const demoPortraits = [
 export function FindPage() {
   const { slug = '' } = useParams<{ slug: string }>();
   const { t } = useTranslation();
-  const event = useQuery({ queryFn: () => getPublicEvent(slug), queryKey: ['public-event', slug], enabled: slug.length > 0 });
-  const nearbySearchEnabled = event.data?.nearbySearchEnabled ?? false;
+  const event = useQuery({ queryFn: () => getPublicEvent(slug), queryKey: ['public-event', slug],
+    enabled: slug.length > 0, retry: false, refetchOnMount: 'always' });
+  const available = useFaceSearchAccess(event.data);
+  if (event.isPending) return <PublicLayout><Spinner label={t('gallery.loading')} /></PublicLayout>;
+  if (event.isError || !event.data || !available) return <PublicLayout>
+    <BackLink to={`/e/${slug}`}>{t('faceFind.back')}</BackLink>
+    <p role="alert">{t('faceFind.indexUnavailable')}</p>
+  </PublicLayout>;
+  return <FaceSearch event={event.data} key={slug} slug={slug} />;
+}
+
+function FaceSearch({ event, slug }: { event: PublicEvent; slug: string }) {
+  const { t, i18n } = useTranslation();
+  const nearbySearchEnabled = event.nearbySearchEnabled;
   const restoredResults = useMemo(() => readFaceSearchResults(slug), [slug]);
   const [consent, setConsent] = useState(false);
   const [image, setImage] = useState<ImageBitmap | null>(null);
@@ -272,6 +287,10 @@ export function FindPage() {
           <p className="site-eyebrow">{t('faceFind.eyebrow')}</p>
           <h1>{t('faceFind.title')}</h1>
           <p>{t('faceFind.privacy')}</p>
+          <p>{t('faceFind.processing')}</p>
+          {event.faceSearchExpiresAt ? <p>{t('faceFind.expiresAt', {
+            date: galleryDeadlineLabel(Date.parse(event.faceSearchExpiresAt), i18n.language, event.timezone),
+          })}</p> : event.id === 'demo-ai-face-search' ? <p>{t('faceFind.demoIndex')}</p> : null}
         </header>
         <div className="face-find__start-card">
           <h2>{t('faceFind.startTitle')}</h2>

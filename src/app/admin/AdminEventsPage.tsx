@@ -14,6 +14,7 @@ import { getAdminEvent, getAdminEventPage, openAdminGallery } from './adminEvent
 import { formatMediaStorage } from './formatMediaStorage';
 import { DeleteGalleryPanel, OriginalsCleanupPanel } from './GalleryCleanupPanels';
 import { GalleryEditor } from './GalleryEditor';
+import { GalleryFaceIndexPanel } from './GalleryFaceIndexPanel';
 import { GalleryPhotosPanel } from './GalleryPhotosPanel';
 import { PublishPanel } from './PublishPanel';
 import { getPublicationSummary } from './publicationApi';
@@ -113,7 +114,7 @@ export function AdminEventsPage() {
           loading={events.isFetchingNextPage} loadingLabel={t('admin.events.loading')}
           onLoadMore={() => void events.fetchNextPage()} />
       </section>
-      <GalleryEditor />
+      <GalleryEditor faceSearchAvailable={events.data?.pages[0]?.faceSearchAvailable} />
     </div>
   );
 }
@@ -145,7 +146,8 @@ export function AdminEventSettingsPage({ eventId }: { eventId: string }) {
         readOnly={readOnly}
         summary={publication.data}
       />
-      <GalleryEditor event={event} key={event.id} />
+      <GalleryEditor event={event} faceSearchAvailable={event.faceSearchAvailable} key={`${event.id}-${event.faceSearchEnabled}`} />
+      <GalleryFaceIndexPanel event={event} key={`index-${event.id}`} />
       {event.access === 'protected' ? <section className="admin-card"><h2 className="admin-card__title">{t('admin.favorites.sectionTitle')}</h2><p className="admin-card__description">{t('admin.favorites.sectionDescription')}</p><Link className="button button--secondary" to={`/admin/galleries/${event.id}/selections`}>{t('admin.favorites.open')}</Link></section> : null}
       <OriginalsCleanupPanel event={event} />
       <GalleryPhotosPanel event={event} key={`photos-${event.id}`} />

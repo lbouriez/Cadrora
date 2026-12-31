@@ -15,6 +15,7 @@ import { galleryText } from './galleryText';
 import { getPublicGalleryConfiguration } from './config';
 import { galleryUnlockErrorKey, retryPublicGalleryRead } from './galleryErrors';
 import { readFaceSearchResults } from './faceSearchSession';
+import { useFaceSearchAccess } from './useFaceSearchAccess';
 import {
   choosePhotoDirectory,
   createPhotoZip,
@@ -214,12 +215,14 @@ export function GalleryPage() {
     return () => window.removeEventListener('storage', onStorage);
   }, [galleryId, event.data?.access]);
   const searchResults = useMemo(() => readFaceSearchResults(slug), [slug]);
-  const matchedPhotoIds = searchResults.matchedPhotoIds;
+  const faceSearchActive = useFaceSearchAccess(event.data);
+  const matchedPhotoIds = useMemo(() => faceSearchActive ? searchResults.matchedPhotoIds : [],
+    [faceSearchActive, searchResults.matchedPhotoIds]);
   const nearbyPhotoIds = useMemo(() => {
-    if (!event.data?.nearbySearchEnabled) return [];
+    if (!faceSearchActive || !event.data?.nearbySearchEnabled) return [];
     const matched = new Set(matchedPhotoIds);
     return searchResults.nearbyPhotoIds.filter((id) => !matched.has(id));
-  }, [event.data?.nearbySearchEnabled, matchedPhotoIds, searchResults.nearbyPhotoIds]);
+  }, [event.data?.nearbySearchEnabled, faceSearchActive, matchedPhotoIds, searchResults.nearbyPhotoIds]);
   const foundPhotoIds = useMemo(() => [...matchedPhotoIds, ...nearbyPhotoIds], [matchedPhotoIds, nearbyPhotoIds]);
   const matchesView = searchParams.get('view') === 'matches' && foundPhotoIds.length > 0;
   const photosById = useMemo(() => new Map(allPhotos.map((photo) => [photo.id, photo])), [allPhotos]);
@@ -427,7 +430,7 @@ export function GalleryPage() {
              {eventCopy?.description ? <p className="gallery-heading__description">{eventCopy.description}</p> : null}
             <div className="gallery-heading__actions">
               <a className="button button--primary" href="#gallery-photos">{t('gallery.browsePhotos')}</a>
-              {event.data.faceSearchEnabled ? <Link className="button button--secondary" to={`/e/${event.data.slug}/find`}>{t('faceFind.open')}</Link> : null}
+              {faceSearchActive ? <Link className="button button--secondary" to={`/e/${event.data.slug}/find`}>{t('faceFind.open')}</Link> : null}
               {event.data.allowDownloads && allPhotos.some((photo) => photo.downloadUrl) ? (
                 <Button disabled={downloadProgress !== null} onClick={() => { setSelectionMode((current) => !current); setSelectedIds(new Set()); setShowDownloadHelp(false); lastSelectedId.current = null; resetDownloadResult(); }} variant="secondary">
                   {selectionMode ? t('gallery.downloadSelection.done') : t('gallery.downloadSelection.start')}

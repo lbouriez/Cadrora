@@ -1,4 +1,18 @@
-import { expect, test } from './fixtures';
+import { expect, mockGallery, publicEvent, test } from './fixtures';
+
+test.beforeEach(async ({ page }) => { await mockGallery(page); });
+
+test('hides search with no ready index and guards a saved direct URL', async ({ page }) => {
+  await page.route('**/api/v1/galleries/mariage-lumiere', (route) => route.fulfill({
+    json: { ...publicEvent, faceSearchEnabled: false, nearbySearchEnabled: false },
+  }));
+  await page.goto('/e/mariage-lumiere');
+  await expect(page.getByRole('heading', { name: publicEvent.title })).toBeVisible();
+  await expect(page.locator('a[href$="/find"]')).toHaveCount(0);
+  await page.goto('/e/mariage-lumiere/find');
+  await expect(page.getByRole('alert')).toContainText(/indisponible|unavailable/i);
+  await expect(page.locator('input[type="file"]')).toHaveCount(0);
+});
 
 const tinyPng = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',

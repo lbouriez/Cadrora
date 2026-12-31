@@ -1,8 +1,10 @@
 import type { Context, Hono } from 'hono';
 
 import { ApiException } from '../../shared/errors/ApiError';
+import { isGalleryExpired } from '../../shared/galleryLifecycle';
 import {
   AdminFaceInputSchema,
+  AdminFaceIndexSchema,
   AdminFaceResultSchema,
   FaceSearchRequestSchema,
   FaceSearchResponseSchema,
@@ -12,6 +14,8 @@ import {
 } from '../../shared/schemas';
 import { applyCachePolicy, galleryCachePolicy } from '../middleware/cacheHeaders';
 import { D1FaceSearchRepository } from '../repositories/faceSearchRepository';
+import { ownerFaceIndex, preparedFacePhoto } from '../repositories/ownerFaceIndex';
+import { faceSearchConfigured } from '../services/faceCapability';
 import type { FaceSearchRepository } from '../repositories/faceSearchRepository';
 import { CloudflareFaceVectorService } from '../services/faceVectorSearch';
 import type { FaceVectorMatch, FaceVectorService } from '../services/faceVectorSearch';
@@ -30,11 +34,12 @@ export interface FaceSearchRouteDependencies {
 const defaultDependencies: FaceSearchRouteDependencies = {
   now: () => new Date().toISOString(),
   repository: (context) => new D1FaceSearchRepository(context.env.DB),
-  vectors: (context) => new CloudflareFaceVectorService(context.env.FACE_INDEX),
+  vectors: (context) => new CloudflareFaceVectorService(faceSearchConfigured(context.env) ? context.env.FACE_INDEX : undefined),
 };
 
 function requireAdmin(context: Context<AppEnv>): void {
   if (!context.get('auth').admin) throw new ApiException('ADMIN_AUTH_REQUIRED', 'errors.adminAuthRequired', 401);
+  if (context.get('auth').admin?.access !== 'manage') throw new ApiException('DEMO_READ_ONLY', 'errors.demoReadOnly', 403);
   applyCachePolicy(context, 'admin');
 }
 
@@ -58,6 +63,31 @@ export function registerFaceSearchRoutes(
   app: Hono<AppEnv>,
   dependencies: FaceSearchRouteDependencies = defaultDependencies,
 ): void {
+  app.get('/api/v1/admin/galleries/:eventId/face-index', async (context) => {
+    requireAdmin(context);
+    const event = await findEvent(context.env.DB, context.req.param('eventId'));
+    if (!event || event.deletingAt) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
+    const progress = await ownerFaceIndex(context.env, event, dependencies.now());
+    return context.json(AdminFaceIndexSchema.parse(progress));
+  });
+
+  app.get('/api/v1/admin/galleries/:eventId/face-index/photos/:photoId', async (context) => {
+    requireAdmin(context);
+    const event = await findEvent(context.env.DB, context.req.param('eventId'));
+    const photoId = IdSchema.safeParse(context.req.param('photoId'));
+    if (!event || !photoId.success || event.deletingAt || !event.faceSearchEnabled ||
+      event.id === 'demo-ai-face-search' || !faceSearchConfigured(context.env) || isGalleryExpired(event, Date.parse(dependencies.now()))) {
+      throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
+    }
+    const photo = await preparedFacePhoto(context.env.DB, event.id, photoId.data);
+    if (!photo) throw new ApiException('PHOTO_NOT_FOUND', 'errors.photoNotFound', 404);
+    const object = await context.env.MEDIA_BUCKET.get(photo.storage_key);
+    if (!object) throw new ApiException('MEDIA_NOT_FOUND', 'errors.mediaNotFound', 404);
+    return new Response(object.body, { headers: {
+      'Cache-Control': 'no-store', 'Content-Type': photo.content_type, 'X-Content-Type-Options': 'nosniff',
+    } });
+  });
+
   app.post('/api/v1/admin/photos/:photoId/faces', async (context) => {
     requireAdmin(context);
     const photoId = IdSchema.safeParse(context.req.param('photoId'));
@@ -138,9 +168,14 @@ export function registerFaceSearchRoutes(
   app.get('/api/v1/galleries/:eventId/photos/:photoId/related', async (context) => {
     const event = await requireSearchableEvent(context, context.req.param('eventId'), dependencies.now());
     if (!event.nearbySearchEnabled) throw new ApiException('NEARBY_SEARCH_DISABLED', 'errors.faceSearchDisabled', 409);
+    if (!dependencies.vectors(context).available()) throw new ApiException('FACE_INDEX_UNAVAILABLE', 'errors.faceSearchUnavailable', 503);
     const photoId = IdSchema.safeParse(context.req.param('photoId'));
     if (!photoId.success) throw new ApiException('INVALID_PHOTO_ID', 'errors.invalidPhotoId', 400);
-    const photos = await dependencies.repository(context).related(event.id, photoId.data);
+    const repository = dependencies.repository(context);
+    if (await repository.currentGeneration(event.id, dependencies.now()) === null) {
+      throw new ApiException('FACE_INDEX_EXPIRED', 'errors.faceSearchExpired', 410);
+    }
+    const photos = await repository.related(event.id, photoId.data);
     if (!photos) throw new ApiException('PHOTO_NOT_FOUND', 'errors.photoNotFound', 404);
     return context.json(RelatedPhotosResponseSchema.parse({ photos }));
   });

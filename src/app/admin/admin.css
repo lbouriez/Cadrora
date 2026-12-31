@@ -252,6 +252,16 @@
 .admin-originals-warning p { margin: 0; }
 .admin-originals-warning .button { justify-self: start; }
 
+.admin-face-index {
+  display: grid;
+  gap: var(--space-3);
+  scroll-margin-top: var(--space-6);
+}
+
+.admin-face-index .button { justify-self: start; }
+.admin-face-index p { margin: 0; }
+.admin-face-index progress { width: 100%; accent-color: var(--color-primary); }
+
 .admin-cover { display: grid; align-content: start; gap: var(--space-3); }
 .admin-cover__current { display: grid; width: min(100%, 18rem); gap: var(--space-2); color: var(--color-text-muted); font-size: var(--text-sm); }
 .admin-cover__current img { width: 100%; aspect-ratio: 4 / 3; border-radius: var(--radius-md); object-fit: cover; }

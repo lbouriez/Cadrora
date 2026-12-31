@@ -25,6 +25,7 @@ import type { AppEnv } from '../../types';
 import { eventGrantCookie, isAuthPepper } from '../../auth';
 import { applyCachePolicy } from '../../middleware/cacheHeaders';
 import { ORDINARY_GALLERY_PHOTO } from '../../repositories/publicationRepository';
+import { faceSearchConfigured } from '../../services/faceCapability';
 import { downloadName } from '../../services/mediaNames';
 import { edgeExecutionContext, galleryCachePurgeStatement, tryImmediateGalleryCachePurge } from '../../services/galleryCachePurge';
 import { hashEventPassword } from '../public/credentials';
@@ -146,6 +147,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     const last = rows.at(-1);
     const output = AdminEventListSchema.safeParse({
       events: rows.map(adminEventFromRow),
+      faceSearchAvailable: faceSearchConfigured(context.env),
       nextCursor: result.results.length > query.data.limit && last ? adminCursor(last) : null,
     });
     if (!output.success) throw new ApiException('INVALID_RESPONSE', 'errors.internal', 500);
@@ -160,7 +162,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     const row = await context.env.DB.prepare(`${adminEventSelect} WHERE e.id = ?1`)
       .bind(eventId.data).first<AdminEventRow>();
     if (!row) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
-    return context.json(adminEventFromRow(row));
+    return context.json({ ...adminEventFromRow(row), faceSearchAvailable: faceSearchConfigured(context.env) });
   });
 
   routes.post('/galleries/:eventId/view', async (context) => {
@@ -464,6 +466,9 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
       throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
     }
     if (input.data.access === 'public') await requirePublicGalleryOption(context.env.DB);
+    if (input.data.faceSearchEnabled && !faceSearchConfigured(context.env)) {
+      throw new ApiException('FACE_INDEX_UNAVAILABLE', 'errors.faceSearchUnavailable', 503);
+    }
     const id = crypto.randomUUID();
     const slug = await availableSlug(context.env.DB, input.data.slug ?? slugify(input.data.title));
     const now = new Date().toISOString();
@@ -502,6 +507,14 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     if (!event) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
     if (event.deletingAt) throw new ApiException('EVENT_DELETION_PENDING', 'errors.eventNotFound', 409);
     const nextFaceSearchEnabled = input.data.faceSearchEnabled ?? event.faceSearchEnabled;
+    if (nextFaceSearchEnabled && !event.faceSearchEnabled) {
+      if (!faceSearchConfigured(context.env)) throw new ApiException('FACE_INDEX_UNAVAILABLE', 'errors.faceSearchUnavailable', 503);
+      const purging = await context.env.DB.prepare(
+        `SELECT 1 FROM maintenance_jobs WHERE kind = 'purge_event_faces' AND state IN ('pending', 'running')
+           AND json_extract(payload_json, '$.eventId') = ?1 LIMIT 1`,
+      ).bind(event.id).first();
+      if (purging) throw new ApiException('PHOTO_FACE_INDEX_UNAVAILABLE', 'errors.faceIndexBusy', 409);
+    }
     const nextNearbySearchEnabled = input.data.nearbySearchEnabled ?? event.nearbySearchEnabled;
     if (nextNearbySearchEnabled && !nextFaceSearchEnabled) {
       throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);

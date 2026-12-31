@@ -18,9 +18,10 @@ interface OptionsProps {
   fields: GalleryFields;
   change: (patch: Partial<GalleryFields>) => void;
   directory: boolean;
+  faceSearchAvailable: boolean;
 }
 
-function GalleryOptions({ fields, change, directory }: OptionsProps) {
+function GalleryOptions({ fields, change, directory, faceSearchAvailable }: OptionsProps) {
   const { t } = useTranslation();
   return <fieldset className="admin-event-form__options">
     <legend>{t('admin.events.options')}</legend>
@@ -39,10 +40,12 @@ function GalleryOptions({ fields, change, directory }: OptionsProps) {
       </div>
       <p className="field__hint">{t('admin.events.originalPrivacy')}</p>
     </> : null}
-    <label><input checked={fields.faceSearchEnabled} name="faceSearchEnabled" type="checkbox"
+    <p className="field__hint" id="face-option-privacy">{t(faceSearchAvailable ? 'admin.faceIndex.notice' : 'admin.faceIndex.unavailable')}</p>
+    <label><input aria-describedby="face-option-privacy" checked={fields.faceSearchEnabled} name="faceSearchEnabled" type="checkbox"
+      disabled={!faceSearchAvailable && !fields.faceSearchEnabled}
       onChange={(e) => change({ faceSearchEnabled: e.target.checked, nearbySearchEnabled: false })} /> {t('admin.events.faceSearch')}</label>
     <div className="admin-event-form__option-with-info admin-event-form__option-with-info--dependent">
-      <label><input checked={fields.nearbySearchEnabled} disabled={!fields.faceSearchEnabled} name="nearbySearchEnabled"
+      <label><input checked={fields.nearbySearchEnabled} disabled={!faceSearchAvailable || !fields.faceSearchEnabled} name="nearbySearchEnabled"
         onChange={(e) => change({ nearbySearchEnabled: e.target.checked })} type="checkbox" /> {t('admin.events.nearbySearch')}</label>
       <InfoTooltip text={t('admin.events.nearbySearchHint')} />
     </div>
@@ -57,7 +60,7 @@ function GalleryOptions({ fields, change, directory }: OptionsProps) {
 }
 
 /** One owner editor for new and existing galleries. The password never enters the draft cache. */
-export function GalleryEditor({ event }: { event?: Event }) {
+export function GalleryEditor({ event, faceSearchAvailable }: { event?: Event; faceSearchAvailable?: boolean | undefined }) {
   const { t } = useTranslation();
   const { readOnly } = useAdminAccess();
   const client = useQueryClient();
@@ -113,7 +116,7 @@ export function GalleryEditor({ event }: { event?: Event }) {
             minLength={8} maxLength={200} name="password" onChange={(e) => setPassword(e.target.value)}
             required={event?.access !== 'protected'} type="password" value={password} />
         </> : null}
-        <GalleryOptions change={change} directory={directory} fields={fields} />
+        <GalleryOptions change={change} directory={directory} fields={fields} faceSearchAvailable={readOnly || faceSearchAvailable === true} />
       </fieldset>
       {save.isError ? <p role="alert">{t(event ? 'admin.events.updateError' : 'admin.events.createError')}</p> : null}
       {unsaved ? <p role="status">{t('admin.events.unsaved')}</p>

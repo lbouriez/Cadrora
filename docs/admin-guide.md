@@ -71,6 +71,15 @@ In **Settings → Gallery cover**, choose **Delete one photo**. Select the thumb
 
 After confirmation the photo is hidden and a background job removes its prepared copies, any stored original and its face references. The counts below the cover controls distinguish pending, failed and completed cleanup. Use **Refresh photo cleanup** to check progress and **Maintenance** to investigate a failed job. Keep your own archive. This operation cannot recall copies visitors previously saved.
 
+### Index or remove portraits
+
+Portrait search is optional. If it is unavailable, you can import and publish normally. Enabling the option allows a separate action after import. Review the [portrait guide](face-search.md) and inform everyone pictured before using it.
+
+1. Save the gallery option, finish the import and open **Settings → Portrait index**.
+2. Check the date, confirm your permissions, then choose **Index portraits**. Keep the tab open. You can stop and continue later. Each completed scan counts, including photos without faces.
+3. Check the stored and published counts. An empty index gives visitors no search button. If photos are ready but unpublished, publish them. Verify the result using a guest session.
+4. To remove the data, choose **Purge portrait index** and confirm. This turns off search immediately. Refresh the status and check **Maintenance** until cleanup finishes. Simply unchecking the gallery option stops search while keeping stored patterns.
+
 ## Import and publication sequence
 
 The mounted browser import screen follows this server sequence; any compatible API client must follow it too:
