@@ -1,8 +1,8 @@
 import type { SiteSettings } from './schemas/site';
 
-/** Full-width editorial Home accepts the same 5% density tolerance as measured photos.
+/** Full-width editorial photos on mobile, one column of a 78rem layout on desktop.
  * The preload and renderer must use identical candidates AND sizes for cache reuse. */
-export const HOME_HERO_RESPONSIVE_SIZES = '95vw';
+export const HOME_HERO_RESPONSIVE_SIZES = '(max-width: 54rem) 95vw, (min-width: 82rem) 640px, 49vw';
 
 export function homeHeroSources(settings?: Pick<SiteSettings,
   'homeHeroImageRevision' | 'homeHeroImageMediumWidth' | 'homeHeroImageLargeWidth'>) {

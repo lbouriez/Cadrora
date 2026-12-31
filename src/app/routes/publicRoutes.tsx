@@ -13,6 +13,7 @@ import { installPublicResources } from '../public/i18n';
 import { GalleriesPage, ServicesPage } from '../public/ShowcasePages';
 import '../public/public.css';
 import '../public/editorial.css';
+import '../public/photography.css';
 
 installPublicResources(i18n);
 installFaceFindResources();

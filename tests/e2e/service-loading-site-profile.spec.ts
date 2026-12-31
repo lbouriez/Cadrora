@@ -141,7 +141,7 @@ for (const path of ['/', '/about']) {
       }
       await expect(frame.locator('img[srcset]')).toHaveAttribute('srcset', /small 640w/u);
       const size = await frame.evaluate((element) => Math.ceil(element.clientWidth));
-      const sizes = path === '/' ? '95vw' : `${size}px`;
+      const sizes = path === '/' ? '(max-width: 54rem) 95vw, (min-width: 82rem) 640px, 49vw' : `${size}px`;
       await expect(frame.locator('img[srcset]')).toHaveAttribute('sizes', sizes);
       expect(requests.every((url) => url.startsWith(`/service-media/${owner}/2/`))).toBe(true);
       await assertNoHorizontalOverflow(page);

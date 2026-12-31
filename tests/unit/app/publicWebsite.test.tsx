@@ -95,7 +95,7 @@ describe('public photographer website', () => {
     renderPage(<HomePage />);
 
     await completeHomePhoto();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Votre regard. Un espace à vous.' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Votre site et vos galeries clients, sur votre domaine.' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Présentez les séances que vous proposez.' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Retrouver des photos avec l’IA' })).toBeNull();
     const atelierLink = screen.getByRole('link', { name: /Atelier Giulia.*Visiter le site/u });

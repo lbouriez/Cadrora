@@ -31,6 +31,7 @@ import { GuestSelection } from '../selection/GuestSelection';
 import { browserFavoritesKey, readBrowserFavorites, writeBrowserFavorites } from './browserFavorites';
 import { PublicLayout } from './PublicLayout';
 import { siteProfile } from './siteProfile';
+import { DemoSelections } from './DemoSelections';
 import { usePhotoColumns } from './usePhotoColumns';
 import type { PublicPhoto } from '../../shared/schemas/gallery';
 
@@ -450,6 +451,8 @@ export function GalleryPage() {
              {eventCopy?.description ? <p className="gallery-heading__description">{eventCopy.description}</p> : null}
             <div className="gallery-heading__actions">
               <a className="button button--primary" href="#gallery-photos">{t('gallery.browsePhotos')}</a>
+              {siteProfile.demo.enabled && event.data.access === 'public' && event.data.slug === siteProfile.demo.publicGallerySlug
+                ? <DemoSelections photos={allPhotos} title={eventCopy?.title ?? event.data.title} /> : null}
               {faceSearchActive ? <Link className="button button--secondary" to={`/e/${event.data.slug}/find`}>{t('faceFind.open')}</Link> : null}
               {event.data.allowDownloads && allPhotos.some((photo) => photo.downloadUrl) ? (
                 <Button disabled={downloadProgress !== null} onClick={() => { setSelectionMode((current) => !current); setSelectedIds(new Set()); setShowDownloadHelp(false); lastSelectedId.current = null; resetDownloadResult(); }} variant="secondary">

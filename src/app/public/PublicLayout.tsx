@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 
 import { IconButton } from '../components';
+import { MoonIcon, SunIcon } from '../components/Icons';
 import { openPrivacyPreferences } from './consent';
 import { GoogleAnalytics } from './GoogleAnalytics';
 import { PrivacyConsent } from './PrivacyConsent';
@@ -119,6 +120,9 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
   const footerTagline = siteProfile.demo.enabled ? t('gallery.footerTagline')
     : settings.data?.siteCopy?.[language].footerTagline ?? t('gallery.footerTagline');
   const galleryDirectoryEnabled = settings.data?.galleryDirectoryEnabled === true;
+  const productHome = siteProfile.home.layout === 'product' && marketingPath === '/';
+  const productMenu = (['demo', 'examples', 'hosting', 'installation'] as const)
+    .filter(item => item !== 'demo' || (siteProfile.demo.enabled && galleryDirectoryEnabled));
   const navigation: readonly NavigationItem[] = siteProfile.navigation ?? ['home', 'services', 'portfolio', 'galleries', 'about', 'contact'];
   const navigationTarget: Record<NavigationItem, { href: string; label: string }> = {
     home: { href: `/${language}`, label: t('gallery.home') },
@@ -283,7 +287,9 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
         </Link>
         <div className="public-header__actions">
           <nav aria-label={t('gallery.primaryNavigation')} className={`public-nav${menuOpen ? ' public-nav--open' : ''}`} id="public-navigation">
-            {navigation.filter((item) => (item !== 'galleries' || galleryDirectoryEnabled)
+            {productHome ? productMenu.map(item => <a href={`#${item}`} key={item} onClick={() => setMenuOpen(false)}>
+              {t(`gallery.productNav.${item}`)}
+            </a>) : navigation.filter((item) => (item !== 'galleries' || galleryDirectoryEnabled)
               && (item !== 'services' || settings.data?.sessionsPageEnabled === true)
               && (item !== 'about' || settings.data?.aboutEnabled === true)).map((item) => (
               <NavLink end={item === 'home'} key={item} onClick={() => setMenuOpen(false)}
@@ -307,7 +313,7 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
             title={theme === 'dark' ? t('gallery.themeLight') : t('gallery.themeDark')}
             type="button"
           >
-            <span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span>
+            {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
           </button> : null}
           {canChooseLanguage ? <IconButton
             aria-label={t('gallery.changeLanguage', { language: nextLanguage.toUpperCase() })}
@@ -348,7 +354,7 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
             {t('gallery.consent.manage')}
           </button>
           {siteProfile.demo.enabled ? <Link to="/admin/login?demo=1">{t('gallery.adminDemo')}</Link> : null}
-          <Link to={`/${language}/contact`}>{t('gallery.contact')}</Link>
+          <Link to={`/${language}/contact`}>{t(productHome ? 'gallery.sampleContact' : 'gallery.contact')}</Link>
         </nav>
       </footer>
       <GoogleAnalytics measurementId={settings.data?.analyticsMeasurementId ?? null} />

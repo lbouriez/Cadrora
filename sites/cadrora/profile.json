@@ -12,8 +12,8 @@
     "icon": "/brand/cadrora-logo.png",
     "pages": {
       "home": {
-        "fr": { "title": "Site photo et galeries privées auto-hébergées | Cadrora", "description": "Créez votre site photo et partagez des galeries publiques ou protégées par mot de passe. Installez Cadrora dans votre propre compte Cloudflare." },
-        "en": { "title": "Self-hosted photo website and private galleries | Cadrora", "description": "Create your photo website and share public or password-protected galleries. Install Cadrora in your own Cloudflare account." }
+        "fr": { "title": "Site photo et galeries privées sur votre compte Cloudflare | Cadrora", "description": "Créez votre site photo et partagez des galeries publiques ou protégées par mot de passe. Installez Cadrora dans votre propre compte Cloudflare." },
+        "en": { "title": "Photo website and galleries in your Cloudflare account | Cadrora", "description": "Create your photo website and share public or password-protected galleries. Install Cadrora in your own Cloudflare account." }
       },
       "services": {
         "fr": { "title": "Séances et services photo | Cadrora", "description": "Découvrez des exemples de séances photo et de prestations pour les familles, les portraits, les événements et les marques." },

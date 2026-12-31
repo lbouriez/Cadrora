@@ -16,6 +16,7 @@ import { SessionScrollStory } from './SessionScrollStory';
 import { SessionDetailsModal } from './SessionDetailsModal';
 import { siteProfile } from './siteProfile';
 import { usePublicServiceCatalog } from './usePublicServiceCatalog';
+import { ChevronRightIcon } from '../components/Icons';
 import { BrandPhoto } from './BrandPhoto';
 import { localizedMarketingPath } from './localizedMarketingPath';
 import { ProductFaq, ProductHosting, ProductInstallation, ProductWorkflow } from './ProductSections';
@@ -35,7 +36,8 @@ function SiteActionLink({ action, variant, label, href }: { action?: SiteAction;
   const destination = localizedMarketingPath(href, i18n.resolvedLanguage ?? i18n.language);
   return destination.startsWith('#')
     ? <a aria-label={label} className={className} data-marketing-action={destination === '#demo' ? 'demo_section' : destination === '#installation' ? 'setup_section' : undefined} href={destination}>{content}</a>
-    : <Link aria-label={label} className={className} to={destination}>{content}</Link>;
+    : <Link aria-label={label} className={className} data-marketing-action={siteProfile.demo.enabled
+      && destination === `/e/${siteProfile.demo.publicGallerySlug}` ? 'demo_public' : undefined} to={destination}>{content}</Link>;
 }
 
 export function DefaultHomePage() {
@@ -46,28 +48,41 @@ export function DefaultHomePage() {
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, staleTime: 60_000 });
   const services = usePublicServiceCatalog(settings);
   const galleryDirectoryEnabled = settings.data?.galleryDirectoryEnabled === true;
-  const showHomeGalleries = galleryDirectoryEnabled && (settings.data?.homeGalleries.enabled ?? true);
+  const product = siteProfile.home.layout === 'product';
+  const demoGallery = siteProfile.demo.enabled && galleryDirectoryEnabled
+    ? `/e/${siteProfile.demo.publicGallerySlug}` : null;
+  const showHomeGalleries = siteProfile.home.sections.includes('galleries') && galleryDirectoryEnabled && (settings.data?.homeGalleries.enabled ?? true);
   const events = useQuery({ queryKey: ['public-events'], queryFn: getPublicEvents, enabled: !settings.isPending && showHomeGalleries });
-  const featuredServices = services.cards.filter((card) => card.showOnHome);
+  const stories = events.data?.filter(event => !product || !siteProfile.demo.enabled ||
+    ![siteProfile.demo.publicGallerySlug, siteProfile.demo.privateGallerySlug, 'find-your-photos'].includes(event.slug));
+  const displayStories = showHomeGalleries && (!product || !siteProfile.demo.enabled || Boolean(stories?.length) || events.isError);
+  const eligibleServices = services.cards.filter((card) => card.showOnHome);
+  // Never truncate Home-only offers, custom sessions or the sole available list.
+  const preview = product && settings.data?.sessionsPageEnabled === true
+    && eligibleServices.every(card => card.enabled && card.isBuiltin && !card.copy && !card.imageRevision);
+  const featuredServices = preview ? eligibleServices.slice(0, 3) : eligibleServices;
   const selectedCard = featuredServices.find((card) => card.id === selectedId);
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
   const hero = settings.data?.homeHeroCopy;
   const editorial = siteProfile.home.presentation === 'editorial';
   const heroText = hero?.[language];
+  const title = heroText?.title ?? t('gallery.heroTitle');
+  const emphasis = !heroText && siteProfile.home.layout ? t('gallery.heroEmphasis') : '';
+  const caption = heroText?.caption ?? t('gallery.heroArtCaption');
   const galleryActionHidden = (href: string) => !galleryDirectoryEnabled
     && (href === '#galleries' || href === '/galleries' || href.startsWith('/e/'));
   const demoActionHidden = (href: string) => href === '#demo' && (!siteProfile.demo.enabled || !galleryDirectoryEnabled);
   const resolveAction = (href: string) => demoActionHidden(href)
     ? '#installation' : galleryActionHidden(href)
     ? '/portfolio' : settings.data?.sessionsPageEnabled !== true && href === '/services'
-      ? '#services' : !showHomeGalleries && href === '#galleries' ? '/galleries' : href;
+      ? '#services' : !displayStories && href === '#galleries' ? '/galleries' : href;
   const portfolioLabel = t('gallery.portfolioPage.homeAction');
   const heroActions: { action?: SiteAction; href: string; label: string; variant: 'primary' | 'secondary' }[] = (hero
     ? hero.buttons.map((button) => ({ href: resolveAction(button.href),
       label: demoActionHidden(button.href) ? t('gallery.installCadrora') : galleryActionHidden(button.href) ? portfolioLabel : button.labels[language], variant: button.variant }))
     : [siteProfile.home.primaryAction, siteProfile.home.secondaryAction].map((action, index) => ({
       action: galleryActionHidden(action.href) || demoActionHidden(action.href) ? undefined : action,
-      href: resolveAction(action.href),
+      href: product && action.href === '#demo' && demoGallery ? demoGallery : resolveAction(action.href),
       label: demoActionHidden(action.href) ? t('gallery.installCadrora') : galleryActionHidden(action.href) ? portfolioLabel : t(action.labelKey),
       variant: index === 0 ? 'primary' as const : 'secondary' as const,
     }))).filter((action, index, actions) => (action.href !== '/portfolio' && action.href !== '#installation')
@@ -79,10 +94,11 @@ export function DefaultHomePage() {
     <div className={`session-home${heroPhotoReady || editorial ? '' : ' session-home--pending'}`}>
       <FirstFrameReveal contentReady={editorial} mediaReveal={editorial} ready={heroPhotoReady}>
         <PublicLayout>
-          <section className={`site-hero${editorial ? ' site-hero--editorial' : ''}`}>
+          <section className={`site-hero${editorial ? ' site-hero--editorial' : ''}${siteProfile.home.layout ? ' site-hero--split site-hero--' + siteProfile.home.layout : ''}`}>
             <div className="site-hero__copy">
               <p className="site-eyebrow">{heroText?.label ?? t('gallery.heroEyebrow')}</p>
-              <h1>{heroText?.title ?? t('gallery.heroTitle')}</h1>
+              <h1>{emphasis && title.endsWith(emphasis)
+                ? <>{title.slice(0, -emphasis.length)}<em>{emphasis}</em></> : title}</h1>
               <p className="site-hero__lead">{heroText?.description ?? t('gallery.heroLead')}</p>
               {heroActions.length ? <div className="site-actions">
                 {heroActions.map((action, index) => <SiteActionLink {...action} key={index} />)}
@@ -98,7 +114,13 @@ export function DefaultHomePage() {
                 height={853} immediate onVisualReady={markHeroPhotoReady} visualReadyAt="display" priority sizes={editorial ? '100vw' : '(max-width: 48rem) 100vw, 42vw'} width={1280}
                 responsiveSizes={editorial ? HOME_HERO_RESPONSIVE_SIZES : undefined}
                 sources={homeHeroSources(settings.data)} />
-              {(heroText?.caption ?? t('gallery.heroArtCaption')) ? <figcaption>{heroText?.caption ?? t('gallery.heroArtCaption')}</figcaption> : null}
+              {product && demoGallery && !heroText ? <figcaption>
+                <Link data-marketing-action="demo_public" to={demoGallery}>
+                  <span>{caption}</span>
+                  <strong>{t('gallery.heroCollection')}</strong>
+                  <ChevronRightIcon />
+                </Link>
+              </figcaption> : caption && (!product || heroText) ? <figcaption>{caption}</figcaption> : null}
               {siteProfile.heroAccentImageUrl && !editorial ? <div className="site-hero__ai-card">
                 <BrandPhoto alt="" className="site-hero__accent-photo" immediate sizes="56px" src={siteProfile.heroAccentImageUrl} />
                 <div><span>{t('gallery.heroAiLabel')}</span><strong>{t('gallery.heroAiValue')}</strong></div>
@@ -120,7 +142,7 @@ export function DefaultHomePage() {
           {section === 'hosting' ? <ProductHosting /> : null}
           {section === 'stack' ? <ProductInstallation /> : null}
           {section === 'workflow' ? <ProductWorkflow /> : null}
-          {section === 'faq' ? <ProductFaq /> : null}
+          {section === 'faq' ? <ProductFaq gallery={demoGallery} /> : null}
 
           {section === 'services' ? <MotionReveal as="section" labelledBy="services-title" className="site-section" id="services">
             <div className="site-section__heading">
@@ -144,7 +166,7 @@ export function DefaultHomePage() {
             <div className="site-actions">
               {settings.data?.sessionsPageEnabled === true
                 ? <Link className="button button--secondary" to={localizedMarketingPath('/services', language)}>{t('gallery.servicesPage.viewAll')}</Link> : null}
-              <Link className="button button--secondary" to={localizedMarketingPath('/portfolio', language)}>{t('gallery.portfolioPage.homeAction')}</Link>
+              {!product ? <Link className="button button--secondary" to={localizedMarketingPath('/portfolio', language)}>{t('gallery.portfolioPage.homeAction')}</Link> : null}
             </div>
           </MotionReveal> : null}
 
@@ -154,7 +176,7 @@ export function DefaultHomePage() {
             <p>{t('gallery.approachBody')}</p>
           </MotionReveal> : null}
 
-          {section === 'galleries' && showHomeGalleries ? <MotionReveal as="section" labelledBy="galleries-title" className="site-section" id="galleries">
+          {section === 'galleries' && displayStories ? <MotionReveal as="section" labelledBy="galleries-title" className="site-section" id="galleries">
             <div className="site-section__heading site-section__heading--row">
               <div>
                 <p className="site-eyebrow">{t('gallery.galleryEyebrow')}</p>
@@ -164,11 +186,12 @@ export function DefaultHomePage() {
             </div>
             {events.isPending ? <Spinner label={t('gallery.loading')} /> : null}
             {events.isError ? <p className="gallery-notice" role="status">{t('gallery.eventsUnavailable')}</p> : null}
-            {events.data?.length === 0 ? <p className="gallery-notice">{t('gallery.noEvents')}</p> : null}
-            <PublicEventCards events={events.data} language={i18n.language} limit={settings.data?.homeGalleries.limit ?? 6} prioritizeFirstRow={false} />
+            {stories?.length === 0 ? <p className="gallery-notice">{t('gallery.noEvents')}</p> : null}
+            <PublicEventCards events={stories} language={i18n.language} limit={settings.data?.homeGalleries.limit ?? 6} prioritizeFirstRow={false} />
           </MotionReveal> : null}
 
-          {section === 'featuredSites' && siteProfile.home.featuredSites?.length ? <FeaturedSites sites={siteProfile.home.featuredSites} /> : null}
+          {section === 'featuredSites' && siteProfile.home.featuredSites?.length ? <FeaturedSites sites={siteProfile.home.featuredSites}
+            links={{ about: settings.data?.aboutEnabled === true, sessions: settings.data?.sessionsPageEnabled === true, directory: galleryDirectoryEnabled }} /> : null}
 
           {section === 'contact' ? <MotionReveal as="section" className="site-contact-callout">
             <div>
