@@ -95,6 +95,31 @@ function application(enabled = true, access: 'read-only' | 'manage' = 'manage', 
 }
 
 describe('owner-triggered gallery index', () => {
+  it('withholds additions when a shorter access window precedes the index expiry until the owner purges it', async () => {
+    const { request, status, details, runner, upsert, ids } = application();
+    expect((await request(save, payload)).status).toBe(200);
+    data.sqlite.exec(`INSERT INTO photos (id,event_id,import_id,filename,content_type,width,height,sort_key,revision,state,face_state,created_at,updated_at)
+      SELECT 'photo-2',event_id,import_id,'next.jpg',content_type,width,height,'2',1,'published','disabled',created_at,updated_at FROM photos;`);
+    const next = '/api/v1/admin/photos/photo-2/faces';
+    const earlier = '2030-03-10T12:00:00.000Z';
+    expect((await request(owner, { startsAt: '2030-03-09T12:00:00.000Z' })).status).toBe(200);
+    expect(await details()).toMatchObject({ faceSearchEnabled: true, accessEndsAt: earlier, faceSearchExpiresAt: expiresAt });
+    expect(await status()).toMatchObject({ state: 'pending', expiresAt, candidates: [], scanned: 1, total: 2 });
+    expect((await request(next, payload)).status).toBe(400);
+    expect(upsert).toHaveBeenCalledOnce();
+    expect((await request(owner + '/purge-faces', {})).status).toBe(202);
+    expect(await runner.run()).toBe(1);
+    expect(ids.size).toBe(0);
+    expect((await request(owner, { faceSearchEnabled: true })).status).toBe(200);
+    expect(await status()).toMatchObject({ expiresAt: null, scanned: 0, total: 2,
+      candidates: [{ id: 'photo-1' }, { id: 'photo-2' }] });
+    for (const path of [save, next]) expect((await request(path, { ...payload, expiresAt: earlier })).status).toBe(200);
+    expect(await status()).toMatchObject({ state: 'ready', expiresAt: earlier, scanned: 2 });
+    vi.setSystemTime(new Date(earlier));
+    expect((await request(gallery)).status).toBe(404);
+    expect((await request(gallery + '/face-search', { embedding })).status).toBe(404);
+  });
+
   it('keeps the first index live and the new photo lease intact across publication and guest choices', async () => {
     const { sqlite, db } = data;
     sqlite.exec(`UPDATE events SET access = 'protected';

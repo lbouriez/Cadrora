@@ -18,6 +18,8 @@ Search is strictly per gallery. The Vectorize namespace is derived from the even
 4. Check progress. An empty scan creates no index entries. When photos are published and the index is available, visitors can choose portrait search. Try the direct gallery link in a guest session. Missing models or provider errors leave ordinary viewing available.
 5. **Purge portrait index** stops search and queues deletion. Track the cleanup status and investigate failures in **Maintenance**. A later indexing run requires enabling the option again. The gallery photos remain stored.
 
+If you shorten gallery access, visitors lose access at the new deadline. Existing face patterns keep their original expiry. When that expiry is later than the new deadline, the portrait panel shows both dates and pauses indexing of additions. To include new photos within the shorter window, choose **Purge portrait index** and confirm. Wait for cleanup to finish, enable face search again and save the gallery. Check the new expiry and confirm permission before reindexing all photos.
+
 The visitor’s selfie stays on their device. Their browser sends a 128-number biometric representation to this site’s Worker and Cloudflare Vectorize for the requested search. Cadrora saves no visitor query pattern. The gallery index itself remains stored until its expiry or an explicit purge, followed by provider cleanup. Contact the photographer for removal requests.
 
 The client may submit faces only through an authenticated admin route. D1 uses deterministic face/vector IDs, natural keys, and partitions no larger than 100 faces. Vector namespaces use `face:{eventId}:generation:{generation}` or a digest when that value exceeds 64 UTF-8 bytes. Only `partition_id` is stored as indexed metadata.

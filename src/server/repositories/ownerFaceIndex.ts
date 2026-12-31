@@ -1,4 +1,4 @@
-import { isGalleryExpired } from '../../shared/galleryLifecycle';
+import { galleryDeadline, isGalleryExpired } from '../../shared/galleryLifecycle';
 import type { Event } from '../../shared/schemas';
 import type { AdminFaceIndex } from '../../shared/schemas/face';
 import { FACE_MODEL_ID } from '../../shared/schemas/face';
@@ -44,7 +44,10 @@ export async function ownerFaceIndex(env: CloudflareBindings, event: Event, now:
   ]);
   if (!counts || !references) throw new Error('FACE_PROGRESS_UNAVAILABLE');
   const expiresAt = references.expires_at;
+  const deadline = galleryDeadline(event);
   const expired = isGalleryExpired(event, Date.parse(now)) || Boolean(expiresAt && Date.parse(expiresAt) <= Date.parse(now));
+  // Existing references keep their expiry. No addition can inherit it beyond the new gallery deadline.
+  const shorterWindow = deadline !== null && expiresAt && Date.parse(expiresAt) > deadline;
   const source = event.id === 'demo-ai-face-search' ? 'demo' : 'import';
   const purge = job?.state ?? 'idle';
   const waiting = counts.total > counts.scanned;
@@ -56,7 +59,7 @@ export async function ownerFaceIndex(env: CloudflareBindings, event: Event, now:
     : references.published && !provider.populated ? 'indexing'
     : !references.stored ? 'empty'
     : references.published ? 'ready' : 'unpublished';
-  const candidates = source === 'import' && state === 'pending' && waiting && !['pending', 'running'].includes(purge)
+  const candidates = source === 'import' && state === 'pending' && waiting && !shorterWindow && !['pending', 'running'].includes(purge)
     ? await db.prepare(`SELECT p.id, p.revision ${eligible} AND p.face_state NOT IN ('ready', 'deleting')
         AND (p.face_state <> 'indexing' OR p.updated_at < ?2) ORDER BY p.id LIMIT 12`)
       .bind(event.id, stale).all<AdminFaceIndex['candidates'][number]>()
