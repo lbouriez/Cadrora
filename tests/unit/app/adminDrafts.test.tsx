@@ -11,7 +11,7 @@ import { ServiceCatalogEditor } from '../../../src/app/admin/ServiceCatalogEdito
 import { clearAdminDrafts } from '../../../src/app/admin/useAdminDraft';
 import { i18n } from '../../../src/app/i18n';
 import { installPublicResources } from '../../../src/app/public/i18n';
-import { ServiceCardSchema } from '../../../src/shared/schemas';
+import { ServiceCardSchema, ServiceCreateSchema } from '../../../src/shared/schemas';
 
 vi.mock('../../../src/app/admin/uploadMarketingPhoto', () => ({ uploadMarketingPhoto: vi.fn().mockResolvedValue(undefined) }));
 
@@ -115,8 +115,9 @@ describe('admin copy drafts and photo success messages', () => {
     const cards: ReturnType<typeof ServiceCardSchema.parse>[] = [];
     vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
       if (init?.method === 'POST' && typeof init.body === 'string') {
+        const { bookingUrl, ...copy } = ServiceCreateSchema.parse(JSON.parse(init.body) as unknown);
         const created = ServiceCardSchema.parse({ id: 'new-session', isBuiltin: false, sortOrder: 0,
-          enabled: false, showOnHome: false, imageRevision: null, imageSources: [], copy: JSON.parse(init.body) as unknown });
+          enabled: false, showOnHome: false, imageRevision: null, imageSources: [], bookingUrl, copy });
         cards.push(created);
         return Promise.resolve(Response.json(created));
       }
@@ -134,12 +135,17 @@ describe('admin copy drafts and photo success messages', () => {
       fireEvent.keyDown(dialog, { key: 'Escape' });
     }
     expect(leavingIsPrevented()).toBe(true);
+    const bookingUrl = 'https://booking.example.test/session';
+    fireEvent.change(screen.getByRole('textbox', { name: 'Booking link (optional)' }), { target: { value: bookingUrl } });
     fireEvent.click(screen.getByRole('button', { name: 'Create session' }));
     await screen.findByRole('button', { name: 'Add a session' });
     expect(leavingIsPrevented()).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Add a session' }));
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({ bookingUrl, copy: { fr: { title: 'Nouveau Title' }, en: { title: 'New Title' } } });
     const newEditor = document.querySelector('.admin-service-catalog > .admin-service-editor');
     expect(newEditor).not.toBeNull();
+    expect(within(newEditor as HTMLElement).getByRole('textbox', { name: 'Booking link (optional)' })).toHaveValue('');
     expect(within(newEditor as HTMLElement).getByRole('textbox', { name: 'Title · English' })).toHaveProperty('value', '');
   });
 });

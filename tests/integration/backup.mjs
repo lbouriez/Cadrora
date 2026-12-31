@@ -20,6 +20,14 @@ async function sourceGallery(studio, password) {
   const owner = await studio.login('fr');
   const collectionId = await editPortfolio(owner);
   await editHome(owner);
+  const session = await request(owner, '/api/v1/admin/services', 'POST', {
+    fr: { title: 'Séance privée', description: 'En studio.', shortDescription: 'Duo', points: [] },
+    en: { title: 'Private session', description: 'At the studio.', shortDescription: 'Pair', points: [] },
+    bookingUrl: 'https://booking.example.test/session',
+  });
+  assert.equal(session.status, 201);
+  assert.equal(session.body.bookingUrl, 'https://booking.example.test/session');
+  assert.deepEqual(Object.keys(session.body.copy).sort(), ['en', 'fr']);
   const gallery = await createGallery(owner, { title: 'Été à la mer', password, listed: false, originals: true });
   await importBatch(owner, 3);
   await publish(owner, 'unlisted');
@@ -54,7 +62,7 @@ async function sourceGallery(studio, password) {
       VALUES ('synthetic',?,?,0,'synthetic','never-copy-vector','fake-model',CURRENT_TIMESTAMP)`).bind(gallery.id, photo.id),
   ]);
   return { gallery, root, admin, photo, state, collectionId,
-    oldGuest: await guest.context().cookies(), oldOwner: await owner.context().cookies() };
+    session: session.body, oldGuest: await guest.context().cookies(), oldOwner: await owner.context().cookies() };
 }
 
 async function checkRestored(studio, source, password) {
@@ -80,6 +88,15 @@ async function checkRestored(studio, source, password) {
   const owner = await studio.login();
   await verifyHome(owner);
   await verifyPortfolio(owner, source.collectionId);
+  const sessions = (await request(owner, '/api/v1/admin/services')).body;
+  const session = sessions.find((card) => card.id === source.session.id);
+  assert.deepEqual(session, source.session);
+  const removed = await request(owner, '/api/v1/admin/services/' + session.id, 'PATCH', {
+    bookingUrl: null, copy: session.copy, enabled: false, showOnHome: false, sortOrder: session.sortOrder,
+  });
+  assert.equal(removed.status, 200);
+  assert.deepEqual(removed.body, { ...session, bookingUrl: null });
+  console.log('Session booking link restored, then removed without altering bilingual content.');
   assert.deepEqual((await request(owner, admin + '/selection?version=1')).body.photos, state.photos);
   const record = await studio.db.prepare(`SELECT site_name,contact_email,gallery_directory_enabled,visibility,access,show_on_gallery_page,
     face_search_enabled,nearby_search_enabled,face_state FROM site_settings,events,photos WHERE photos.id=? AND events.id=photos.event_id`).bind(photo.id).first();
