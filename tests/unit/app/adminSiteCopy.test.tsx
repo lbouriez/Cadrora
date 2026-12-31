@@ -34,6 +34,11 @@ beforeAll(() => {
 
 afterEach(async () => { cleanup(); vi.unstubAllGlobals(); await i18n.changeLanguage('fr'); });
 
+function submitSettings(language: 'fr' | 'en' = 'fr') {
+  const label = language === 'fr' ? 'Enregistrer les réglages publics' : 'Save public settings';
+  fireEvent.click(screen.getByText(label, { selector: 'button[type="submit"]' }));
+}
+
 describe('admin site copy', () => {
   it.each(['fr', 'en'] as const)('groups the three page switches and saves About availability in %s', async (language) => {
     await i18n.changeLanguage(language);
@@ -49,7 +54,7 @@ describe('admin site copy', () => {
     const about = within(group).getByRole('checkbox', { name: language === 'fr' ? 'Afficher À propos sur le site public' : 'Show About on the public site' });
     expect(about).toHaveProperty('checked', true);
     fireEvent.click(about);
-    fireEvent.click(screen.getByRole('button', { name: language === 'fr' ? 'Enregistrer les réglages publics' : 'Save public settings' }));
+    submitSettings(language);
     await waitFor(() => expect(saved).toMatchObject({ aboutEnabled: false, sessionsPageEnabled: true, galleryDirectoryEnabled: true }));
   });
 
@@ -63,9 +68,9 @@ describe('admin site copy', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(<QueryClientProvider client={client}><AdminSiteSettingsPage /></QueryClientProvider>);
 
-    const directory = await screen.findByRole('checkbox', { name: 'Afficher Galeries sur le site public' });
+    const directory = await screen.findByLabelText('Afficher Galeries sur le site public', { selector: 'input[type="checkbox"]' });
     fireEvent.click(directory);
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer les réglages publics' }));
+    submitSettings();
 
     const alert = await screen.findByText(/Les réglages n’ont pas été enregistrés/);
     expect(alert.className).toContain('admin-settings-alert');
@@ -88,31 +93,31 @@ describe('admin site copy', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AdminSiteSettingsPage /></QueryClientProvider>);
 
-    const name = await screen.findByRole('textbox', { name: 'Nom du studio ou du site' });
+    const name = await screen.findByLabelText('Nom du studio ou du site', { selector: 'input, textarea' });
     const requestsBeforeEditing = fetchMock.mock.calls.length;
-    expect(screen.getByRole('textbox', { name: 'Description du site · Français' })).toHaveProperty('value', 'Portraits et célébrations.');
-    expect(screen.getByRole('textbox', { name: 'Texte après le nom du site · Français' })).toHaveProperty('value', 'Des images pleines de vie.');
-    expect(screen.queryByRole('textbox', { name: 'Description du site · Anglais' })).toBeNull();
+    expect(screen.getByLabelText('Description du site · Français', { selector: 'input, textarea' })).toHaveProperty('value', 'Portraits et célébrations.');
+    expect(screen.getByLabelText('Texte après le nom du site · Français', { selector: 'input, textarea' })).toHaveProperty('value', 'Des images pleines de vie.');
+    expect(screen.queryByLabelText('Description du site · Anglais', { selector: 'input, textarea' })).toBeNull();
     expect(Array.from(document.querySelectorAll('fieldset.admin-settings-section')).at(-1)?.id).toBe('admin-settings-footer');
-    expect(screen.queryByRole('textbox', { name: 'Titre principal · Français' })).toBeNull();
+    expect(screen.queryByLabelText('Titre principal · Français', { selector: 'input, textarea' })).toBeNull();
 
     fireEvent.change(name, { target: { value: 'Studio Boréal' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Afficher un avis « site en préparation »' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Traductions : Description du site' }));
+    fireEvent.click(screen.getByLabelText('Afficher un avis « site en préparation »', { selector: 'input[type="checkbox"]' }));
+    fireEvent.click(screen.getByLabelText('Traductions : Description du site', { selector: 'button' }));
     let dialog = screen.getByRole('dialog', { name: 'Traductions : Description du site' });
     expect(within(dialog).getByRole('textbox', { name: 'Français' })).toHaveProperty('value', 'Portraits et célébrations.');
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Anglais' }), { target: { value: 'Portraits and memories.' } });
     fireEvent.click(within(dialog).getAllByRole('button', { name: 'Fermer les traductions' }).at(-1)!);
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Texte après le nom du site · Français' }), { target: { value: 'Nos souvenirs.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Traductions : Texte après le nom du site' }));
+    fireEvent.change(screen.getByLabelText('Texte après le nom du site · Français', { selector: 'input, textarea' }), { target: { value: 'Nos souvenirs.' } });
+    fireEvent.click(screen.getByLabelText('Traductions : Texte après le nom du site', { selector: 'button' }));
     dialog = screen.getByRole('dialog', { name: 'Traductions : Texte après le nom du site' });
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Anglais' }), { target: { value: 'Stories to remember.' } });
     fireEvent.click(within(dialog).getAllByRole('button', { name: 'Fermer les traductions' }).at(-1)!);
 
     expect(patchCount).toBe(0);
     expect(fetchMock).toHaveBeenCalledTimes(requestsBeforeEditing);
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer les réglages publics' }));
+    submitSettings();
     await waitFor(() => expect(saved).not.toBeNull());
     expect(patchCount).toBe(1);
     expect(saved).toMatchObject({
@@ -134,15 +139,15 @@ describe('admin site copy', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AdminSiteSettingsPage /></QueryClientProvider>);
 
-    await screen.findByRole('textbox', { name: 'Description du site · Français' });
-    const trigger = screen.getByRole('button', { name: 'Traductions : Description du site · 1 traduction manquante' });
+    await screen.findByLabelText('Description du site · Français', { selector: 'input, textarea' });
+    const trigger = screen.getByLabelText('Traductions : Description du site · 1 traduction manquante', { selector: 'button' });
     expect(within(trigger).getByText('1')).not.toBeNull();
     fireEvent.click(trigger);
     const dialog = screen.getByRole('dialog', { name: 'Traductions : Description du site' });
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Anglais' }), { target: { value: 'New English description.' } });
     fireEvent.click(within(dialog).getAllByRole('button', { name: 'Fermer les traductions' }).at(-1)!);
-    expect(screen.getByRole('button', { name: 'Traductions : Description du site' })).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer les réglages publics' }));
+    expect(screen.getByLabelText('Traductions : Description du site', { selector: 'button' })).not.toBeNull();
+    submitSettings();
     await waitFor(() => expect(saved).not.toBeNull());
     expect(saved).toMatchObject({ siteCopy: { en: { description: 'New English description.' } } });
   });
@@ -153,9 +158,9 @@ describe('admin site copy', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AdminSiteSettingsPage /></QueryClientProvider>);
 
-    expect(await screen.findByRole('textbox', { name: 'Website description · English' })).toHaveProperty('value', 'Portraits and celebrations.');
-    expect(screen.queryByRole('textbox', { name: 'Website description · French' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Translations: Website description' }));
+    expect(await screen.findByLabelText('Website description · English', { selector: 'input, textarea' })).toHaveProperty('value', 'Portraits and celebrations.');
+    expect(screen.queryByLabelText('Website description · French', { selector: 'input, textarea' })).toBeNull();
+    fireEvent.click(screen.getByLabelText('Translations: Website description', { selector: 'button' }));
     const dialog = screen.getByRole('dialog', { name: 'Translations: Website description' });
     expect(within(dialog).getByRole('textbox', { name: 'French' })).toHaveProperty('value', 'Portraits et célébrations.');
   });
