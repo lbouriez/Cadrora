@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 
+import { CURRENT_FORMAT, FORMAT_HEADER } from '../../../shared/responseFormat';
 import { currentFormat, legacySite } from '../../http/responseFormat';
 
 import { ApiException } from '../../../shared/errors/ApiError';
@@ -51,9 +52,17 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
     const input = HomeHeroCopySchema.safeParse(await context.req.json().catch(() => null));
     if (!input.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
     const stored = storeIntroduction(input.data);
-    await context.env.DB.prepare(`UPDATE site_settings SET home_hero_copy = ?, home_hero_mobile_alignment = ?,
-      home_hero_demo_buttons = ?, updated_at = ? WHERE id = 1`)
-      .bind(stored.copy, stored.mobile, stored.galleries, new Date().toISOString()).run();
+    // An earlier form cannot express an explicit reset of a field it never
+    // received. Preserve that crop and any unchanged shortcut positions in
+    // the same write, without interpreting the translated labels.
+    const earlier = context.req.header(FORMAT_HEADER) !== CURRENT_FORMAT;
+    await context.env.DB.prepare(`UPDATE site_settings SET home_hero_copy = ?1,
+      home_hero_mobile_alignment = CASE WHEN ?5 THEN COALESCE(?2, home_hero_mobile_alignment) ELSE ?2 END,
+      home_hero_demo_buttons = CASE WHEN ?5 AND ?3 = '[]' THEN (
+        SELECT json_group_array(value) FROM json_each(home_hero_demo_buttons)
+        WHERE json_extract(?1, '$.buttons[' || value || '].href') = '#demo'
+      ) ELSE ?3 END, updated_at = ?4 WHERE id = 1`)
+      .bind(stored.copy, stored.mobile, stored.galleries, new Date().toISOString(), Number(earlier)).run();
     const settings = await findSettings(context.env.DB);
     if (!settings) throw new ApiException('SITE_SETTINGS_NOT_FOUND', 'errors.siteSettingsNotFound', 404);
     return context.json(await adminSettings(context, settings));

@@ -156,6 +156,18 @@ describe('compatible reads during a release', () => {
       expect(original).toMatchObject({ homeHeroCopy: { fr: language, en: language, buttons: [{ ...button, href: '#demo' }] } });
       expect(original).not.toHaveProperty('homeHeroCopy.mobilePhotoAlignment');
     }
+    const labels = { fr: 'Échantillon', en: 'Sample' };
+    const older = { fr: language, en: language, buttons: [{ ...button, labels, href: '#demo' }] };
+    const save = (value: object, headers = {}) => request('admin/site/home-hero', {
+      method: 'PATCH', headers, body: JSON.stringify(value),
+    });
+    expect((await save(older)).status).toBe(200);
+    expect((await pair('site')).current).toMatchObject({ homeHeroCopy: { ...copy, buttons: [{ ...button, labels }] } });
+    expect((await save({ ...older, buttons: [] })).status).toBe(200);
+    expect((await save(older)).status).toBe(200);
+    expect((await pair('site')).current).toMatchObject({ homeHeroCopy: { ...older, mobilePhotoAlignment: 'center' } });
+    expect((await save(older, modern)).status).toBe(200);
+    expect((await pair('site')).current).toHaveProperty('homeHeroCopy', older);
   });
 
   it('never offers an unsupported individual toggle in a gallery using shared selection', async () => {

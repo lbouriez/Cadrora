@@ -22,7 +22,12 @@ describe('presentation choices do not change the legacy introduction document', 
     }
   });
   afterEach(() => db.close());
-  const migrate = () => db.exec(readFileSync('migrations/' + migration, 'utf8'));
+  const migrate = () => {
+    // The current Worker reads the fully upgraded settings schema.
+    for (const name of readdirSync('migrations').filter(file => file.endsWith('.sql') && file >= migration).sort()) {
+      db.exec(readFileSync('migrations/' + name, 'utf8'));
+    }
+  };
   const query = () => db.prepare(SITE_SETTINGS_SELECT).get() as unknown as SiteSettingsRow;
   const previousSave = (copy: object) => db.prepare('UPDATE site_settings SET home_hero_copy = ?').run(JSON.stringify(copy));
 
