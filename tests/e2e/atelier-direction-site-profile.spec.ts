@@ -179,6 +179,53 @@ for (const language of ['fr', 'en'] as const) {
   });
 }
 
+test('the focused slide and each privacy choice stay reachable with 200% text, including above the footer', async ({ page }) => {
+  test.skip(!immersive, 'Atelier immersive presentation.');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/fr/');
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  const slider = page.locator('.vertical-story-slider');
+  const banner = page.locator('.privacy-consent');
+  const action = page.locator('.swiper-slide-active .session-story__cta');
+  await expect(banner).toBeVisible();
+  await expect(action).toBeVisible();
+  await page.keyboard.press('Tab');
+  await slider.focus();
+  const checkSlide = async () => {
+    await expect(slider).toBeFocused();
+    await expect.poll(() => slider.evaluate(element => {
+      const focus = getComputedStyle(element, '::after');
+      const masthead = document.querySelector('.public-masthead')!.getBoundingClientRect();
+      const consent = document.querySelector('.privacy-consent')!.getBoundingClientRect();
+      const button = element.querySelector('.swiper-slide-active .session-story__cta')!;
+      const box = button.getBoundingClientRect();
+      const text = element.querySelector('.swiper-slide-active .session-story__text')!;
+      const start = Number.parseFloat(focus.top);
+      const end = element.clientHeight - Number.parseFloat(focus.bottom);
+      return element.matches(':focus-visible') && start >= masthead.bottom - 1 && end <= consent.top + 1
+        && box.top >= start && box.bottom <= end && text.clientHeight >= 44 && text.scrollWidth <= text.clientWidth + 1
+        && button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    })).toBe(true);
+  };
+  await checkSlide();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.public-footer')).toBeVisible();
+  await checkSlide();
+  const choices = banner.getByRole('button');
+  await expect(choices).toHaveCount(2);
+  for (const button of await choices.all()) {
+    await button.focus();
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await expect(button).toBeFocused();
+    expect(await button.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  }
+  await choices.first().click();
+  await expect(banner).toBeHidden();
+  await expect(page.locator('script[src*="googletagmanager"]')).toHaveCount(0);
+  await assertNoHorizontalOverflow(page);
+});
+
 test('first visit keeps title, action and consent choices reachable, with the footer on the last slide', async ({ page }) => {
   test.skip(!immersive, 'Atelier immersive presentation.');
   await page.goto('/fr/');
