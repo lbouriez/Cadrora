@@ -1,10 +1,46 @@
 import { createHash } from 'node:crypto';
 
+export const siteKeyVariable = 'VITE_TURNSTILE_SITE_KEY';
+const fingerprint = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+export const credentialSignature = (desired, secrets) => fingerprint({ desired, secrets });
+
+// The public Turnstile key is readable, so a lost write receipt can be
+// reconciled exactly. A secret has only a timestamp and needs different rules.
+export function planSiteKey(state, { desired, secrets, signature }, variables) {
+  const variable = variables.find(({ name }) => name === siteKeyVariable);
+  if (variable && (typeof variable.value !== 'string' || !/^[A-Za-z0-9_-]{10,100}$/u.test(variable.value))) {
+    throw new Error('githubSiteKeyChanged');
+  }
+  const current = variable && fingerprint(variable.value);
+  const requested = fingerprint(desired[siteKeyVariable]);
+  if (state.pendingSiteKey && state.pendingSiteKey !== requested) throw new Error('githubSiteKeyChanged');
+
+  if (!state.siteKeyFingerprint && state.secretSignature) {
+    // Older checkpoints cover the site key only in the combined signature.
+    // When the local key changed, require proof of the previous public value.
+    if (!current) throw new Error('githubSiteKeyChanged');
+    if (current !== requested && state.secretSignature !== credentialSignature({ ...desired, [siteKeyVariable]: variable.value }, secrets)) {
+      throw new Error(signature === state.secretSignature ? 'githubSiteKeyChanged' : 'githubLegacyKeys');
+    }
+    state.siteKeyFingerprint = current;
+  }
+  if (current !== state.siteKeyFingerprint) {
+    const initialMatch = !state.siteKeyFingerprint && current === requested;
+    const confirmedWrite = state.pendingSiteKey === requested && current === requested;
+    if (!initialMatch && !confirmedWrite) throw new Error('githubSiteKeyChanged');
+  }
+  if (current === requested) {
+    state.siteKeyFingerprint = requested;
+    delete state.pendingSiteKey;
+  }
+  return { changed: current !== requested, requested };
+}
+
 // Secret values are never returned by GitHub. Compare each local fingerprint
 // and each remote update time independently, even during token replacement.
 export function fingerprints(secrets) {
   return Object.fromEntries(Object.entries(secrets).map(([name, value]) => [
-    name, createHash('sha256').update(JSON.stringify([name, value])).digest('hex'),
+    name, fingerprint([name, value]),
   ]));
 }
 

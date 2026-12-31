@@ -33,6 +33,7 @@
   "githubEnvironmentInUse": "Cet environnement GitHub contient déjà des clés sans identification de cette installation. Elles ne seront pas remplacées. Utilisez un nouveau nom d'installation.",
   "githubCredentialsMissing": "GitHub possède déjà les clés administrateur, mais leur fichier local a disparu. Restaurez admin-credentials.env depuis votre sauvegarde. Le mot de passe ne sera pas régénéré.",
   "githubSecretsChanged": "Les clés GitHub ont été modifiées depuis la dernière configuration. Vérifiez l'environnement et restaurez les valeurs attendues avant de reprendre ; l'assistant ne les remplacera pas silencieusement.",
+  "githubSiteKeyChanged": "La clé publique Turnstile de GitHub manque ou diffère de la configuration enregistrée. Vérifiez VITE_TURNSTILE_SITE_KEY dans l’environnement de ce site et restaurez la dernière valeur confirmée avant de reprendre.",
   "githubBranchPolicy": "La branche choisie ne satisfait pas une règle que l’assistant peut vérifier dans cet environnement GitHub. Utilisez la branche autorisée ou demandez à son responsable de vérifier les règles. Aucune autorisation n’a été ajoutée.",
   "githubSettingsUnverified": "Les variables ou clés GitHub n'ont pas pu être confirmées. La publication n'a pas démarré. Vérifiez l'environnement puis reprenez.",
   "githubUnsafeFiles": "Le profil contient un fichier caché ou une clé privée. Retirez-le du dossier du profil avant de continuer ; il ne sera pas envoyé à GitHub.",

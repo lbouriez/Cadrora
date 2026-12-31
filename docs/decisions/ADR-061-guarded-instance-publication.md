@@ -68,6 +68,12 @@ checkpoint each confirmed write. GitHub exposes metadata only. A concurrent
 change within the same timestamp resolution cannot be distinguished and a
 lost write receipt requires review whenever the timestamp changes.
 
+The public Turnstile variable is readable. Save its last acknowledged
+fingerprint and the intended replacement before writing to GitHub. During
+recovery, accept only the confirmed value or the exact pending replacement.
+A missing or contradictory key blocks token rotation before any GitHub write.
+For older checkpoints, first reconcile the original local and remote values.
+
 Use a fresh dispatch for an approved key update on the current synchronized
 commit. Persist a unique request ID before posting. Correlate the run,
 environment and matching publication job instead of assuming a SHA identifies

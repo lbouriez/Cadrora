@@ -499,6 +499,73 @@ describe('profile and GitHub deployment setup', () => {
     expect(() => f.service().configure(f.config)).toThrow('githubSecretsChanged');
     expect(f.calls.slice(before).some(({ args }) => ['secret', 'variable'].includes(args[0]))).toBe(false);
   });
+  it.each(['changed', 'removed', 'malformed', 'same-as-local'])('blocks a %s remote public Turnstile key before changing the API token', (mode) => {
+    const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);
+    const key = f.variables.find(({ name }) => name === 'VITE_TURNSTILE_SITE_KEY');
+    key.value = 'externally-changed-key';
+    if (mode === 'removed') f.variables.splice(f.variables.indexOf(key), 1);
+    if (mode === 'malformed') delete key.value;
+    if (mode === 'same-as-local') f.env.VITE_TURNSTILE_SITE_KEY = key.value;
+    f.env.CLOUDFLARE_API_TOKEN = 'replacement-token';
+    const before = f.calls.length;
+    expect(() => f.service().settings(f.config)).toThrow('githubSiteKeyChanged');
+    expect(() => f.service().configure(f.config)).toThrow('githubSiteKeyChanged');
+    expect(f.calls.slice(before).filter(({ args }) => ['secret', 'variable', 'push'].includes(args[0])
+      || args.includes('POST') || args.includes('PUT'))).toEqual([]);
+  });
+  it('refuses a different, unclaimed public key during initial setup', () => {
+    const f = fixture(); f.service().prepare(f.config);
+    f.remote.exists = true;
+    f.variables.push({ name: 'VITE_TURNSTILE_SITE_KEY', value: 'another-studio-public-key' });
+    expect(() => f.service().configure(f.config)).toThrow('githubSiteKeyChanged');
+    expect(f.calls.some(({ args }) => ['variable', 'secret'].includes(args[0]))).toBe(false);
+  });
+  it.each(['accepted', 'refused', 'contradictory'])('reconciles an interrupted Turnstile pair change with a %s public write', (mode) => {
+    const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);
+    f.env.VITE_TURNSTILE_SITE_KEY = 'new-studio-public-key';
+    f.env.TURNSTILE_SECRET_KEY = 'new-studio-private-key';
+    const before = f.calls.length;
+    const interrupted = createGitHubSetup({ root: f.root, directory: f.directory, env: f.env, run(command, args, options) {
+      if (args[0] === 'variable' && args[2] === 'VITE_TURNSTILE_SITE_KEY') {
+        if (mode !== 'refused') f.run(command, args, options);
+        return { code: 1, stderr: 'HTTP 502', stdout: '' };
+      }
+      return f.run(command, args, options);
+    } });
+    expect(() => interrupted.configure(f.config)).toThrow('githubProviderUnavailable');
+    const publicKey = f.variables.find(({ name }) => name === 'VITE_TURNSTILE_SITE_KEY');
+    if (mode === 'contradictory') {
+      publicKey.value = 'third-unexpected-value';
+      expect(() => f.service().configure(f.config)).toThrow('githubSiteKeyChanged');
+      expect(f.calls.slice(before).some(({ args }) => args[0] === 'secret')).toBe(false);
+      return;
+    }
+    expect(f.service().settings(f.config).changed).toBe(true);
+    f.service().configure(f.config);
+    expect(f.service().settings(f.config).changed).toBe(false);
+    expect(publicKey.value).toBe(f.env.VITE_TURNSTILE_SITE_KEY);
+    expect(f.secretValues.get('TURNSTILE_SECRET_KEY')).toBe(f.env.TURNSTILE_SECRET_KEY);
+    expect(f.calls.slice(before).filter(({ args }) => ['variable', 'secret'].includes(args[0])).map(({ args }) => args[2]))
+      .toEqual(['VITE_TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY']);
+    const state = readFileSync(join(f.directory, 'github-state.json'), 'utf8');
+    expect(state).not.toContain(f.env.TURNSTILE_SECRET_KEY);
+    expect(JSON.parse(state).pendingSiteKey).toBeUndefined();
+  });
+  it('upgrades a matching legacy public key checkpoint and then permits a deliberate pair change', () => {
+    const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);
+    const path = join(f.directory, 'github-state.json');
+    const state = JSON.parse(readFileSync(path, 'utf8'));
+    delete state.siteKeyFingerprint;
+    writePublicJson(path, state);
+    const before = f.calls.length;
+    expect(f.service().settings(f.config).changed).toBe(false);
+    expect(JSON.parse(readFileSync(path, 'utf8')).siteKeyFingerprint).toMatch(/^[a-f0-9]{64}$/u);
+    f.env.VITE_TURNSTILE_SITE_KEY = 'reviewed-new-key';
+    f.env.TURNSTILE_SECRET_KEY = 'reviewed-new-private-key';
+    f.service().configure(f.config);
+    expect(f.calls.slice(before).filter(({ args }) => ['variable', 'secret'].includes(args[0])).map(({ args }) => args[2]))
+      .toEqual(['VITE_TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY']);
+  });
   it('rejects ambiguous writes before resuming a partial key update', () => {
     const f = fixture(); f.service().prepare(f.config); f.service().configure(f.config);
     f.env.CLOUDFLARE_API_TOKEN = 'replacement-token';

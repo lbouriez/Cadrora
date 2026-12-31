@@ -33,6 +33,7 @@
   "githubEnvironmentInUse": "This GitHub environment already contains secrets without this installation's identity. They will not be replaced. Use a new installation name.",
   "githubCredentialsMissing": "GitHub already has administrator secrets, but their local file is missing. Restore admin-credentials.env from your backup. The password will not be regenerated.",
   "githubSecretsChanged": "GitHub secrets changed since the last configuration. Check the environment and restore the expected values before resuming; the assistant will not silently replace them.",
+  "githubSiteKeyChanged": "The public Turnstile key in GitHub is missing or differs from the saved configuration. Check VITE_TURNSTILE_SITE_KEY in this site's environment and restore the last confirmed value before resuming.",
   "githubBranchPolicy": "The selected branch is not explicitly authorized by a policy the assistant can verify. Use an approved branch or ask the environment owner to review its rules. No permission was added.",
   "githubSettingsUnverified": "GitHub variables or secrets could not be confirmed. Publication has not started. Check the environment and resume.",
   "githubUnsafeFiles": "The profile contains a hidden file or private key. Remove it from the profile folder before continuing; it will not be sent to GitHub.",
