@@ -25,7 +25,12 @@ export function SessionDetailsModal({ card, onClose }: { card: ServiceCard | nul
           {copy.duration ? <div><dt>{t('gallery.servicesPage.durationLabel')}</dt><dd>{copy.duration}</dd></div> : null}
           {copy.priceRange ? <div><dt>{t('gallery.servicesPage.priceLabel')}</dt><dd>{copy.priceRange}</dd></div> : null}
         </dl> : null}
-        <Link className="button button--primary" onClick={onClose} to={contactPath()}>{contactLabel}</Link>
+        {card.bookingUrl ? <>
+          <a className="button button--primary" href={card.bookingUrl} rel="noopener noreferrer" referrerPolicy="no-referrer">
+            {t('gallery.servicesPage.booking')}
+          </a>
+          <small>{t('gallery.servicesPage.bookingSite', { host: new URL(card.bookingUrl).hostname })}</small>
+        </> : <Link className="button button--primary" onClick={onClose} to={contactPath()}>{contactLabel}</Link>}
       </div>
       {copy.illustrativeExample ? <p className="service-details-modal__example-note">{t('gallery.servicesPage.exampleNotice')}</p> : null}
       {copy.tariffs.length ? <section className="service-details-modal__pricing" aria-label={t('gallery.servicesPage.tariffsLabel')}>

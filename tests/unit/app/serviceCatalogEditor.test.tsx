@@ -161,6 +161,13 @@ describe('service catalog editor', () => {
     const view = mount();
     fireEvent.click(await screen.findByText(language === 'fr' ? 'Maternité' : 'Maternity', { selector: 'summary' }));
     const label = (key: string) => i18n.t(`admin.serviceEditor.${key}`);
+    const destination = 'https://booking.example.test/maternity';
+    const booking = screen.getByRole('textbox', { name: label('bookingUrl') });
+    fireEvent.change(booking, { target: { value: 'http://invalid.example' } });
+    expect(booking.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: label('save') }));
+    expect(writes).toHaveLength(0);
+    fireEvent.change(booking, { target: { value: destination } });
     const desktop = screen.getByLabelText(label('desktopAlignment'));
     const mobile = screen.getByLabelText(label('mobileAlignment'));
     expect((desktop as HTMLSelectElement).value).toBe('center');
@@ -171,16 +178,19 @@ describe('service catalog editor', () => {
     expect(document.querySelector('.session-story--preview .service-photo')?.classList.contains('service-photo--right')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: label('save') }));
     await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]).toMatchObject({ photoAlignment: 'left', mobilePhotoAlignment: 'right' });
+    expect(writes[0]).toMatchObject({ bookingUrl: destination, photoAlignment: 'left', mobilePhotoAlignment: 'right' });
     view.unmount(); mount();
     fireEvent.click(await screen.findByText(language === 'fr' ? 'Maternité' : 'Maternity', { selector: 'summary' }));
     expect(screen.getByLabelText<HTMLSelectElement>(label('desktopAlignment')).value).toBe('left');
     expect(screen.getByLabelText<HTMLSelectElement>(label('mobileAlignment')).value).toBe('right');
+    const reloaded = screen.getByRole<HTMLInputElement>('textbox', { name: label('bookingUrl') });
+    expect(reloaded.value).toBe(destination);
+    fireEvent.change(reloaded, { target: { value: '' } });
     fireEvent.change(screen.getByLabelText(label('mobileAlignment')), { target: { value: '' } });
     expect(document.querySelector('.session-story--preview .service-photo')?.classList.contains('service-photo--left')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: label('save') }));
     await waitFor(() => expect(writes).toHaveLength(2));
-    expect(writes[1]).toMatchObject({ photoAlignment: 'left', mobilePhotoAlignment: null });
+    expect(writes[1]).toMatchObject({ bookingUrl: null, copy: { fr: { title: 'Maternité' }, en: { title: 'Maternity' } }, photoAlignment: 'left', mobilePhotoAlignment: null });
   });
 
   it('saves the new bilingual duration, pricing, and detail fields with an existing service', async () => {

@@ -1,5 +1,7 @@
 export const serviceEditorResources = {
   en: { admin: { serviceEditor: {
+    bookingUrl: 'Booking link (optional)', bookingHint: 'Paste the public HTTPS address for this session. Leave it blank to use direct contact. Never include a private token.',
+    bookingInvalid: 'Enter a public https:// link without a username or password, or clear the field.',
     loading: 'Loading sessions…', error: 'The session could not be saved. Check the translations, photo, and connection, then try again.',
     saved: 'Session saved.', newService: 'New session', hidden: 'Hidden', enabled: 'Show on the Sessions page',
     photoSaved: 'Session photo saved.', unsaved: 'Session changes are not saved. They stay here when you visit another page in this tab. Save them before closing or reloading the tab.',
@@ -18,6 +20,8 @@ export const serviceEditorResources = {
     onHome: 'On Home', moveUp: 'Move {{name}} up', moveDown: 'Move {{name}} down',
   } } },
   fr: { admin: { serviceEditor: {
+    bookingUrl: 'Lien de réservation (facultatif)', bookingHint: 'Collez l’adresse HTTPS publique de cette séance. Laissez ce champ vide pour le contact direct. N’incluez aucun jeton privé.',
+    bookingInvalid: 'Saisissez un lien public https:// sans identifiant ni mot de passe ou videz le champ.',
     loading: 'Chargement des séances…', error: 'La séance n’a pas pu être enregistrée. Vérifiez les traductions, la photo et la connexion, puis réessayez.',
     saved: 'Séance enregistrée.', newService: 'Nouvelle séance', hidden: 'Masquée', enabled: 'Afficher sur la page Séances',
     photoSaved: 'Photo de la séance enregistrée.', unsaved: 'Les modifications de la séance ne sont pas enregistrées. Elles sont conservées si vous consultez une autre page dans cet onglet. Enregistrez-les avant de fermer ou de recharger l’onglet.',

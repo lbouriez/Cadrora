@@ -73,10 +73,20 @@ describe('service catalog routes', () => {
     expect(ServiceCardUpdateSchema.safeParse({ ...input, mobilePhotoAlignment: 'javascript:bad' }).success).toBe(false);
   });
 
+  it.each(['javascript:void(0)', 'data:text/plain,hello', '//example.org', 'http://example.org', 'https://',
+    'https://example.org/private token', 'https://user:password@example.org', 'https://example.org/' + 'a'.repeat(2048),
+  ])('rejects an invalid booking destination', async bookingUrl => {
+    const response = await testApp(false, true).request('/api/v1/admin/services/maternity', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: true, showOnHome: true, sortOrder: 0, copy: null, bookingUrl }),
+    });
+    expect(response.status).toBe(400);
+  });
+
   it('persists framing, preserves it on reorder, and clears only an explicitly removed phone override', async () => {
     const row = { id: 'maternity', is_builtin: 1, sort_order: 0, enabled: 1, show_on_home: 1,
       copy_json: null, image_revision: 0, pending_image_revision: null,
-      photo_alignment: 'center', mobile_photo_alignment: null as string | null };
+      photo_alignment: 'center', mobile_photo_alignment: null as string | null, booking_url: null as string | null };
     const updates: unknown[][] = [];
     const database = { prepare: vi.fn((query: string) => ({
       all: () => Promise.resolve({ results: query.includes('FROM site_services') ? [row] : [] }),
@@ -85,6 +95,7 @@ describe('service catalog routes', () => {
         run: () => {
           if (query.startsWith('UPDATE site_services')) {
             updates.push(values);
+            if (values[6] === 1) row.booking_url = typeof values[7] === 'string' ? values[7] : null;
             row.photo_alignment = String(values[4]);
             row.mobile_photo_alignment = typeof values[5] === 'string' ? values[5] : null;
           }
@@ -96,14 +107,15 @@ describe('service catalog routes', () => {
     const patch = (body: unknown) => testApp(false, true).request('/api/v1/admin/services/maternity', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     }, { DB: database });
-    expect(await (await patch({ ...input, photoAlignment: 'left', mobilePhotoAlignment: 'right' })).json())
+    const bookingUrl = 'https://book.example.test/maternity';
+    expect(await (await patch({ ...input, bookingUrl, photoAlignment: 'left', mobilePhotoAlignment: 'right' })).json())
       .toMatchObject({ photoAlignment: 'left', mobilePhotoAlignment: 'right' });
     expect(await (await patch({ ...input, sortOrder: 1 })).json())
       .toMatchObject({ photoAlignment: 'left', mobilePhotoAlignment: 'right' });
     const publicCards = await testApp().request('/api/v1/services', undefined, { DB: database });
-    expect(await publicCards.json()).toMatchObject([{ photoAlignment: 'left', mobilePhotoAlignment: 'right' }]);
-    expect(await (await patch({ ...input, mobilePhotoAlignment: null })).json())
-      .toMatchObject({ photoAlignment: 'left', mobilePhotoAlignment: null });
+    expect(await publicCards.json()).toMatchObject([{ bookingUrl, photoAlignment: 'left', mobilePhotoAlignment: 'right' }]);
+    expect(await (await patch({ ...input, bookingUrl: null, mobilePhotoAlignment: null })).json())
+      .toMatchObject({ bookingUrl: null, photoAlignment: 'left', mobilePhotoAlignment: null });
     expect(updates).toHaveLength(3);
     expect((await patch({ ...input, photoAlignment: 'invalid' })).status).toBe(400);
     expect(updates).toHaveLength(3);

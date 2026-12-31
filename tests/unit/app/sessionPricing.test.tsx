@@ -18,8 +18,8 @@ const tariffs = [
   { name: 'Signature', price: '$450 CAD', summary: 'Two hours and 100 photos.' },
 ];
 
-function show(copy: ServiceCopy['en']) {
-  const card = ServiceCardSchema.parse({ id: 'family', isBuiltin: true, sortOrder: 0, enabled: true,
+function show(copy: ServiceCopy['en'], bookingUrl?: string) {
+  const card = ServiceCardSchema.parse({ bookingUrl, id: 'family', isBuiltin: true, sortOrder: 0, enabled: true,
     showOnHome: true, imageRevision: null, imageSources: [], copy: { fr: copy, en: copy } });
   render(<MemoryRouter><SessionDetailsModal card={card} onClose={() => {}} /></MemoryRouter>);
 }
@@ -38,6 +38,15 @@ describe('session pricing', () => {
   });
 
   for (const language of ['fr', 'en'] as const) {
+    it(`${language}: uses only the configured booking destination and shows its host`, async () => {
+      await i18n.changeLanguage(language);
+      const destination = 'https://calendar.example.test/family?length=60';
+      show(legacy, destination);
+      const link = screen.getByRole('link', { name: language === 'fr' ? 'Réserver cette séance' : 'Book this session' });
+      expect(link.getAttribute('href')).toBe(destination);
+      expect(link.getAttribute('referrerpolicy')).toBe('no-referrer');
+      expect(screen.getByText(/calendar\.example\.test/u)).toBeTruthy();
+    });
     it(`${language}: keeps the traditional display and omits empty optional sections`, async () => {
       await i18n.changeLanguage(language);
       show({ ...legacy, tariffs: [], goodToKnow: ' \n ' });
