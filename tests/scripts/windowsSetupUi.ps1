@@ -35,11 +35,13 @@ foreach ($language in @('fr', 'en')) {
         Assert-Ui (($script:lines -join "`n").Contains('[' + (Get-SetupText 'githubPublishDefault') + ']')) 'Deployment default is hidden.'
         Assert-Ui (($script:lines -join "`n").Contains('[1]')) 'Menu default is hidden.'
     }
-    # Defaults resolve to real actions, and STOP still prevents deployment.
-    $script:answers.Enqueue('')
-    Assert-Ui ((Read-SetupValue 'confirm' '^(DEPLOY|STOP)$' 'DEPLOY') -eq 'DEPLOY') 'Enter did not choose DEPLOY.'
-    $script:answers.Enqueue('stop')
-    Assert-Ui ((Read-SetupValue 'confirm' '^(DEPLOY|STOP)$' 'DEPLOY') -eq 'STOP') 'STOP did not override the default.'
+    $script:SetupResourcePlan = 'target:free:create:false'
+    foreach ($answer in @('', 'stop', 'DEPLOY', 'other.example.com')) {
+        $script:answers.Enqueue($answer)
+        Assert-Ui (-not (Confirm-SetupPublication 'photos.example.com' ('a' * 32) 'test')) 'An incomplete answer published.'
+    }
+    $script:answers.Enqueue('photos.example.com')
+    Assert-Ui (Confirm-SetupPublication 'photos.example.com' ('a' * 32) 'test') 'Exact confirmation rejected.'
     $script:answers.Enqueue((Get-SetupText 'continueDefault'))
     Assert-Ui ((Read-SetupPrompt (Get-SetupText 'stepAction') -Default 'done' -DefaultLabel (Get-SetupText 'continueDefault')) -eq 'done') 'Typing the visible default did not choose that action.'
     $script:lines.Clear()

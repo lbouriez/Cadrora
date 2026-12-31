@@ -4,6 +4,7 @@
 . (Join-Path $PSScriptRoot 'journey.ps1')
 . (Join-Path $PSScriptRoot 'github.ps1')
 $script:SetupNode = ''
+$script:SetupResourcePlan = ''
 function Get-SetupText {
     param([string]$Key)
     if ($script:SetupText.PSObject.Properties.Name -contains $Key) { return $script:SetupText.$Key }
@@ -19,15 +20,31 @@ function Read-SetupValue {
     while ($true) {
         $prompt = Get-SetupText $Key
         $value = Read-SetupPrompt $prompt -Default $Default
-        if ($Key -eq 'confirm') { $value = $value.ToUpperInvariant() }
         if ($Key -in @('instance', 'hostname')) { $value = $value.ToLowerInvariant() }
         if ($value -cmatch $Pattern) {
             if ($Key -in @('hostname', 'siteKey')) { Set-SetupAnswer $Key $value }
-            if ($Key -eq 'confirm') { Add-SetupEvent 'decision' 'deploy-confirmation' $value }
             return $value
         }
         Write-SetupNotice (Get-SetupText 'invalid') 'Warning'
     }
+}
+
+function Confirm-SetupPublication {
+    param([string]$Hostname, [string]$Account, [string]$Instance)
+    if ($script:SetupResourcePlan -cnotmatch '^target:(free|attached):(create|reuse):(true|false)$') {
+        throw (Get-SetupText 'deploymentUnverified')
+    }
+    $hostState = Get-SetupText ('plan_' + $Matches[1])
+    $resourceState = Get-SetupText ('plan_' + $Matches[2])
+    $modelState = Get-SetupText ('plan_faces_' + $Matches[3])
+    Write-SetupBlock ((Get-SetupText 'publicationPlan') -f $Hostname, $Account, $Instance, $hostState, $resourceState, $modelState) -Accent Yellow
+    $inputValue = Read-SetupPrompt ((Get-SetupText 'confirm') -f $Hostname) -DefaultLabel (Get-SetupText 'githubPublishDefault')
+    if ($inputValue -cne $Hostname) {
+        Write-SetupText (Get-SetupText 'paused')
+        return $false
+    }
+    Add-SetupEvent 'decision' 'deploy-confirmation' 'approved'
+    return $true
 }
 
 function Invoke-SetupCommand {
@@ -40,6 +57,7 @@ function Invoke-SetupCommand {
     # Only this helper's fixed ASCII status codes reach PowerShell. Native UTF-8
     # stdout/stderr go directly to a redacted log, avoiding PS 5.1 decoding errors.
     & $node (Join-Path $PSScriptRoot 'runLogged.mjs') $log $directory $Command @Arguments | ForEach-Object {
+        if ($_ -cmatch '^target:(free|attached):(create|reuse):(true|false)$') { $script:SetupResourcePlan = $_ }
         switch -Exact ($_) {
             'active' { Write-SetupNotice (Get-SetupText 'commandActive') }
             'resources' { Write-SetupNotice (Get-SetupText 'progressResources') }
@@ -519,7 +537,7 @@ function Get-SetupReleaseEvidence {
 }
 
 function Invoke-CadroraSetup {
-    param([string]$Root, [string]$Language, [switch]$Diagnose, [switch]$UseSavedLanguage, [switch]$EditAnswers, [switch]$ReplaceToken, [switch]$Preview, [switch]$FaceSearch, [switch]$Local)
+    param([string]$Root, [string]$Language, [switch]$Diagnose, [switch]$UseSavedLanguage, [switch]$EditAnswers, [switch]$ReplaceToken, [switch]$Preview, [switch]$FaceSearch, [Alias('Local')][switch]$PublishFromPC)
     $script:SetupText = Get-Content -LiteralPath (Join-Path $Root "scripts/setup/messages.$Language.json") -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($Preview) { Show-SetupPreview; return }
     if ($env:OS -ne 'Windows_NT') { throw (Get-SetupText 'windowsOnly') }
@@ -571,8 +589,9 @@ function Invoke-CadroraSetup {
         }
         if ($FaceSearch -and (Get-SetupAnswer 'faceSearch') -eq 'false') { throw (Get-SetupText 'targetChanged') }
         # Old local publications retain their recovery path. New installations
-        # always use the user's fork and Actions unless -Local is explicit.
-        $useGitHub = -not $Local -and ((Get-SetupAnswer 'githubRepository') -or $script:SetupSession.State.publication.Count -eq 0)
+        # always use the user's fork and Actions unless -PublishFromPC is explicit.
+        $useGitHub = -not $PublishFromPC -and ((Get-SetupAnswer 'githubRepository') -or $script:SetupSession.State.publication.Count -eq 0)
+        if (-not $useGitHub) { Write-SetupBlock (Get-SetupText 'pcWarning') -Accent Yellow }
         if ($useGitHub) {
             if (-not $node) { $node = Install-SetupNode $Root $minimums }
             if (-not (Confirm-SetupGitHubProfile $Root $node $instance)) { return }
@@ -645,14 +664,6 @@ function Invoke-CadroraSetup {
         $siteKey = $cloud.SiteKey
         $source = Get-SetupSourceFingerprint $Root
         $approvalFingerprint = "$source|$siteKey|$($script:SetupSession.State.secretRevision)|$(Get-SetupPrivateRevision)"
-        if ($script:SetupSession.State.approvedFingerprint -ne $approvalFingerprint) {
-            Set-SetupStep 'approval' 'running'
-            Write-SetupBlock ((Get-SetupText 'summary') -f $hostname, $account, $instance)
-            if ((Read-SetupValue 'confirm' '^(DEPLOY|STOP)$' 'DEPLOY') -ne 'DEPLOY') { return }
-            $script:SetupSession.State.approvedFingerprint = $approvalFingerprint
-            Set-SetupStep 'approval' 'completed' $approvalFingerprint
-        }
-
         $names = @('PATH', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY', 'CLOUDFLARE_EMAIL', 'CLOUDFLARE_ENV', 'ADMIN_SECRET_HASH', 'AUTH_PEPPER', 'TURNSTILE_SECRET_KEY', 'VITE_TURNSTILE_SITE_KEY', 'VITE_APP_NAME', 'VITE_PHOTOGRAPHER_NAME', 'VITE_SITE_DEFAULT_LANG', 'CADRORA_SITE', 'CADRORA_FACE_SEARCH', 'CADRORA_SEED_DEMO', 'CADRORA_D1_LOCATION', 'CI', 'GITHUB_ACTIONS')
         $saved = @{}
         foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
@@ -679,6 +690,7 @@ function Invoke-CadroraSetup {
             $env:CADRORA_SEED_DEMO = 'false'
             Set-SetupSecret 'CLOUDFLARE_API_TOKEN' $cloud.Token
             Set-SetupSecret 'TURNSTILE_SECRET_KEY' $cloud.Turnstile
+            $script:SetupResourcePlan = ''
             Write-SetupBlock (Get-SetupText 'preflight')
             if (-not (Invoke-SetupCloudCommand 'preflight' $node @('scripts/setup/instancePreflight.mjs', '--instance', $instance, '--hostname', $hostname, '--confirm') $cloud $hostname)) { return }
             $release = Get-SetupReleaseEvidence $fingerprint $directory
@@ -690,11 +702,16 @@ function Invoke-CadroraSetup {
                 if (-not $proof) { throw (Get-SetupText 'deploymentUnverified') }
                 if ($publication.proof -and $publication.proof -ne $proof) {
                     Write-SetupBlock ((Get-SetupText 'attentionTitle') + "`n" + (Get-SetupText 'deploymentChanged')) -Accent Yellow
-                    if ((Read-SetupValue 'confirm' '^(DEPLOY|STOP)$' 'DEPLOY') -ne 'DEPLOY') { return }
                     $publish = $true
                 }
             }
             if ($publish) {
+                Set-SetupStep 'approval' 'running'
+                Write-SetupBlock ((Get-SetupText 'summary') -f $hostname, $account, $instance, $Root)
+                if (-not (Confirm-SetupPublication $hostname $account $instance)) { return }
+                $script:SetupSession.State.approvedFingerprint = $approvalFingerprint
+                Set-SetupStep 'approval' 'completed' $approvalFingerprint
+                Set-SetupStep 'deployment' 'running'
                 Write-SetupBlock (Get-SetupText 'deploying')
                 if (-not (Invoke-SetupCloudCommand 'deployment' $node @('scripts/instances/deploy.mjs', '--instance', $instance, '--hostname', $hostname, '--confirm') $cloud $hostname)) { return }
                 $release = Get-SetupReleaseEvidence $fingerprint $directory

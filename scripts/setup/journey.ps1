@@ -71,6 +71,7 @@ function Invoke-SetupCloudCommand {
                 if (-not (Confirm-SetupCloudflareStep $check $Cloud $Hostname "https://dash.cloudflare.com/$($Cloud.Account)/$path" -AllowKeys:$false)) { return $false }
             }
             Set-SetupSecret 'CLOUDFLARE_API_TOKEN' $Cloud.Token
+            if ($Step -eq 'deployment' -and -not (Confirm-SetupPublication $Hostname $Cloud.Account $script:SetupSession.State.instance)) { return $false }
             break
         }
     }

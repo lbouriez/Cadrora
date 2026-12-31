@@ -31,6 +31,8 @@ You do not need to prepare Cloudflare keys first: the assistant guides those ste
 
 1. Checks Node.js, Git and GitHub CLI. Installs missing tools, or opens the official
    download guidance when winget is unavailable. GitHub CLI handles browser login.
+   This leaves a signed-in CLI session. Only the assistant's own GitHub Git
+   operations use its credential helper. Global Git helpers remain unchanged.
 2. Verifies that this is your fork, that the checked-out branch is selected, and
    that your GitHub account can administer its variables, secrets and environments.
 3. Offers a new profile copied from `studio`, or an existing personal profile.
@@ -48,8 +50,9 @@ You do not need to prepare Cloudflare keys first: the assistant guides those ste
 5. Shows the fork, branch, profile, hostname, GitHub environment and exact files
    to commit. Check A for additions, M for modifications and D for deletions.
    A rename shows both paths. Local changes outside this scope or a different
-   remote commit stop setup before any GitHub write. **Enter approves saving the deployment secrets to GitHub, committing
-   those files, pushing them and starting publication. STOP saves progress.**
+   remote commit stop setup before any GitHub write. Check the resources, domain
+   status, costs and persistent permissions. **Type the exact hostname without
+   https:// to approve. Enter saves your progress and pauses publication.**
 6. Configures `<instance>-production` in GitHub, uploads private values through
    stdin to `gh secret set`, and checks the resulting variable values/secret names.
 7. Pushes only the selected profile and `.cadrora/deployments/<instance>.json`.
@@ -75,7 +78,7 @@ environment variables and checks that they agree with this descriptor.
 | GitHub location | Names |
 | --- | --- |
 | Repository variable | `CADRORA_DEPLOY_ENABLED=true` |
-| Environment variables | `CADRORA_SITE`, `CADRORA_INSTANCE`, `CADRORA_HOSTNAME`, `CLOUDFLARE_ACCOUNT_ID`, `VITE_TURNSTILE_SITE_KEY` |
+| Environment variables | `CADRORA_SITE`, `CADRORA_INSTANCE`, `CADRORA_HOSTNAME`, `CADRORA_FACE_SEARCH` for new installations, `CLOUDFLARE_ACCOUNT_ID`, `VITE_TURNSTILE_SITE_KEY` |
 | Environment secrets | `CLOUDFLARE_API_TOKEN`, `ADMIN_SECRET_HASH`, `AUTH_PEPPER`, `TURNSTILE_SECRET_KEY` |
 
 `ADMIN_PASSWORD` stays in the private local credential artifact; it is not sent to
@@ -176,9 +179,10 @@ changes, private files and symbolic links remain rejected.
 ## Existing local and maintained installations
 
 Previously published local wizard installations retain their original recovery
-path. `-Local` explicitly selects the older local provisioner for advanced use;
-it does not configure GitHub. This preserves interrupted local installations without
-silently changing their publication mechanism.
+path. `-PublishFromPC` publishes a **live Cloudflare site** from the checkout
+without configuring GitHub. The old `-Local` alias selects the same remote
+operation and requires explicit hostname confirmation. To try a local site
+on this computer only, use `npm run setup:local`.
 
 Atelier Giulia's existing workflow is now a compatibility caller of the same shared
 workflow. Its repository gate `ATELIER_GIULIA_DEPLOY_ENABLED`, environment
@@ -208,7 +212,8 @@ is deliberately rejected by the new path.
    folder/name/language. Repeat in English or select an existing personal profile.
 2. Stop at the publication summary. Restart with the same installation name:
    answers and profile edits should be preserved, with current Cloudflare checks.
-3. Approve publication with Enter. Confirm the GitHub environment has the five
+3. Press Enter and verify no publication starts. Resume and type the full
+   hostname. Confirm the GitHub environment has the six
    variables/four secrets listed above, and that the commit contains only the
    selected profile and deployment descriptor.
 4. Stop the local assistant while GitHub runs, then resume. It must follow the
@@ -219,7 +224,7 @@ is deliberately rejected by the new path.
    this environment and preserves settings already edited in the administration.
    Synchronizing upstream workflow improvements uses the same publication path.
 7. Replace a saved Cloudflare/Turnstile key, resume, and choose STOP at the refresh
-   summary. Resume again and approve with Enter: confirm the new run attempt and
+   summary. Resume and type the hostname. Confirm a new targeted run and
    unchanged administrator password. Do not revoke the old key until ready to test.
 8. Before the initial publication of another test installation, delete or rename
    a tracked file in the selected profile. Verify the scoped commit includes that

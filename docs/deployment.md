@@ -40,12 +40,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Language en
 
 For French, use the same command with **`-Language fr`**. These are the two supported languages.
 
+Face search is off by default. To provision optional face search, review the
+privacy requirements first and append `-FaceSearch` to the initial command.
+`-PublishFromPC` publishes live on Cloudflare from this computer. To try
+Cadrora locally only, use `npm run setup:local`.
+
 Follow the instructions in the window. The assistant will:
 
 - Install missing tools and help you sign in to GitHub.
 - Create your profile from the **Studio** template, or let you choose an existing personal profile. A profile is the folder containing your site's design and starting content.
 - Open the relevant Cloudflare pages and explain how to connect your domain, enable storage and create the required keys.
-- Show a summary and ask before publishing. **Enter approves publication; STOP saves your progress for later.**
+- Show a summary and ask before publishing. **Type the exact hostname to publish. Enter saves your progress and pauses.**
 - Configure automatic publication from your fork, check the website and guide your first administrator sign-in.
 
 The first setup needs Workers Admin to create a Worker. Use a short expiry and

@@ -77,7 +77,8 @@ export async function runLogged({ logPath, privateDirectory, command, args, cwd 
       let oversized = false;
       const emit = (line) => {
         const code = line.startsWith('CADRORA_PROGRESS:') ? line.slice('CADRORA_PROGRESS:'.length) : '';
-        if (name === 'stdout' && progressCodes.has(code)) notify(code);
+        if (name === 'stdout' && (progressCodes.has(code)
+          || /^target:(?:free|attached):(?:create|reuse):(?:true|false)$/u.test(code))) notify(code);
         record(name, line);
       };
       stream.on('data', (chunk) => {
