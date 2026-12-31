@@ -36,6 +36,13 @@ describe('site profile translation requirements', () => {
     expect(() => validateProfileCopy(immersive, missing)).not.toThrow();
   });
 
+  it('rejects object overrides that replace a required text in both languages', () => {
+    const broken = structuredClone(partial);
+    broken.copy.fr.gallery.heroTitle = {};
+    broken.copy.en.gallery.heroTitle = {};
+    expect(() => validateProfileCopy(broken, publicResources)).toThrow('fr gallery.heroTitle, en gallery.heroTitle');
+  });
+
   it('detects missing short labels, empty overrides and asymmetric translations', () => {
     const broken = structuredClone(partial);
     broken.home.primaryAction.shortLabelKey = 'gallery.myCustomLabel';
