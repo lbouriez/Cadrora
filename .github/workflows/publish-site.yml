@@ -55,6 +55,12 @@ jobs:
           cache: npm
       - name: Verify the configured target
         run: node scripts/setup/deploymentConfig.mjs verify
+      - name: Verify the existing legacy domain and bindings before the build
+        if: inputs.legacy_profile != ''
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/instances/inspect.mjs --instance "$CADRORA_INSTANCE" --hostname "$CADRORA_HOSTNAME" --confirm
       - run: npm ci
       - run: npm run check
       - run: npm run test -- --maxWorkers=2

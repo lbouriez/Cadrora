@@ -21,7 +21,7 @@ function provider(change = {}) {
     if (url.pathname.endsWith('/workers/domains')) {
       expect(url.searchParams.get('hostname')).toBe(state.hostname ?? hostname);
       expect(url.searchParams.has('service')).toBe(false);
-      return Response.json({ success: true, result: state.domains, result_info: state.domainInfo });
+      return Response.json({ success: true, result: state.domains, errors: state.errors, result_info: state.domainInfo });
     }
     if (url.pathname === '/client/v4/accounts/' + accountId + '/workers/domains/records/domain') {
       expect(options.method).toBe('GET');
@@ -61,6 +61,11 @@ function provider(change = {}) {
 }
 
 describe('non-replacing Custom Domain publication', () => {
+  it('accepts an empty Workers error slice only with a valid domain and no reported errors', async () => {
+    await expect(provider({ domains: [domain], errors: null }).read()).resolves.toMatchObject({ domainId: domain.id });
+    await expect(provider({ domains: [domain], errors: ['failure'] }).read()).rejects.toThrow('invalid response');
+    await expect(provider({ domains: [summary], errors: null }).read()).rejects.toThrow();
+  });
   it('binds a free exact hostname once with explicit no-overwrite options, then checks the live binding', async () => {
     const api = provider();
     const initial = await api.read();

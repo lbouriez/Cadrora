@@ -19,9 +19,14 @@ export async function cloudflareJson({ token, fetcher = fetch }, path, label, op
     throw new Error(label + ' failed (HTTP ' + response.status + '). Verify the target and token permissions.');
   }
   const body = await response.json().catch(() => null);
+  // Some Workers reads serialize an empty errors slice as null.
+  // Keep writes and DNS checks strict. The caller still validates the result.
+  const emptyWorkersErrors = body?.errors === null && (options.method ?? 'GET') === 'GET'
+    && /^(accounts|zones)\/[^/]+\/workers\//u.test(path);
   if (body?.success !== true || !Object.hasOwn(body, 'result')
-    || (body.errors !== undefined && (!Array.isArray(body.errors) || body.errors.length !== 0))) {
-    throw new Error(label + ' returned an invalid response.');
+    || (body.errors !== undefined && !emptyWorkersErrors && (!Array.isArray(body.errors) || body.errors.length !== 0))) {
+    const reason = body?.success !== true ? 'success flag' : !Object.hasOwn(body, 'result') ? 'missing result' : 'error list';
+    throw new Error(label + ' returned an invalid response (' + reason + ').');
   }
   return body;
 }

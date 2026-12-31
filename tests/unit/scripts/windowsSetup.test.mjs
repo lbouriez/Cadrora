@@ -43,15 +43,17 @@ describe('Windows guided setup', () => {
     ['Windows PowerShell 5.1', join(process.env.SystemRoot ?? 'C:/Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe')],
     ['PowerShell 7', join(process.env.ProgramFiles ?? 'C:/Program Files', 'PowerShell/7/pwsh.exe')],
   ];
+  const shellEnv = { ...process.env };
+  for (const key of Object.keys(shellEnv)) if (key.toLowerCase() === 'psmodulepath') delete shellEnv[key];
   for (const [name, shell] of shells) {
     it.skipIf(process.platform !== 'win32' || !existsSync(shell))(`checks legacy keys before replacing an expired token in ${name}`, () => {
       const output = execFileSync(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'tests/scripts/windowsLegacyKeys.ps1'],
-        { encoding: 'utf8', timeout: 60_000 });
+        { encoding: 'utf8', env: shellEnv, timeout: 60_000 });
       expect(output).toContain('Legacy key checks passed');
     }, 65_000);
     it.skipIf(process.platform !== 'win32' || !existsSync(shell))(`separates temporary widget tokens in ${name}`, () => {
       const output = execFileSync(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'tests/scripts/windowsPermissions.ps1'],
-        { encoding: 'utf8', timeout: 20_000 });
+        { encoding: 'utf8', env: shellEnv, timeout: 20_000 });
       expect(output).toContain('Windows permissions checks passed');
     }, 20_000);
     it.skipIf(process.platform !== 'win32' || !existsSync(shell))(`resumes GitHub publication without replaying writes in ${name}`, () => {

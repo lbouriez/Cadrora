@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
@@ -50,7 +50,7 @@ function records(count) {
 }
 
 beforeEach(async () => {
-  base = await mkdtemp(join(tmpdir(), 'cadrora-copy-'));
+  base = await mkdtemp(join(await realpath(tmpdir()), 'cadrora-copy-'));
   archive = join(base, 'archive');
   initialize();
 });
