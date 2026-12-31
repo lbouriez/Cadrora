@@ -156,9 +156,9 @@ For a fresh checkout, `npm run setup:local` generates ignored local admin creden
 
 For an installation created before `AUTH_PEPPER` existed, run `npm run setup:admin-credentials -- --migrate` against the existing ignored credential artifact. The command refuses a missing `ADMIN_PASSWORD`, preserves that password exactly, generates or reuses a 32-byte pepper, and recalculates the verifier without printing values. Update both encrypted `AUTH_PEPPER` and `ADMIN_SECRET_HASH` in Cloudflare Builds before pushing code that requires them; updating only one makes authentication fail closed.
 
-## Current deployment status
+## Official Cadrora showcase deployment status
 
-`wrangler.jsonc` publishes Vite's `./dist/client` directory through the static-assets binding. It sends `/api/*`, `/media/*`, `/e/*`, `/admin`, `/admin/*`, and `/models/*` through the Worker first. Other paths, including the five marketing pages, use the static-assets binding and SPA fallback.
+`wrangler.jsonc` serves Vite’s `./dist/client` directory through the static assets binding. The `run_worker_first` list covers APIs, media, gallery links, admin and models. It also gives the Worker a first look at Home, optional pages, selected redirects and discovery documents. Other requests go to static assets first, with a dedicated 404 document for missing pages.
 
 The checked-in configuration deliberately omits the account-specific D1 ID and R2 bucket names. They are required by Wrangler for a remote binding, so the showcase release scripts materialize an ignored `.cadrora.remote.wrangler.json` from three process/build variables, use it for migration and deploy, and remove it afterward. `wrangler.jsonc` has a production Worker (`cadrora`) and a named preview Worker (`cadrora-preview`). The preview environment explicitly redeclares its non-inherited variables, required secrets, D1 binding, and R2 bindings. Always verify preview and production identifiers are distinct.
 
@@ -242,33 +242,40 @@ It writes verified artifacts under ignored `.artifacts/models/` and records exac
 
 ## Additional isolated domain or subdomain
 
-Choose the deployment shape explicitly:
+**Photographer sites use the instance command in this section.** Keep the profile, instance name and full hostname together. For an existing site, start with the [upgrade checks](upgrading.md#before-update), the original administrator credentials and a verified backup. A fresh site gets its own Worker, D1 database and R2 storage. This procedure leaves the Cadrora showcase in place.
 
-| Intended result | Command/path | Cloudflare zone requirement |
+| Example | Exact hostname | Zone required in the selected account |
 | --- | --- | --- |
-| Replace or upgrade the existing primary site such as `cadrora.com` | Keep the existing Workers Builds `npm run deploy` flow and its already attached Custom Domain | The primary domain is already an active zone in the selected account |
-| Add an isolated site on a new root domain such as `alice-photography.com` | `npm run deploy:instance -- --instance alice --hostname alice-photography.com --confirm` | `alice-photography.com` must first be an active zone in the selected account |
-| Add an isolated site below an existing domain such as `alice.cadrora.com` | `npm run deploy:instance -- --instance alice --hostname alice.cadrora.com --confirm` | The parent `cadrora.com` zone must be active in the selected account |
+| New subdomain | `photos.example.org` | `example.org` |
+| New root domain | `example.org` | `example.org` |
 
-The existing `cadrora.com` production deployment remains unchanged when either additional-instance command is used. A root domain and a subdomain use the same provisioner; only the exact `--hostname` value and the zone prerequisite differ. Before either example, supply `CLOUDFLARE_ACCOUNT_ID` and a **scoped** `CLOUDFLARE_API_TOKEN` from the intended account in the process environment; the script refuses to use an implicit Wrangler OAuth account. It checks through Cloudflare's read-only Zones API that the hostname belongs to an **active zone in that exact account before creating D1/R2/Vectorize resources**. Keep the token out of shell history and the repository.
+For a new attachment, the zone must be active, unpaused and fully delegated to Cloudflare in the intended account. Check the hostname for existing records. A subdomain only needs its parent zone when that zone controls the host. Review the [permissions](#cloudflare-permissions) for the intended account and site. Keep both private keys out of command history and the repository.
 
-Subdomain example:
-
-```powershell
-$env:VITE_TURNSTILE_SITE_KEY = '<public site key valid for the hostname>'
-$env:TURNSTILE_SECRET_KEY = '<matching private key>'
-npm run deploy:instance -- --instance alice --hostname alice.cadrora.com --confirm
-```
-
-Root-domain example:
+Use a fresh PowerShell session for this one site. Replace `studio`, `luna` and `photos.example.org` with your profile, instance and full hostname. For a root domain, supply the root itself. Use a real Turnstile widget for this host. The example prompts for secrets without echoing them and removes the temporary process variables on exit.
 
 ```powershell
-$env:VITE_TURNSTILE_SITE_KEY = '<public site key valid for the hostname>'
-$env:TURNSTILE_SECRET_KEY = '<matching private key>'
-npm run deploy:instance -- --instance alice --hostname alice-photography.com --confirm
+$env:CADRORA_SITE = 'studio'
+$env:CLOUDFLARE_ACCOUNT_ID = Read-Host 'Cloudflare account ID'
+$env:VITE_TURNSTILE_SITE_KEY = Read-Host 'Public Turnstile site key'
+$apiToken = $null
+$widgetSecret = $null
+try {
+    $apiToken = Read-Host 'Cloudflare API token' -AsSecureString
+    $widgetSecret = Read-Host 'Private Turnstile key' -AsSecureString
+    $env:CLOUDFLARE_API_TOKEN = [System.Net.NetworkCredential]::new('', $apiToken).Password
+    $env:TURNSTILE_SECRET_KEY = [System.Net.NetworkCredential]::new('', $widgetSecret).Password
+    npm run deploy:instance -- --instance luna --hostname photos.example.org --confirm
+    if ($LASTEXITCODE -ne 0) { throw 'Publication stopped. Check the instance plan before retrying.' }
+} finally {
+    Remove-Item Env:CLOUDFLARE_API_TOKEN, Env:TURNSTILE_SECRET_KEY -ErrorAction SilentlyContinue
+    if ($null -ne $apiToken) { $apiToken.Dispose() }
+    if ($null -ne $widgetSecret) { $widgetSecret.Dispose() }
+}
 ```
 
-The instance name uses lowercase letters, digits and internal hyphens. `preview` is reserved. New installations create a dedicated Worker and D1 named `cadrora-alice` and private R2 bucket `cadrora-alice-media`. Face search is off by default. Setting `CADRORA_FACE_SEARCH=true` before the first publication also requests private R2 `cadrora-alice-models` and Vectorize `cadrora-alice-face-index`. The script preserves existing bindings on update. Do not remove biometric bindings from a populated instance without first managing stored data and pending deletion jobs.
+For a CI job, inject the two secrets through its protected environment. Restrict access to the runner. In both cases, the deployment process receives plaintext values while it runs.
+
+The instance name uses lowercase letters, digits and internal hyphens. `preview` is reserved. New installations create a dedicated Worker and D1 named `cadrora-luna` and private R2 bucket `cadrora-luna-media`. Face search is off by default. Setting `CADRORA_FACE_SEARCH=true` before the first publication also requests private R2 `cadrora-luna-models` and Vectorize `cadrora-luna-face-index`. The script preserves existing bindings on update. Do not remove biometric bindings from a populated instance without first managing stored data and pending deletion jobs.
 
 Set `CADRORA_SITE` to the folder name under `sites/` to use a custom profile. If its `profile.json` declares `deployment.initialSettingsSql`, keep a nonempty regular file at `sites/<profile>/initial-settings.sql`. The installer reads it before provisioning and executes that copy after D1 migrations on every deployment. For a new site, match the initial name and language to the profile. Keep the guards that preserve owner changes on subsequent releases. [Review the upgrade precautions](upgrading.md#before-update).
 
@@ -276,7 +283,7 @@ Without a declared file, the first publication uses the profile's `name` and `de
 
 A matching name never permits takeover. Preflight checks the deployed Worker bindings, D1 UUID, both R2 public access paths, R2 bucket IDs and, when enabled, the Vectorize creation time, 128 dimensions, cosine metric and string `partition_id`. The Worker records a resource fingerprint, so fresh GitHub runners can compare it on every update. A legacy installation needs its original active domain and complete matching bindings. Stop on a leftover name, changed ID, partial creation, public bucket or uncertain response. Inspect Cloudflare and restore the original installation folder before retrying. Never delete or reuse uncertain resources to bypass a check.
 
-For a site deployed from GitHub, set `CADRORA_SITE` to its profile and supply the read permissions described below. For [studio export and local recovery](backup.md), use the dedicated backup commands. To reconstruct the local deployment configuration separately, run `node scripts/instances/inspect.mjs --instance alice --hostname alice-photography.com --confirm`. It reads the attached Worker and resources and writes only `.artifacts/instances/alice/wrangler.json` locally. It cannot recover credentials.
+For a site deployed from GitHub, set `CADRORA_SITE` to its profile and supply the read permissions described below. For [studio export and local recovery](backup.md), use the dedicated backup commands. To reconstruct the local deployment configuration separately, run `node scripts/instances/inspect.mjs --instance luna --hostname photos.example.org --confirm`. It reads the attached Worker and resources and writes only `.artifacts/instances/luna/wrangler.json` locally. It cannot recover credentials.
 
 The hostname must already belong to an active zone in the selected Cloudflare account. Add the exact hostname to the Turnstile widget before deployment. The Windows assistant checks for that explicit entry. Grant the [permissions for the intended operation](#cloudflare-permissions). Keep all tokens outside the repository and out of `VITE_*`.
 
@@ -306,7 +313,7 @@ Publication stops if the active Worker is split, carries a different version
 tag, serves an old release marker or returns a different Home document. Check the current deployment and DNS
 before authorizing another attempt.
 
-The command deploys an empty customer instance and deliberately does not seed the official Cadrora showcase. `CADRORA_SITE` selects a checked-in presentation profile; if omitted, the neutral `studio` profile is built. Its initial SQL seeds a neutral name, bilingual descriptions and footer copy on a fresh or uncustomized row. Select `CADRORA_SITE=atelier-giulia` for that pinned deployment or `CADRORA_SITE=cadrora` explicitly for a Cadrora-branded standalone site. A profile may pin its instance and exact hostname in `sites/<id>/profile.json`. The provisioner checks both before contacting Cloudflare. Only the pinned profile may use either identifier, and it must use them together. The hostname is exact: deploying `alice.cadrora.com` does not create a wildcard route and does not alter `cadrora.com`.
+The command deploys an empty customer instance and deliberately does not seed the official Cadrora showcase. `CADRORA_SITE` selects a checked-in presentation profile; if omitted, the neutral `studio` profile is built. Its initial SQL seeds a neutral name, bilingual descriptions and footer copy on a fresh or uncustomized row. Select `CADRORA_SITE=atelier-giulia` for that pinned deployment or `CADRORA_SITE=cadrora` explicitly for a Cadrora-branded standalone site. A profile may pin its instance and exact hostname in `sites/<id>/profile.json`. The provisioner checks both before contacting Cloudflare. Only the pinned profile may use either identifier, and it must use them together. The hostname is exact: deploying `photos.example.org` does not create a wildcard route and does not alter `cadrora.com`.
 
 This is a local Wrangler provisioning/deployment flow, not a new Workers Builds Git integration. A later customer release is published by updating that fork or checkout and rerunning the same instance command. The optional Atelier Giulia workflow below invokes the same provisioner in GitHub Actions with its own protected secrets; the guided Windows installer configures the generic GitHub Actions pipeline for new customers.
 
@@ -377,17 +384,28 @@ This command provisions resources but does not implement fleet management or del
 
 ## Deployment and release checks
 
-After all resources, bindings, secrets, remote migration practice, and model objects are verified, select one explicit target:
+### Official Cadrora showcase only
+
+These commands target the shared Cadrora preview and production environments. For a photographer’s domain, follow the [isolated instance procedure](#additional-isolated-domain-or-subdomain). The release commands below require the showcase operator to verify the account, bindings, secret store, backups and optional models before use.
+
+**Showcase preview**
 
 ```powershell
 npm run release:migrate -- --env preview --confirm
 npm run release:deploy -- --env preview --confirm
+```
+
+**Showcase production** · Run only after reviewing the preview and the release plan for `cadrora.com`.
+
+```powershell
 npm run release:deploy -- --production --confirm
 ```
 
 The deployment command builds first, applies ordered migrations remotely by the generated `DB` binding, then deploys. For preview, it sets `CLOUDFLARE_ENV=preview` while building; the Cloudflare Vite plugin writes a preview-targeted deployment configuration, so a production build artifact is never reused for preview. Cloudflare’s D1 migration command performs a backup and rolls back the current migration on failure, but it is not an application restore procedure. `npm run deploy` is reserved for the Workers Builds production command. Do not run any release command from an unreviewed branch or without a protected change record.
 
-Confirm in the deployed environment that:
+### Checks after publication on any profile
+
+Confirm the following on the intended hostname.
 
 - `/` and `/contact` work without an API response, login, tracker, form provider, map, or remote font.
 - `/api/*` returns JSON errors rather than SPA HTML.

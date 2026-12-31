@@ -38,7 +38,7 @@ R2 Standard pay-as-you-go storage is changing from **$0.015 to $0.0185 per GB-mo
 
 Pricing sources for R2, Workers, D1 and Vectorize reviewed on 30 December 2026. Also verify the current account and Turnstile limits before launch. [Workers pricing and limits](https://developers.cloudflare.com/workers/platform/pricing/), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [R2 pricing](https://developers.cloudflare.com/r2/pricing/), [Vectorize pricing](https://developers.cloudflare.com/vectorize/platform/pricing/), and [Turnstile plans](https://developers.cloudflare.com/turnstile/plans/).
 
-Cloudflare's Workers pricing page currently contains a contradictory sentence saying Vectorize is Paid-only while its table lists a Free allocation. The [dedicated Vectorize pricing page](https://developers.cloudflare.com/vectorize/platform/pricing/) explicitly documents Free usage. Confirm availability in the intended account before relying on it.
+The [Workers](https://developers.cloudflare.com/workers/platform/pricing/#vectorize) and [Vectorize](https://developers.cloudflare.com/vectorize/platform/pricing/) tables, checked on 31 December 2026, include Vectorize on both Workers Free and Workers Paid. Free includes 30 million queried dimensions per month and 5 million stored dimensions. Paid includes 50 million queried dimensions per month and 10 million stored dimensions before usage charges. These allowances are shared across an account. Check the selected account’s plan and remaining allowance and refresh both sources before publishing a cost estimate.
 
 ## Monthly price examples
 
