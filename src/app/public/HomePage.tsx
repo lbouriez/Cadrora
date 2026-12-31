@@ -32,20 +32,21 @@ export function HomePage() {
     ? <SessionScrollStory /> : <DefaultHomePage />;
 }
 
-function SiteActionLink({ action, variant, label, href }: { action?: SiteAction; variant: 'primary' | 'secondary'; label: string; href: string }) {
+function SiteActionLink({ action, variant, label, href, onFocus }: { onFocus: () => void; action?: SiteAction; variant: 'primary' | 'secondary'; label: string; href: string }) {
   const { i18n, t } = useTranslation();
   const content = <><span className="site-actions__full">{label}</span><span aria-hidden="true" className="site-actions__short">{action ? t(action.shortLabelKey) : label}</span></>;
   const className = `button button--${variant}`;
   const destination = localizedMarketingPath(href, i18n.resolvedLanguage ?? i18n.language);
   return destination.startsWith('#')
-    ? <a aria-label={label} className={className} data-marketing-action={destination === '#demo' ? 'demo_section' : destination === '#installation' ? 'setup_section' : undefined} href={destination}>{content}</a>
-    : <Link aria-label={label} className={className} data-marketing-action={siteProfile.demo.enabled
+    ? <a onFocus={onFocus} aria-label={label} className={className} data-marketing-action={destination === '#demo' ? 'demo_section' : destination === '#installation' ? 'setup_section' : undefined} href={destination}>{content}</a>
+    : <Link onFocus={onFocus} aria-label={label} className={className} data-marketing-action={siteProfile.demo.enabled
       && destination === `/e/${siteProfile.demo.publicGallerySlug}` ? 'demo_public' : undefined} to={destination}>{content}</Link>;
 }
 
 export function DefaultHomePage() {
   const { t, i18n } = useTranslation();
   const [heroPhotoReady, setHeroPhotoReady] = useState(false);
+  const [focusedAction, setFocusedAction] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const markHeroPhotoReady = useCallback(() => setHeroPhotoReady(true), []);
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, staleTime: 60_000 });
@@ -77,16 +78,24 @@ export function DefaultHomePage() {
   const defaultCaption = product && caption === t('gallery.heroArtCaption');
   const galleryActionHidden = (href: string) => !galleryDirectoryEnabled
     && (href === '#galleries' || href === '/galleries' || href.startsWith('/e/'));
-  const demoActionHidden = (href: string) => (href === '#demo' || href === '#demo-gallery') && (!siteProfile.demo.enabled || !galleryDirectoryEnabled);
-  const resolveAction = (href: string) => demoActionHidden(href)
-    ? '#installation' : href === '#demo-gallery' && demoGallery ? demoGallery : galleryActionHidden(href)
-    ? '/portfolio' : settings.data?.sessionsPageEnabled !== true && href === '/services'
-      ? '#services' : !displayStories && href === '#galleries' ? '/galleries' : href;
+  const sections = siteProfile.home.sections;
+  const showServices = sections.includes('services') && (!studioLayout || services.isPending || featuredServices.length > 0);
+  const demoActionHidden = (href: string) => (href === '#demo' && (!demoGallery || !sections.includes('demo')))
+    || (href === '#demo-gallery' && !demoGallery);
+  const resolveAction = (href: string) => {
+    if (demoActionHidden(href)) return '#installation';
+    if (href === '#demo-gallery' && demoGallery) return demoGallery;
+    if (galleryActionHidden(href)) return '/portfolio';
+    if (href === '/services' && !links.sessions) return '#services';
+    if (href === '#services' && !showServices && links.sessions) return '/services';
+    if (href === '#galleries' && !displayStories) return '/galleries';
+    return href;
+  };
   const portfolioLabel = t('gallery.portfolioPage.homeAction');
   const approachTitle = studioLayout && links.about ? settings.data?.aboutCopy?.[language].title : null;
-  const showServices = !studioLayout || services.isPending || featuredServices.length > 0;
-  const heroActions: { action?: SiteAction; href: string; label: string; variant: 'primary' | 'secondary' }[] = studioLayout
-    ? studioActions(links, showServices, hero, language, key => t(key)) : (hero
+  const homeSessions = showServices && featuredServices.length > 0;
+  let heroActions: { action?: SiteAction; href: string; label: string; variant: 'primary' | 'secondary' }[] = studioLayout
+    ? studioActions(links, homeSessions, hero, language, key => t(key)) : (hero
     ? hero.buttons.flatMap((button) => {
       // Never let a fallback overwrite an owner's explicit setup link.
       if (demoActionHidden(button.href) && hero.buttons.some(item => item.href === '#installation')) return [];
@@ -101,8 +110,18 @@ export function DefaultHomePage() {
       href: resolveAction(action.href),
       label: demoActionHidden(action.href) ? t('gallery.installCadrora') : galleryActionHidden(action.href) ? portfolioLabel : t(action.labelKey),
       variant: index === 0 ? 'primary' as const : 'secondary' as const,
-    }))).filter((action, index, actions) => (action.href !== '/portfolio' && action.href !== '#installation')
-      || actions.findIndex((candidate) => candidate.href === action.href) === index);
+    }))).filter(({ href }, index, actions) => {
+      if (href === '#services' && !showServices) return false;
+      if (href === '#installation' && !sections.includes('stack')) return false;
+      if (href === '/portfolio' && !links.portfolio) return false;
+      return (href !== '/portfolio' && href !== '#installation') || actions.findIndex(item => item.href === href) === index;
+    });
+  // A new story can displace the default Sessions action. Keep the previous
+  // choices while that action has focus, still applying current page switches.
+  if (studioLayout && focusedAction && links.portfolio && !heroActions.some(item => item.href === focusedAction)) {
+    const previous = studioActions({ ...links, work: [], portfolio: false }, homeSessions, hero, language, key => t(key));
+    if (previous.some(item => item.href === focusedAction)) heroActions = previous;
+  }
   // Resolve optional section visibility before exposing the layout. Inserting the
   // demo above an already painted stack section caused a reproducible layout shift.
   if (settings.isPending) return <div className="session-home"><FirstFrameReveal ready={false} /></div>;
@@ -117,8 +136,13 @@ export function DefaultHomePage() {
               <h1>{emphasis && title.endsWith(emphasis)
                 ? <>{title.slice(0, -emphasis.length)}<em>{emphasis}</em></> : title}</h1>
               <p className="site-hero__lead">{heroText?.description ?? t('gallery.heroLead')}</p>
-              {heroActions.length ? <div className="site-actions">
-                {heroActions.map((action, index) => <SiteActionLink {...action} key={index} />)}
+              {heroActions.length ? <div className="site-actions" onBlur={() => setFocusedAction(null)}>
+                {heroActions.map((action, index) => {
+                  // Owners may repeat a destination. Unrelated arrivals must never reuse its DOM node.
+                  const occurrence = heroActions.slice(0, index).filter(item => item.href === action.href).length;
+                  return <SiteActionLink {...action} key={`${action.href}:${occurrence}`}
+                    onFocus={() => setFocusedAction(action.href)} />;
+                })}
               </div> : null}
               {siteProfile.home.showProof ? <div className="site-hero__proof" aria-label={t('gallery.productProofLabel')}>
                 <span>{t('gallery.productProof.private')}</span>
@@ -162,7 +186,7 @@ export function DefaultHomePage() {
           {section === 'workflow' ? <ProductWorkflow /> : null}
           {section === 'faq' ? <ProductFaq gallery={demoGallery} /> : null}
 
-          {section === 'work' ? <StudioWork collections={links.work} /> : null}
+          {section === 'work' ? <StudioWork collections={links.work} pending={links.workPending} /> : null}
 
           {section === 'services' && showServices ? <MotionReveal as="section" labelledBy="services-title" className="site-section" id="services">
             <div className="site-section__heading">
@@ -186,7 +210,7 @@ export function DefaultHomePage() {
             <div className="site-actions">
               {links.sessions
                 ? <Link className="button button--secondary" to={localizedMarketingPath('/services', language)}>{t('gallery.servicesPage.viewAll')}</Link> : null}
-              {!siteProfile.home.layout ? <Link className="button button--secondary" to={localizedMarketingPath('/portfolio', language)}>{t('gallery.portfolioPage.homeAction')}</Link> : null}
+              {!siteProfile.home.layout && links.portfolio ? <Link className="button button--secondary" to={localizedMarketingPath('/portfolio', language)}>{t('gallery.portfolioPage.homeAction')}</Link> : null}
             </div>
           </MotionReveal> : null}
 

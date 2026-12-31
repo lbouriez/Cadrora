@@ -274,6 +274,11 @@
   .site-hero--split .site-actions { margin-top: .7rem; }
 }
 
+.studio-work__loading {
+  display: grid;
+  place-items: center;
+  min-height: clamp(22rem, 60svh, 36rem);
+}
 .studio-work__grid {
   display: grid;
   grid-template-columns: repeat(auto-fit,minmax(min(18rem,100%),1fr));

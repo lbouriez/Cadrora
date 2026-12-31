@@ -27,7 +27,7 @@ export class GalleryApiError extends Error {
 async function validatedFetch<T>(url: string, schema: { parse(value: unknown): T }, init?: RequestInit): Promise<T> {
   // Only optional, read-only website metadata has an outage fallback. Do not
   // turn a slow gallery write into an ambiguous timeout or retry it here.
-  const metadata = url === '/api/v1/site' || url === '/api/v1/services';
+  const metadata = url === '/api/v1/site' || url === '/api/v1/services' || url === '/api/v1/portfolio';
   const controller = metadata ? new AbortController() : undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const read = async () => {

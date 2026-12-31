@@ -18,7 +18,7 @@ npm run test:e2e
 
 Avant chaque lancement du serveur, [le script de préparation](../../tests/e2e/prepare-data.mjs) applique les migrations manquantes dans une base D1 locale isolée sous `.artifacts/browser-<profil>-<port>`. Il prépare aussi les données du profil, dont la collection de démonstration pour Cadrora. Le [workflow de tests](../../.github/workflows/browser-tests.yml) utilise la même préparation. Il n’est pas nécessaire de modifier la base de développement.
 
-Pour `/services`, `/fr/services` et `/en/services`, le Worker lit l’état de la page Séances dans D1 avant de servir le HTML. Sur une base sans schéma, il renvoie une page HTTP 503 même si Playwright simule les réponses de `/api/v1/site` et de `/api/v1/services`. Voir [ADR-046](../decisions/ADR-046-optional-sessions-page.md).
+Pour Séances et À propos, le Worker lit dans D1 l’état de la page avant de servir son HTML ou de rediriger une ancienne URL. Une page désactivée renvoie 404. Sur une base sans schéma, le Worker renvoie 503 même si Playwright simule les réponses de `/api/v1/site` et de `/api/v1/services`. Voir [ADR-085](../decisions/ADR-085-public-page-availability.md).
 
 `npm run test:e2e:headed` ouvre Chromium pour une inspection locale. En cas d’échec, Playwright conserve une capture et une trace sous `test-results/`. Il conserve aussi la vidéo de l’échec en local. Dans la CI, seule la première nouvelle tentative enregistre une vidéo. Les deux processus de test évitent ainsi d’encoder toutes les visites réussies. Ces dossiers ne sont pas versionnés.
 
@@ -31,6 +31,8 @@ La suite `compact-header-site-profile.spec.ts` couvre le header compact sur les 
 ## Couverture actuelle
 
 ### Vitrine et galeries
+
+Les tests du menu compact partent du bouton ouvert avec Entrée. Ils vérifient Tab, Maj+Tab, Échap et le retour à une largeur de bureau. Les tests Studio retardent aussi le portfolio pendant la navigation vers Contact ou Séances. Ils comparent la cible du lien qui a le focus et la position du titre après une réponse tardive ou une erreur.
 
 Chaque entrée directe dans une page possède son propre contexte de navigation. Le scénario du portfolio garde ensemble l’ouverture de la collection, le rechargement du document créé à partir de D1, le changement de langue et la consultation de la photo. Il ne dépend donc pas d’une visite préalable de la page Séances. Pour Studio, les visites directes des pages À propos, Contact et Confidentialité couvrent les liens disponibles avant ou après configuration. Le parcours depuis une séance reste vérifié de bout en bout jusqu’au lien de courriel personnalisé.
 

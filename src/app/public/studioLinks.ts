@@ -40,7 +40,7 @@ export function useStudioLinks(settings?: SiteSettings) {
   });
   const work = collections.data?.filter(item => item.published && item.photoCount > 0) ?? [];
   return {
-    work, about: settings?.aboutEnabled === true,
+    work, workPending: requiresPortfolio && collections.isPending, about: settings?.aboutEnabled === true,
     contact: showContact(settings),
     portfolio: !requiresPortfolio || work.length > 0,
     galleries: directory && (!studioLayout || Boolean(publicGalleries.length || protectedGalleries.length)),
@@ -50,7 +50,7 @@ export function useStudioLinks(settings?: SiteSettings) {
 
 /** Keep explicit empty button lists. Never repurpose a photographer's label for an unrelated route. */
 export function studioActions(
-  links: ReturnType<typeof useStudioLinks>, hasHomeSessions: boolean,
+  links: Omit<ReturnType<typeof useStudioLinks>, 'workPending'>, hasHomeSessions: boolean,
   hero: SiteSettings['homeHeroCopy'] | undefined, language: 'fr' | 'en',
   translate: (key: string) => string,
 ) {

@@ -31,6 +31,19 @@ test('unknown documents are real localized 404s and marketing stays static', asy
   expect(await directory.text()).toContain('name="robots" content="noindex,nofollow"');
 });
 
+test('localized optional documents always pass through the Worker', async ({ request }) => {
+  const settings = await (await request.get('/api/v1/site')).json() as { aboutEnabled: boolean; sessionsPageEnabled: boolean };
+  for (const language of ['fr', 'en']) {
+    for (const page of ['about', 'services']) {
+      const enabled = page === 'about' ? settings.aboutEnabled : settings.sessionsPageEnabled;
+      const response = await request.get(`/${language}/${page}/`);
+      expect(response.status()).toBe(enabled ? 200 : 404);
+      expect(response.headers()['cache-control']).toContain('no-store');
+      expect(await response.text()).toContain(`<html lang="${language}"`);
+    }
+  }
+});
+
 test('Cadrora resolves the optional demo before exposing the sections below it', async ({ page }) => {
   test.skip(atelier, 'Cadrora optional showcase section.');
   await installOwnerHome(page);
