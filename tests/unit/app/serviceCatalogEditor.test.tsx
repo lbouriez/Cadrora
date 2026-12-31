@@ -47,21 +47,28 @@ describe('service catalog editor', () => {
     const suffix = language === 'fr' ? 'Français' : 'English';
     const otherName = language === 'fr' ? 'Anglais' : 'French';
     for (const number of [1, 2]) {
-      fireEvent.click(screen.getByRole('button', { name: label('addTariff') }));
+      fireEvent.click(screen.getByText(label('addTariff'), { selector: 'button' }));
+      // Scope each lookup to the added package to avoid repeatedly computing
+      // every translated control's accessible name in the full catalog.
+      const group = screen.getByText(label('tariffNumber', number), { selector: 'legend' }).closest('fieldset');
+      if (!group) throw new Error('Missing pricing package');
+      const fields = within(group);
       for (const field of ['Name', 'Price', 'Summary']) {
         const fieldLabel = label(`tariff${field}`, number);
-        fireEvent.change(screen.getByRole('textbox', { name: `${fieldLabel} · ${suffix}` }),
-          { target: { value: `${language} ${field} ${number}` } });
-        fireEvent.click(screen.getByRole('button', { name: new RegExp(i18n.t('admin.settings.translationsFor', { field: fieldLabel }), 'u') }));
+        const input = fields.getByLabelText(`${fieldLabel} · ${suffix}`);
+        expect(input).toHaveRole('textbox');
+        fireEvent.change(input, { target: { value: `${language} ${field} ${number}` } });
+        fireEvent.click(fields.getByLabelText(new RegExp(i18n.t('admin.settings.translationsFor', { field: fieldLabel }), 'u'),
+          { selector: 'button' }));
         const dialog = screen.getByRole('dialog');
-        fireEvent.change(within(dialog).getByRole('textbox', { name: otherName }),
+        fireEvent.change(within(dialog).getByLabelText(otherName),
           { target: { value: `${other} ${field} ${number}` } });
         fireEvent.click(within(dialog).getByText(i18n.t('admin.settings.translationsClose'), { selector: 'button' }));
       }
     }
-    fireEvent.change(screen.getByRole('textbox', { name: `${label('goodToKnow')} · ${suffix}` }),
+    fireEvent.change(screen.getByLabelText(`${label('goodToKnow')} · ${suffix}`),
       { target: { value: '  Travel included.  ' } });
-    fireEvent.click(screen.getByRole('button', { name: label('save') }));
+    fireEvent.click(screen.getByText(label('save'), { selector: 'button' }));
     await waitFor(() => expect(saves).toBe(1));
     expect(card.copy?.[language].goodToKnow).toBe('Travel included.');
     for (const locale of ['fr', 'en'] as const) expect(card.copy?.[locale].tariffs).toEqual([1, 2].map(number => ({
@@ -70,16 +77,16 @@ describe('service catalog editor', () => {
     view.unmount();
     mount();
     fireEvent.click(await screen.findByText('Portraits', { selector: 'summary' }));
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: `${label('tariffName', 2)} · ${suffix}` }).value).toBe(`${language} Name 2`);
-    fireEvent.click(screen.getByRole('button', { name: label('removeTariff', 1) }));
-    fireEvent.click(screen.getByRole('button', { name: label('save') }));
+    expect(screen.getByLabelText<HTMLInputElement>(`${label('tariffName', 2)} · ${suffix}`).value).toBe(`${language} Name 2`);
+    fireEvent.click(screen.getByText(label('removeTariff', 1), { selector: 'button' }));
+    fireEvent.click(screen.getByText(label('save'), { selector: 'button' }));
     await waitFor(() => expect(saves).toBe(2));
     for (const locale of ['fr', 'en'] as const) expect(card.copy?.[locale].tariffs).toEqual([
       { name: `${locale} Name 2`, price: `${locale} Price 2`, summary: `${locale} Summary 2` },
     ]);
-    fireEvent.click(screen.getByRole('button', { name: label('removeTariff', 1) }));
-    fireEvent.change(screen.getByRole('textbox', { name: `${label('goodToKnow')} · ${suffix}` }), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: label('save') }));
+    fireEvent.click(screen.getByText(label('removeTariff', 1), { selector: 'button' }));
+    fireEvent.change(screen.getByLabelText(`${label('goodToKnow')} · ${suffix}`), { target: { value: '' } });
+    fireEvent.click(screen.getByText(label('save'), { selector: 'button' }));
     await waitFor(() => expect(saves).toBe(3));
     expect(card.copy?.fr.tariffs).toEqual([]);
     expect(card.copy?.en.tariffs).toEqual([]);
