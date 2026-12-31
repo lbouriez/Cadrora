@@ -2041,6 +2041,7 @@
 .service-card:hover { box-shadow: var(--shadow-float); transform: translateY(-0.2rem); }
 .service-card .service-photo-header__title { margin: 0; font-size: 1.5rem; }
 .service-card__copy { padding: var(--space-5); }
+.contact-page__action { justify-self: start; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .contact-page__session { padding: var(--space-4); border-left: 0.2rem solid var(--color-primary); background: var(--color-surface); }
 
 .service-area-map {
@@ -2198,12 +2199,14 @@
 .service-photo--right > img, img.service-photo--right { object-position: 100% center; }
 .service-photo--top > img, img.service-photo--top { object-position: center 0%; }
 .service-photo--bottom > img, img.service-photo--bottom { object-position: center 100%; }
+.service-photo--focus > img { object-position: var(--phone-focus); }
 @media (max-width: 54rem) {
   .service-photo--mobile-top > img, img.service-photo--mobile-top { object-position: center 0%; }
   .service-photo--mobile-bottom > img, img.service-photo--mobile-bottom { object-position: center 100%; }
   .service-photo--mobile-left > img, img.service-photo--mobile-left { object-position: 0% center; }
   .service-photo--mobile-center > img, img.service-photo--mobile-center { object-position: 50% center; }
   .service-photo--mobile-right > img, img.service-photo--mobile-right { object-position: 100% center; }
+  .service-photo--mobile-focus > img { object-position: var(--phone-focus); }
 }
 
 /* The admin preview uses a phone frame even on a desktop-sized browser. */

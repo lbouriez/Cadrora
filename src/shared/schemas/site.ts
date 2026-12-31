@@ -77,6 +77,14 @@ export const HomeHeroCopySchema = z.union([CurrentHomeHeroCopySchema, LegacyHome
   };
 })]).pipe(CurrentHomeHeroCopySchema);
 
+const ContactCopyLanguageSchema = z.object({
+  notice: z.string().trim().max(160),
+  introduction: z.string().trim().max(400),
+  emailAction: z.string().trim().max(60),
+}).strict();
+export const ContactCopySchema = z.object({ fr: ContactCopyLanguageSchema, en: ContactCopyLanguageSchema }).strict();
+export type ContactCopy = z.infer<typeof ContactCopySchema>;
+
 export const SiteCopyLanguageSchema = z.object({
   description: z.string().min(1).max(300).optional(),
   footerTagline: z.string().max(160).optional(),
@@ -99,6 +107,7 @@ export const QuotaUsageSchema = z.object({
 export const SiteSettingsSchema = z.object({
   siteName: z.string().min(1).max(120),
   siteCopy: SiteCopySchema.nullable().default(null),
+  contactCopy: ContactCopySchema.nullable().optional(),
   defaultLanguage: LanguageSchema,
   enabledLanguages: z.array(LanguageSchema).min(1).max(2).refine(
     (languages) => new Set(languages).size === languages.length,
@@ -135,6 +144,7 @@ export const UpdateSiteSettingsSchema = z.object({
   analyticsMeasurementId: AnalyticsMeasurementIdSchema,
   siteName: z.string().min(1).max(120),
   siteCopy: SiteCopySchema.optional(),
+  contactCopy: ContactCopySchema.nullable().optional(),
   contactEmail: ContactEmailSchema,
   contactPhone: z.string().max(60).nullable(),
   contactAddress: z.string().max(240).nullable(),

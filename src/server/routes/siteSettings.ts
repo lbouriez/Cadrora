@@ -4,6 +4,7 @@ import { readIntroduction } from './homeHeroStorage';
 export interface SiteSettingsRow {
   analytics_measurement_id: string | null;
   contact_address: string | null;
+  contact_copy?: string | null;
   contact_email: string | null;
   contact_phone: string | null;
   default_language: 'fr' | 'en';
@@ -53,7 +54,7 @@ export const SITE_SETTINGS_SELECT = `SELECT site_name, site_copy, default_langua
   (SELECT v.width FROM site_service_variants v JOIN site_services s ON s.id = v.service_id
     WHERE v.service_id = 'about-hero' AND v.variant = 'large' AND v.revision = s.image_revision
       AND site_settings.about_image_enabled = 1) AS about_image_large_width,
-  contact_email, contact_phone, contact_address, service_area,
+  contact_email, contact_phone, contact_address, service_area, contact_copy,
   map_center_latitude, map_center_longitude, map_radius_km,
   theme_mode, analytics_measurement_id, updated_at FROM site_settings WHERE id = 1`;
 
@@ -89,6 +90,7 @@ export function siteSettingsFromRow(row: SiteSettingsRow) {
       radiusKm: row.map_radius_km,
     },
     serviceArea: row.service_area,
+    ...(row.contact_copy ? { contactCopy: JSON.parse(row.contact_copy) as unknown } : {}),
     siteName: row.site_name,
     siteCopy: row.site_copy ? JSON.parse(row.site_copy) as unknown : null,
     themeMode: row.theme_mode,

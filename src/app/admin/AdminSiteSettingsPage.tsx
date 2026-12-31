@@ -4,8 +4,8 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { AdminSiteSettingsSchema, ApiErrorSchema, LanguageSchema, SiteCopySchema } from '../../shared/schemas';
-import type { Language, QuotaLimits, ServiceKey, SiteCopy, ThemeMode } from '../../shared/schemas';
+import { AdminSiteSettingsSchema, ApiErrorSchema, ContactCopySchema, LanguageSchema, SiteCopySchema } from '../../shared/schemas';
+import type { ContactCopy, Language, QuotaLimits, ServiceKey, SiteCopy, ThemeMode } from '../../shared/schemas';
 import { Button, Input, MultiSelect, Select, Spinner } from '../components';
 import { siteProfile } from '../public/siteProfile';
 import { useAdminAccess } from './AdminAccessContext';
@@ -22,6 +22,7 @@ type SiteCopyDraft = Record<Language, { description: string; footerTagline: stri
 async function updateAdminSiteSettings(input: {
   analyticsMeasurementId: string | null;
   contactAddress: string | null;
+  contactCopy?: ContactCopy | null;
   contactEmail: string | null;
   contactPhone: string | null;
   defaultLanguage: Language;
@@ -71,6 +72,7 @@ export function AdminSiteSettingsPage() {
   const [saved, setSaved] = useState(false);
   const [defaultLanguageOverride, setDefaultLanguage] = useState<Language | null>(null);
   const [enabledLanguagesOverride, setEnabledLanguages] = useState<Language[] | null>(null);
+  const [contactDraft, setContactDraft] = useState<ContactCopy | null>(null);
   const [siteCopyDraftOverride, setSiteCopyDraft] = useState<SiteCopyDraft | null>(null);
   const [formError, setFormError] = useState(false);
   const [galleryDirectoryEnabledOverride, setGalleryDirectoryEnabled] = useState<boolean | null>(null);
@@ -111,6 +113,21 @@ export function AdminSiteSettingsPage() {
     });
   };
 
+  const contactText = contactDraft ?? settings.data.contactCopy ?? {
+    fr: { notice: '', introduction: '', emailAction: '' },
+    en: { notice: '', introduction: '', emailAction: '' },
+  };
+  const contactField = (field: keyof ContactCopy['fr'], maxLength: number) => (
+    <LocalizedTextField enabledLanguages={enabledLanguages} label={t(`admin.settings.contactCopy.${field}`)}
+      languages={LanguageSchema.options} maxLength={maxLength} multiline={field === 'introduction'}
+      onChange={(language, value) => {
+        setSaved(false);
+        setContactDraft({ ...contactText, [language]: { ...contactText[language], [field]: value } });
+      }}
+      primaryLanguage={primaryLanguage} saveLabel={t('admin.settings.save')}
+      values={{ fr: contactText.fr[field], en: contactText.en[field] }} />
+  );
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (readOnly) return;
@@ -131,7 +148,8 @@ export function AdminSiteSettingsPage() {
         footerTagline: siteCopyDraft[language].footerTagline.trim(),
       }];
     })));
-    if (!parsedCopy.success) {
+    const parsedContact = ContactCopySchema.safeParse(contactText);
+    if (!parsedCopy.success || !parsedContact.success) {
       setFormError(true);
       return;
     }
@@ -181,6 +199,7 @@ export function AdminSiteSettingsPage() {
       serviceArea,
       siteName,
       siteCopy: parsedCopy.data,
+      ...(contactDraft ? { contactCopy: parsedContact.data } : {}),
       themeMode,
     });
   };
@@ -220,6 +239,7 @@ export function AdminSiteSettingsPage() {
           <span>{t('admin.settings.constructionNoticeEnabled')}</span>
         </label>
         <p className="field__hint">{t('admin.settings.constructionNoticeHint')}</p>
+        {contactField('notice', 160)}
         <MultiSelect
           hint={t('admin.settings.languagesHint')}
           label={t('admin.settings.languages')}
@@ -345,6 +365,9 @@ export function AdminSiteSettingsPage() {
         <fieldset className="admin-settings-section" id="admin-settings-contact">
           <legend>{t('admin.settings.contactSection')}</legend>
           <p className="admin-card__description">{t('admin.settings.contactHint')}</p>
+          {contactField('introduction', 400)}
+          {contactField('emailAction', 60)}
+          <p className="field__hint">{t('admin.settings.contactCopy.hint')}</p>
           <div className="admin-settings-contact-grid">
             <Input defaultValue={settings.data.contactEmail ?? siteProfile.contact.email ?? ''} label={t('admin.settings.contactEmail')} name="contactEmail" type="email" />
             <Input defaultValue={settings.data.contactPhone ?? siteProfile.contact.phone ?? ''} label={t('admin.settings.contactPhone')} maxLength={60} name="contactPhone" type="tel" />

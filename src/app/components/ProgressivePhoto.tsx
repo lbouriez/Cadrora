@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 interface PhotoSource {
@@ -13,6 +14,7 @@ interface CommonPhotoProps {
   fit?: 'cover' | 'contain';
   /** Account for the cropped width of a full-bleed cover in a tall frame. */
   measureCover?: boolean;
+  style?: CSSProperties | undefined;
   immediate?: boolean;
   lazyPreview?: boolean;
   maxQuality?: 'preview' | 'medium' | 'full';
@@ -32,7 +34,7 @@ export type ProgressivePhotoProps = CommonPhotoProps & (
 );
 
 /** Select a display-sized source after the preview, or render one unblurred local/static source. */
-export function ProgressivePhoto({ alt, className, enabled = true, fit = 'cover', height, immediate = false, lazyPreview = false, maxQuality = 'full', measureCover = false, onVisualReady, visualReadyAt = 'preview', priority = false, sizes, responsiveSizes, sources, src, width }: ProgressivePhotoProps) {
+export function ProgressivePhoto({ alt, className, enabled = true, fit = 'cover', height, immediate = false, lazyPreview = false, maxQuality = 'full', measureCover = false, onVisualReady, visualReadyAt = 'preview', priority = false, sizes, responsiveSizes, sources, src, style, width }: ProgressivePhotoProps) {
   const frame = useRef<HTMLSpanElement>(null);
   const previewFailed = useRef(false);
   const optimizedFailed = useRef(false);
@@ -140,7 +142,7 @@ export function ProgressivePhoto({ alt, className, enabled = true, fit = 'cover'
     });
   }, [previewUrl, revealOptimized, settleImage]);
 
-  return <span className={`progressive-photo${src !== undefined ? ' progressive-photo--single' : ''}${priority ? ' progressive-photo--priority' : ''}${fit === 'contain' ? ' progressive-photo--contain' : ''}${ready ? ' progressive-photo--ready' : ''}${className ? ` ${className}` : ''}`} ref={frame} style={width && height ? { aspectRatio: `${width} / ${height}` } : undefined}>
+  return <span className={`progressive-photo${src !== undefined ? ' progressive-photo--single' : ''}${priority ? ' progressive-photo--priority' : ''}${fit === 'contain' ? ' progressive-photo--contain' : ''}${ready ? ' progressive-photo--ready' : ''}${className ? ` ${className}` : ''}`} ref={frame} style={width && height ? { ...style, aspectRatio: `${width} / ${height}` } : style}>
     {enabled && previewUrl && (!lazyPreview || nearby || immediate || priority) ? <img alt={alt} className="progressive-photo__preview" decoding="async" fetchPriority={priority ? 'high' : undefined} height={height} loading={immediate ? 'eager' : 'lazy'} onError={(event) => settleImage(event.currentTarget, false, true)} onLoad={(event) => settleImage(event.currentTarget, false)} src={previewUrl} width={width} /> : null}
     {revealOptimized ? <img
       alt=""

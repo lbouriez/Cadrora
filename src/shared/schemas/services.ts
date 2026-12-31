@@ -16,6 +16,12 @@ export const ServiceTariffIndexSchema = z.string().regex(/^\d+$/u).transform(Num
   .pipe(z.number().int().min(0).max(MAX_SERVICE_TARIFFS - 1));
 export const ServiceVariantSchema = z.enum(['preview', 'small', 'medium', 'large']);
 export const HomeHeroImageSourceSchema = z.enum(['hero', 'first-session']).default('hero');
+export const ServicePhotoFocusSchema = z.object({
+  x: z.number().int().min(0).max(100),
+  y: z.number().int().min(0).max(100),
+}).strict();
+export type ServicePhotoFocus = z.infer<typeof ServicePhotoFocusSchema>;
+const mobilePhotoFocus = ServicePhotoFocusSchema.nullable().optional();
 export const ServicePhotoAlignmentSchema = z.enum(['left', 'center', 'right', 'top', 'bottom']);
 export const ServiceCopyLanguageSchema = z.object({
   title: z.string().min(1).max(120),
@@ -53,6 +59,7 @@ export const ServiceCardSchema = z.object({
   imageSources: z.array(ServiceImageSourceSchema),
   photoAlignment: ServicePhotoAlignmentSchema.default('center'),
   mobilePhotoAlignment: ServicePhotoAlignmentSchema.nullable().default(null),
+  mobilePhotoFocus,
 }).strict();
 export const ServiceCardsSchema = z.array(ServiceCardSchema).max(MAX_SITE_SERVICES);
 const revision = z.number().int().positive();
@@ -72,7 +79,9 @@ export const ServiceCardUpdateSchema = ServiceResetSchema.extend({
     .refine(value => value.fr || value.en).nullable().optional(),
   photoAlignment: ServicePhotoAlignmentSchema.optional(),
   mobilePhotoAlignment: ServicePhotoAlignmentSchema.nullable().optional(),
-}).strict().refine(value => value.swapWith ? Object.keys(value).length === 2 : Object.keys(value).length > 1);
+  mobilePhotoFocus,
+}).strict().refine(value => value.swapWith ? Object.keys(value).length === 2 : Object.keys(value).length > 1)
+  .refine(value => !value.mobilePhotoAlignment || !value.mobilePhotoFocus);
 export const ServiceImageUploadHeadersSchema = z.object({
   byteSize: z.coerce.number().int().min(1).max(8_000_000),
   checksumSha256: z.string().regex(/^[a-f0-9]{64}$/u),

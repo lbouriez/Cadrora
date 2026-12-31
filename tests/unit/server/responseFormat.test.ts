@@ -78,6 +78,32 @@ describe('compatible reads during a release', () => {
     }
   });
 
+  it('fences fine adjustments, preserves them across edits and clears them when a preset is selected', async () => {
+    data.sqlite.exec("UPDATE site_services SET show_on_home=1, mobile_photo_alignment='left' WHERE id='family'");
+    const current = async () => {
+      const cards = await (await request('admin/services', { headers: modern })).json<{ id: string; revision: number }[]>();
+      return cards.find(card => card.id === 'family')?.revision;
+    };
+    const revision = await current();
+    const patch = (body: unknown) => request('admin/services/family', { method: 'PATCH', headers: modern, body: JSON.stringify(body) });
+    const focus = { x: 61, y: 48 };
+    for (const invalid of [{ x: 1 }, { ...focus, y: -1 }, { ...focus, x: 101 }, { ...focus, y: 45.1 }]) {
+      expect((await patch({ expectedRevision: revision, mobilePhotoFocus: invalid })).status).toBe(400);
+    }
+    expect((await patch({ expectedRevision: revision, mobilePhotoFocus: focus, mobilePhotoAlignment: 'top' })).status).toBe(400);
+    expect((await patch({ expectedRevision: revision, mobilePhotoFocus: focus })).status).toBe(200);
+    expect((await patch({ expectedRevision: revision, mobilePhotoFocus: null })).status).toBe(409);
+    expect((await patch({ expectedRevision: await current(), photoAlignment: 'bottom' })).status).toBe(200);
+    const { current: modernCards, original } = await pair('services');
+    expect(modernCards).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'family',
+      mobilePhotoFocus: focus, mobilePhotoAlignment: null, photoAlignment: 'bottom' })]));
+    expect(JSON.stringify(original)).not.toContain('mobilePhotoFocus');
+    const preset = await patch({ expectedRevision: await current(), mobilePhotoAlignment: 'right' });
+    const card = await preset.json<unknown>();
+    expect(card).toHaveProperty('mobilePhotoAlignment', 'right');
+    expect(card).not.toHaveProperty('mobilePhotoFocus');
+  });
+
   it('returns revisions only to updated portfolio editors', async () => {
     const copy = { fr: { title: 'La côte', description: '' }, en: { title: 'Coast', description: '' } };
     data.sqlite.prepare(`INSERT INTO portfolio_collections (id, slug, category_id, copy_json, sort_order, published, created_at, updated_at)

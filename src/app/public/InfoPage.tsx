@@ -89,12 +89,14 @@ export function DefaultContactPage() {
   const contact = publicContact(settings.data);
   const reachable = showContact(settings.data);
   const map = settings.data?.map;
+  const contactCopy = settings.data?.contactCopy?.[language];
+  const emailHref = contact.email ? `mailto:${contact.email}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}` : null;
   const contactItems = [
     contact.email ? {
       key: 'email',
       label: t('gallery.contactEmail'),
       value: contact.email,
-      href: `mailto:${contact.email}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`,
+      href: emailHref,
     } : null,
     contact.phone ? {
       key: 'phone',
@@ -120,9 +122,11 @@ export function DefaultContactPage() {
     <PublicLayout>
       <article className="contact-page">
         <PublicPageIntro eyebrow={t('gallery.contactEyebrow')}
-          lead={t(reachable ? 'gallery.contactBody' : 'gallery.contactUnavailable')}
+          lead={reachable ? contactCopy?.introduction || t('gallery.contactBody') : t('gallery.contactUnavailable')}
           title={reachable ? t('gallery.contactTitle') : settings.data?.siteName ?? siteProfile.siteName} />
         {session && reachable ? <p className="contact-page__session">{t('gallery.servicesPage.contactContext', { session: subject })}</p> : null}
+        {reachable && contactCopy?.emailAction && emailHref
+          ? <a className="button button--primary contact-page__action" href={emailHref}>{contactCopy.emailAction}</a> : null}
         <div className={settings.isPending ? 'public-data-region--pending' : undefined}>
         {contactItems.length > 0 ? (
           <dl className="contact-list">

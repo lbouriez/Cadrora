@@ -4,7 +4,7 @@ import { ServiceCardSchema } from './services';
 
 /** Historical read models. Input has already passed the current, stricter
  * response validation. Strip additions only at the specific level concerned. */
-export const PreviousCard = ServiceCardSchema.omit({ bookingUrl: true }).strip();
+export const PreviousCard = ServiceCardSchema.omit({ bookingUrl: true, mobilePhotoFocus: true }).strip();
 export const PreviousCards = PreviousCard.array();
 export const PreviousCollection = PortfolioCollectionDetailSchema.strip();
 export const PreviousCollections = PortfolioCollectionSchema.strip().array();

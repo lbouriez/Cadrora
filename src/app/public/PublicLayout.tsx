@@ -281,7 +281,7 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
     <div ref={shell} onFocusCapture={revealFocus} className={`public-shell${editorial ? ' public-shell--editorial' : ''}${overlayMenu ? ' public-shell--overlay-menu' : ''}${immersiveHome ? ' public-shell--immersive' : ''}${(immersiveHome ? compactHeader : scrolled) ? ' public-shell--compact-header' : ''}${immersiveHome && immersiveFooterVisible ? ' public-shell--footer-visible' : ''}${marketingPath === '/contact' ? ' public-shell--contact' : ''}${marketingPath === '/about' ? ' public-shell--about' : ''}${menuOpen ? ' public-shell--menu-open' : ''}`}>
       <a className="public-skip-link" href="#public-content" onClick={() => setMenuOpen(false)}>{t('gallery.skipContent')}</a>
       <div className="public-masthead">
-        {settings.data?.constructionNoticeEnabled ? <PublicConstructionNotice /> : null}
+        {settings.data?.constructionNoticeEnabled ? <PublicConstructionNotice message={settings.data.contactCopy?.[language].notice} /> : null}
         <header className="public-header">
         <Link aria-label={`${siteName} — ${t('gallery.home')}`} className="public-brand" onClick={() => setMenuOpen(false)} to={`/${language}`}>
           {siteProfile.logoUrl ? <BrandPhoto alt="" className="public-brand__logo" fit="contain" height={256} immediate sizes="40px" src={siteProfile.logoUrl} width={256} /> : null}

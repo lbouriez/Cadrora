@@ -33,6 +33,7 @@ interface ServiceRow {
   pending_image_revision: number | null;
   photo_alignment: string;
   mobile_photo_alignment: string | null;
+  mobile_photo_focus: string | null;
 }
 
 interface VariantRow {
@@ -93,6 +94,7 @@ async function listServices(db: D1Database, admin = false): Promise<ServiceCard[
       imageRevision: published.length ? row.image_revision : null,
       photoAlignment: row.photo_alignment,
       mobilePhotoAlignment: row.mobile_photo_alignment,
+      ...(row.mobile_photo_focus ? { mobilePhotoFocus: JSON.parse(row.mobile_photo_focus) as unknown } : {}),
       imageSources: published.map((variant) => ({
         url: `/service-media/${row.id}/${row.image_revision}/${variant.variant}`,
         width: variant.width,
@@ -126,7 +128,7 @@ function syncLegacyServices(db: D1Database) {
 }
 
 async function updateCard(db: D1Database, previous: ServiceRow, input: ReturnType<typeof ServiceCardUpdateSchema.parse>) {
-  const { expectedRevision, copy, bookingUrl, enabled, showOnHome, photoAlignment, mobilePhotoAlignment, sortOrder, swapWith } = input;
+  const { expectedRevision, copy, bookingUrl, enabled, showOnHome, photoAlignment, mobilePhotoAlignment, mobilePhotoFocus, sortOrder, swapWith } = input;
   if (previous.edit_revision !== expectedRevision) catalogConflict();
   const { id } = previous;
   let statement: D1PreparedStatement;
@@ -157,7 +159,10 @@ async function updateCard(db: D1Database, previous: ServiceRow, input: ReturnTyp
     }
     statement = catalogUpdate(db, 'site_services', id, expectedRevision, {
       enabled, show_on_home: showOnHome, sort_order: sortOrder, copy_json: copyJson,
-      booking_url: bookingUrl, photo_alignment: photoAlignment, mobile_photo_alignment: mobilePhotoAlignment,
+      booking_url: bookingUrl, photo_alignment: photoAlignment,
+      mobile_photo_alignment: mobilePhotoFocus ? null : mobilePhotoAlignment,
+      mobile_photo_focus: mobilePhotoFocus ? JSON.stringify(mobilePhotoFocus)
+        : mobilePhotoFocus === null || mobilePhotoAlignment !== undefined ? null : undefined,
     });
   }
   const sync = swapWith || (previous.is_builtin && (enabled !== undefined || sortOrder !== undefined));
@@ -172,7 +177,7 @@ async function resetExample(db: D1Database, row: ServiceRow, expectedRevision: n
   const availableAt = new Date(Date.parse(now) + 5 * 60_000).toISOString();
   const [write] = await db.batch([
     db.prepare(`UPDATE site_services SET copy_json = NULL, image_revision = ?, pending_image_revision = NULL,
-      photo_alignment = 'center', mobile_photo_alignment = NULL, booking_url = NULL, updated_at = ?
+      photo_alignment = 'center', mobile_photo_alignment = NULL, mobile_photo_focus = NULL, booking_url = NULL, updated_at = ?
       WHERE id = ? AND is_builtin = 1 AND edit_revision = ? AND pending_image_revision IS ?`)
       .bind(row.pending_image_revision ?? row.image_revision, now, row.id, expectedRevision, row.pending_image_revision),
     db.prepare(`INSERT INTO maintenance_jobs

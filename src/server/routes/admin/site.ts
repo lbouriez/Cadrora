@@ -146,7 +146,8 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
               gallery_directory_enabled = ?20,
               construction_notice_enabled = COALESCE(?21, construction_notice_enabled),
               sessions_page_enabled = COALESCE(?22, sessions_page_enabled),
-              about_enabled = COALESCE(?23, about_enabled)
+              about_enabled = COALESCE(?23, about_enabled),
+              contact_copy = CASE WHEN ?24 THEN ?25 ELSE contact_copy END
         WHERE id = 1`,
     ).bind(
       input.data.defaultLanguage,
@@ -172,6 +173,8 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
       input.data.constructionNoticeEnabled === undefined ? null : Number(input.data.constructionNoticeEnabled),
       input.data.sessionsPageEnabled === undefined ? null : Number(input.data.sessionsPageEnabled),
       input.data.aboutEnabled === undefined ? null : Number(input.data.aboutEnabled),
+      Number(input.data.contactCopy !== undefined),
+      input.data.contactCopy ? JSON.stringify(input.data.contactCopy) : null,
     ).run();
     if (!result.meta.changes) throw new ApiException('SITE_SETTINGS_NOT_FOUND', 'errors.siteSettingsNotFound', 404);
     const settings = await findSettings(context.env.DB);

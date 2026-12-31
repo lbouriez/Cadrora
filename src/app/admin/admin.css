@@ -522,6 +522,8 @@
 .admin-service-editor__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .admin-service-editor__preview { display: block; width: min(100%, 20rem); aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-md); }
 .admin-service-framing { display: grid; min-width: 0; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.admin-service-framing__axis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); align-items: center; gap: var(--space-2); }
+.admin-service-framing__axis input { width: 100%; min-height: var(--control-min-size); margin: 0; accent-color: var(--color-primary); }
 .admin-service-framing__previews { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-4); }
 .admin-service-framing__previews figure { min-width: 0; margin: 0; }
 .admin-service-framing__previews figcaption { margin-bottom: var(--space-2); font-weight: 600; }

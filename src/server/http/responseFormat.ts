@@ -18,10 +18,12 @@ export function forReader<T, U>(context: Context<AppEnv>, validated: T, previous
 }
 
 export function legacySite<T extends SiteSettings>(settings: T) {
-  if (!settings.homeHeroCopy) return settings;
+  const visible = { ...settings };
+  delete visible.contactCopy;
+  if (!settings.homeHeroCopy) return visible;
   const { fr, en, buttons } = settings.homeHeroCopy;
   return {
-    ...settings,
+    ...visible,
     homeHeroCopy: { fr, en, buttons: buttons.map(button => button.href === '#demo-gallery'
       ? { ...button, href: '#demo' as const } : button) },
   };

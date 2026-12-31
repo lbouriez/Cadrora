@@ -216,6 +216,19 @@ describe('service catalog editor', () => {
     fireEvent.click(screen.getByRole('button', { name: label('save') }));
     await waitFor(() => expect(writes).toHaveLength(2));
     expect(writes[1]).toEqual({ expectedRevision: 2, bookingUrl: null, mobilePhotoAlignment: null });
+    await screen.findByText(label('saved'));
+    fireEvent.change(screen.getByLabelText(label('mobileAlignment')), { target: { value: 'custom' } });
+    fireEvent.change(screen.getByLabelText(label('focus_x')), { target: { value: '63' } });
+    const focus = () => document.querySelector<HTMLElement>('.session-story--preview .service-photo')?.style.getPropertyValue('--phone-focus');
+    expect(focus()).toBe('63% 50%');
+    expect(document.querySelector<HTMLElement>('.admin-service-editor__preview')?.style.getPropertyValue('--phone-focus')).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: label('save') }));
+    await screen.findByText(label('saved'));
+    expect(writes[2]).toEqual({ expectedRevision: 3, mobilePhotoFocus: { x: 63, y: 50 } });
+    fireEvent.change(screen.getByLabelText(label('focus_y')), { target: { value: '51' } });
+    fireEvent.click(screen.getByRole('button', { name: label('save') }));
+    await screen.findByText(label('saved'));
+    expect(writes[3]).toEqual({ expectedRevision: 4, mobilePhotoFocus: { x: 63, y: 51 } });
     expect(card).toMatchObject({ copy: { fr: { title: 'Maternité' }, en: { title: 'Maternity' } }, photoAlignment: 'left' });
   }, editorJourneyTimeout);
 

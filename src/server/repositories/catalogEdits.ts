@@ -23,6 +23,7 @@ interface CatalogColumns {
   booking_url?: string | null | undefined;
   photo_alignment?: string | undefined;
   mobile_photo_alignment?: string | null | undefined;
+  mobile_photo_focus?: string | null | undefined;
 }
 
 /** Only route-defined column names enter SQL. Explicit null clears a setting and omission leaves it alone. */

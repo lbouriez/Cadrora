@@ -9,7 +9,7 @@ import {
   MAX_SERVICE_DESCRIPTION_LENGTH, MAX_SERVICE_INCLUSIONS, MAX_SERVICE_TARIFFS,
 } from '../../shared/schemas';
 import { MAX_SITE_SERVICES } from '../../shared/constants';
-import type { AdminServiceCard, Language, ServiceCard, ServiceCopy, ServicePhotoAlignment } from '../../shared/schemas';
+import type { AdminServiceCard, Language, ServiceCard, ServiceCopy, ServicePhotoAlignment, ServicePhotoFocus } from '../../shared/schemas';
 import { Button, Input, Select, Spinner } from '../components';
 import { siteProfile } from '../public/siteProfile';
 import { ServicePhoto } from '../public/ServicePhoto';
@@ -27,7 +27,7 @@ interface ServiceDraft {
   enabled: boolean;
   showOnHome: boolean;
   photoAlignment: ServicePhotoAlignment;
-  mobilePhotoAlignment: ServicePhotoAlignment | null;
+  mobilePhotoAlignment: ServicePhotoAlignment | ServicePhotoFocus | null;
 }
 
 function defaultCopy(card: ServiceCard | null, translate: (language: Language, key: string) => string): ServiceCopy {
@@ -44,6 +44,13 @@ function defaultCopy(card: ServiceCard | null, translate: (language: Language, k
   return { fr: languageCopy('fr'), en: languageCopy('en') };
 }
 
+function phoneCrop(position: ServiceDraft['mobilePhotoAlignment']) {
+  return {
+    mobilePhotoAlignment: typeof position === 'string' ? position : null,
+    mobilePhotoFocus: typeof position === 'object' ? position : null,
+  };
+}
+
 function serviceValues(draft: ServiceDraft) {
   const { copy } = draft;
   const languageValues = (language: Language) => ({
@@ -57,7 +64,7 @@ function serviceValues(draft: ServiceDraft) {
     tariffs: copy[language].tariffs ?? [],
     goodToKnow: copy[language].goodToKnow?.trim() ?? '',
   });
-  return { ...draft, bookingUrl: draft.bookingUrl.trim() || null,
+  return { ...draft, ...phoneCrop(draft.mobilePhotoAlignment), bookingUrl: draft.bookingUrl.trim() || null,
     copy: { fr: languageValues('fr'), en: languageValues('en') } };
 }
 
@@ -75,11 +82,12 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
   const fieldsOf = (row: AdminServiceCard | null): ServiceDraft => ({
     bookingUrl: row?.bookingUrl ?? '', copy: row?.copy ?? defaultCopy(row, translate),
     enabled: row?.enabled ?? false, showOnHome: row?.showOnHome ?? false, photoAlignment: row?.photoAlignment ?? 'center',
-    mobilePhotoAlignment: row?.mobilePhotoAlignment ?? null,
+    mobilePhotoAlignment: row?.mobilePhotoFocus ?? row?.mobilePhotoAlignment ?? null,
   });
   const editor = useCatalogDraft(`session:${card?.id ?? 'new'}`, card, fieldsOf, readOnly, busy);
   const { fields: draft, dirty } = editor;
-  const { copy, enabled, showOnHome, photoAlignment, mobilePhotoAlignment } = draft;
+  const { copy, enabled, showOnHome, photoAlignment } = draft;
+  const { mobilePhotoAlignment, mobilePhotoFocus } = phoneCrop(draft.mobilePhotoAlignment);
   const conflictLabel = (path: string) => {
     const [group, language, field] = path.split('.');
     if (group === 'copy') return t(`admin.serviceEditor.${field === 'points' ? 'inclusions' : field}`) + ' · ' + language?.toUpperCase();
@@ -95,7 +103,7 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
   };
   const bookingUrl = draft.bookingUrl.trim() || null;
   const bookingInvalid = bookingUrl !== null && !ServiceBookingUrlSchema.safeParse(bookingUrl).success;
-  const previewCard = card ? { ...card, copy, photoAlignment, mobilePhotoAlignment } : null;
+  const previewCard = card ? { ...card, copy, photoAlignment, mobilePhotoAlignment, mobilePhotoFocus } : null;
   const [error, setError] = useState(false);
   const [success, setSuccess] = useState(false);
   const [photoSaved, setPhotoSaved] = useState(false);
@@ -141,6 +149,8 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
     }
     const changes = catalogChanges(serviceValues(fieldsOf(row)), normalized);
     if (!Object.keys(changes).length) return row;
+    // The two coordinates are one choice, even if the editor moved just one slider.
+    if (changes.mobilePhotoFocus) changes.mobilePhotoFocus = normalized.mobilePhotoFocus;
     // Materialize the bilingual fallback only when the first text field is actually edited.
     if (!row.copy && changes.copy) changes.copy = ServiceCopySchema.parse(normalized.copy);
     const patch = ServiceCardUpdateSchema.parse({ ...changes, expectedRevision: row.revision });
@@ -260,12 +270,24 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
           }}>
             {ServicePhotoAlignmentSchema.options.map((alignment) => <option key={alignment} value={alignment}>{t(`admin.serviceEditor.alignment.${alignment}`)}</option>)}
           </Select>
-          <Select label={t('admin.serviceEditor.mobileAlignment')} value={mobilePhotoAlignment ?? ''} onChange={(event) => {
-            setField('mobilePhotoAlignment', event.target.value === '' ? null : ServicePhotoAlignmentSchema.parse(event.target.value));
+          <Select label={t('admin.serviceEditor.mobileAlignment')} value={mobilePhotoFocus ? 'custom' : mobilePhotoAlignment ?? ''} onChange={(event) => {
+            const next = event.target.value;
+            setField('mobilePhotoAlignment', next === 'custom' ? { x: 50, y: 50 } : next === '' ? null : ServicePhotoAlignmentSchema.parse(next));
           }}>
             <option value="">{t('admin.serviceEditor.sameAlignment')}</option>
             {ServicePhotoAlignmentSchema.options.map((alignment) => <option key={alignment} value={alignment}>{t(`admin.serviceEditor.alignment.${alignment}`)}</option>)}
+            <option value="custom">{t('admin.serviceEditor.customFocus')}</option>
           </Select>
+          {mobilePhotoFocus ? <>
+            <p className="field__hint">{t('admin.serviceEditor.customFocusHint')}</p>
+            {(['x', 'y'] as const).map(axis => <label className="admin-service-framing__axis" key={axis}>
+              <span>{t(`admin.serviceEditor.focus_${axis}`)} · {mobilePhotoFocus[axis]} %</span>
+              <input aria-label={t(`admin.serviceEditor.focus_${axis}`)} aria-valuetext={`${mobilePhotoFocus[axis]} %`}
+                max={100} min={0} onChange={event => setField('mobilePhotoAlignment', {
+                  ...mobilePhotoFocus, [axis]: event.currentTarget.valueAsNumber,
+                })} step={1} type="range" value={mobilePhotoFocus[axis]} />
+            </label>)}
+          </> : null}
           {previewCard ? <div className="admin-service-framing__previews">
             <figure><figcaption>{t('admin.serviceEditor.desktopPreview')}</figcaption>
               <div className="admin-service-framing__default"><ServicePhoto card={previewCard} className="admin-service-editor__preview" sizes="320px" framing="desktop" immediate /></div>
