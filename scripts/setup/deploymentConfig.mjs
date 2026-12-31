@@ -79,7 +79,6 @@ if (import.meta.main) {
   } else if (process.argv[2] === 'verify') {
     const config = validateWorkflowEnvironment(root, process.env);
     const name = loadSiteProfile(config.profile, root).name;
-    if (/[\r\n]/u.test(name)) throw new Error('profileInvalid');
     if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `VITE_APP_NAME=${name}\n`);
   } else throw new Error('Unknown configuration command.');
 }

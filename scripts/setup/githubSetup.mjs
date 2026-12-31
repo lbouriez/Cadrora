@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { availableProfiles, createStudioProfile } from './siteProfile.mjs';
@@ -7,7 +7,7 @@ import { readDeployments, setupCommitMessage, validateDeployment, workflowFile }
 import { validateSavedCredentials, validateTurnstileKeys } from './instancePreflight.mjs';
 import { assertSiteTarget } from '../instances/instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
-import { planSecrets, writeSecrets } from './githubSecrets.mjs';
+import { credentialSignature, planSecrets, planSiteKey, siteKeyVariable, writeSecrets } from './githubSecrets.mjs';
 import { gitReview, publicationScope } from './gitPublication.mjs';
 import { githubFailure } from './githubDiagnostics.mjs';
 
@@ -139,7 +139,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     const desired = desiredVariables(config);
     const secrets = { CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN, ADMIN_SECRET_HASH: credentials.adminHash,
       AUTH_PEPPER: credentials.authPepper, TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY };
-    return { desired, secrets, signature: createHash('sha256').update(JSON.stringify({ desired, secrets })).digest('hex') };
+    return { desired, secrets, signature: credentialSignature(desired, secrets) };
   }
   function settings(config) {
     config = validateDeployment(config);
@@ -147,8 +147,10 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     const credentials = credentialSettings(config);
     const path = 'repos/' + config.repository + '/environments/' + config.environment;
     const plan = planSecrets(state, credentials, inventory(path, 'secrets'));
+    const siteKey = planSiteKey(state, credentials, inventory(path, 'variables'));
     if (state.fingerprints) save();
-    return { changed: credentials.signature !== state.secretSignature || Boolean(state.refreshRequired), keys: plan.changed };
+    return { changed: credentials.signature !== state.secretSignature || Boolean(state.refreshRequired) || siteKey.changed,
+      keys: siteKey.changed ? [...plan.changed, siteKeyVariable] : plan.changed };
   }
   function checkPolicy(base, environmentPath, config, policy) {
     if (policy === null) return; // GitHub explicitly allows all branches.
@@ -171,7 +173,8 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     const environmentPath = `${base}/environments/${config.environment}`;
     const existing = api(environmentPath, 'GET', undefined, true);
     if (existing) checkPolicy(base, environmentPath, config, existing.deployment_branch_policy);
-    const variables = existing ? inventory(environmentPath, 'variables') : [];
+    const readVariables = () => inventory(environmentPath, 'variables');
+    const variables = existing ? readVariables() : [];
     const read = () => inventory(environmentPath, 'secrets');
     const secretList = existing ? read() : [];
     const oldVariables = Object.fromEntries(variables.map((item) => [item.name, item.value]));
@@ -193,6 +196,7 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     const credentials = credentialSettings(config);
     const { signature } = credentials;
     planSecrets(state, credentials, secretList);
+    planSiteKey(state, credentials, variables);
     const permissions = api(base + '/actions/permissions');
     if (typeof permissions?.enabled !== 'boolean') throw new Error('githubPermissions');
     if (!existing) {
@@ -206,15 +210,24 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     // partial configuration still knows that a new publication is required.
     if (state.pushedCommit && state.secretSignature !== signature) state.refreshRequired = true;
     state.configuringSignature = signature; save();
+    const setVariable = (name, value) => gh('variable', 'set', name, '--repo', config.repository, '--env', config.environment, '--body', value);
     for (const [name, value] of Object.entries(desired)) {
-      if (oldVariables[name] !== value) {
-        gh('variable', 'set', name, '--repo', config.repository, '--env', config.environment, '--body', value);
+      if (name !== siteKeyVariable && oldVariables[name] !== value) {
+        setVariable(name, value);
         complete('variable/' + name);
       }
     }
+    const siteKey = planSiteKey(state, credentials, readVariables());
+    if (siteKey.changed) {
+      state.pendingSiteKey = siteKey.requested;
+      save();
+      setVariable(siteKeyVariable, desired[siteKeyVariable]);
+      if (planSiteKey(state, credentials, readVariables()).changed) throw new Error('githubSettingsUnverified');
+      complete('variable/' + siteKeyVariable);
+    }
     writeSecrets({ state, credentials, list: secretList, read, save, complete,
       write: (name, value) => command(ghPath, ['secret', 'set', name, '--repo', config.repository, '--env', config.environment], value) });
-    const checkedVariables = inventory(environmentPath, 'variables');
+    const checkedVariables = readVariables();
     if (Object.entries(desired).some(([name, value]) => !checkedVariables.some((item) => item.name === name && item.value === value))) {
       throw new Error('githubSettingsUnverified');
     }

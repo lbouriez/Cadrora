@@ -29,7 +29,7 @@ $script:installFailures = 0
 $script:installFailureCode = -4082
 $script:turnstileSecret = 'private-turnstile'
 $script:deploymentId = '11111111-1111-1111-1111-111111111111'
-$script:domainFixture = [pscustomobject]@{ id = ('d' * 38); hostname = 'photos.example.com'; service = 'cadrora-test-studio'; enabled = $true }
+$script:domainFixture = [pscustomobject]@{ id = ('d' * 38); hostname = 'photos.example.com'; service = 'cadrora-test-studio'; zone_id = 'zone'; enabled = $true }
 $script:failCommand = ''
 $script:failOnce = $false
 $script:websiteReady = $true
@@ -81,7 +81,7 @@ function Invoke-RestMethod {
     $zones = @()
     if ($Uri -match 'name=example.com&') {
         $status = if ($script:zoneStates.Count) { $script:zoneStates.Dequeue() } else { 'active' }
-        $zones = @([pscustomobject]@{ name = 'example.com'; account = [pscustomobject]@{ id = ('a' * 32) }; status = $status })
+        $zones = @([pscustomobject]@{ name = 'example.com'; id = 'zone'; account = [pscustomobject]@{ id = ('a' * 32) }; status = $status })
     }
     return [pscustomobject]@{ success = $true; result = $zones }
 }

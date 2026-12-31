@@ -27,10 +27,12 @@ function publish(scenario) {
     CADRORA_INSTANCE: 'fixture', CADRORA_HOSTNAME: 'photos.example.org', CADRORA_SITE: 'studio',
     CADRORA_FACE_SEARCH: String(scenario === 'download'), VITE_TURNSTILE_SITE_KEY: 'public', SCENARIO: scenario };
   if (scenario === 'legacy') delete env.CADRORA_FACE_SEARCH;
+  if (scenario === 'missing-attempt') delete env.GITHUB_RUN_ATTEMPT;
   const run = (name, ...args) => spawnSync(process.execPath,
     ['--import', new URL('../../../tests/fixtures/instances/offlineCloudflare.mjs', import.meta.url).href,
       'scripts/instances/' + name + '.mjs', ...args], { cwd: root, encoding: 'utf8', env, timeout: 20_000 });
   const preparation = run('artifact');
+  if (scenario === 'missing-attempt') return preparation;
   expect(preparation.status, preparation.stderr).toBe(0);
   if (scenario === 'tamper') write('dist/client/index.html', 'changed after tests');
   Object.assign(env, { CADRORA_VERIFIED_ARTIFACT: readFileSync(join(root, 'output'), 'utf8').trim().split('=')[1],
@@ -54,7 +56,12 @@ describe.skipIf(process.platform === 'win32')('isolated CLI and offline Cloudfla
     });
     expect(readFileSync(join(result.root, 'summary'), 'utf8')).toContain('Worker version');
   }, 40_000);
-  it.each(['credentials', 'download', 'legacy', 'tamper', 'stale', 'version'])('refuses %s and never reports success', (scenario) => {
+  it('refuses to prepare a GitHub release without its attempt', () => {
+    const result = publish('missing-attempt');
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('run ID and attempt');
+  });
+  it.each(['credentials', 'download', 'legacy', 'tamper', 'stale', 'version', 'attempt'])('refuses %s and never reports success', (scenario) => {
     const result = publish(scenario);
     expect(result.status, result.stderr).toBe(2);
     expect(existsSync(result.receipt)).toBe(false);
@@ -62,6 +69,9 @@ describe.skipIf(process.platform === 'win32')('isolated CLI and offline Cloudfla
     if (scenario === 'legacy') expect(result.stderr).toContain('CADRORA_FACE_SEARCH=false');
     if (scenario === 'download') expect(result.stdout).toContain('offline download');
     if (scenario === 'stale') expect(result.stderr).toContain('not serving');
-    if (scenario === 'version') expect(result.stdout).not.toContain('offline write records');
+    if (['version', 'attempt'].includes(scenario)) {
+      expect(result.stderr).toContain('verified artifact');
+      expect(result.stdout).not.toContain('offline write records');
+    }
   }, 40_000);
 });

@@ -41,24 +41,40 @@ async function requireUnusedDNS(auth, zone, hostname) {
   }
 }
 
-export async function inspectHostname(auth, hostname, worker) {
-  const zone = await verifyAccountZone({ ...auth, hostname });
+async function activeDomainId(auth, hostname, worker, zoneId) {
+  const prefix = 'accounts/' + auth.accountId + '/workers/domains';
   const query = new URLSearchParams({ hostname });
-  const domains = await completeList(auth, 'accounts/' + auth.accountId + '/workers/domains?' + query, 'Custom Domain check');
-  const current = domains[0];
-  if (domains.length && (domains.length !== 1 || current?.hostname !== hostname
-    || current.zone_id !== zone.zoneId || current.service !== worker || current.enabled !== true
-    || (current.environment !== undefined && current.environment !== 'production')
-    || typeof current.id !== 'string' || !current.id.trim())) {
+  const domains = await completeList(auth, prefix + '?' + query, 'Custom Domain check');
+  if (!domains.length) return null;
+  const [current] = domains;
+  const matches = (domain) => domain?.hostname === hostname && domain.zone_id === zoneId
+    && domain.service === worker && (domain.environment === undefined || domain.environment === 'production');
+  if (domains.length !== 1 || !matches(current) || typeof current.id !== 'string'
+    || !current.id.trim() || /^\.{1,2}$/u.test(current.id)) {
     throw new Error('Custom Domain conflict or unknown assignment for ' + hostname + '. No reassignment is allowed.');
   }
+  // The public SinglePage domain schema does not guarantee an enabled flag.
+  // Wrangler reads a single record by its opaque ID. Never substitute a
+  // service-filtered search, which could hide a competing assignment.
+  const record = current.enabled === undefined
+    ? (await cloudflareJson(auth, prefix + '/records/' + encodeURIComponent(current.id), 'Custom Domain record')).result
+    : current;
+  if (!matches(record) || record.id !== current.id || record.enabled !== true) {
+    throw new Error('Custom Domain is inactive or its identity could not be confirmed.');
+  }
+  return current.id;
+}
+
+export async function inspectHostname(auth, hostname, worker) {
+  const zone = await verifyAccountZone({ ...auth, hostname });
+  const domainId = await activeDomainId(auth, hostname, worker, zone.zoneId);
   const routes = await completeList(auth, 'zones/' + zone.zoneId + '/workers/routes', 'Worker Route check');
   if (routes.some((route) => routeCoversHost(route?.pattern, hostname))) {
     throw new Error('An existing Worker Route covers ' + hostname + '. Review the routing before continuing.');
   }
   // Bound Custom Domains have Cloudflare-managed DNS. They require no PUT.
-  if (!current) await requireUnusedDNS(auth, zone, hostname);
-  return { ...zone, hostname, worker, domainId: current?.id ?? null };
+  if (!domainId) await requireUnusedDNS(auth, zone, hostname);
+  return { ...zone, hostname, worker, domainId };
 }
 
 export async function revalidateHostname(auth, expected) {

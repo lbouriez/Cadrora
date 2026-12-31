@@ -40,7 +40,24 @@ $cloud.Turnstile.Dispose()
 if ($script:reads -ne 2 -or $script:asked -ne 1) { throw 'Expected one temporary user token' }
 if ((Get-SetupTokenUrl $cloud.Account) -ne "https://dash.cloudflare.com/$($cloud.Account)/settings/api-tokens") { throw 'Unexpected token page' }
 if ((Get-SetupText 'tokenStep') -notmatch 'Workers Admin' -or (Get-SetupText 'maintenanceTokenStep') -notmatch 'Editor') { throw 'Missing roles' }
-$script:receiptMessage = "Cadrora studio $('a' * 40) $('b' * 64) 41.1"
+$script:receiptMessage = "studio $('a' * 40) 41.1"
+$script:liveTag = 'c' * 32
+$cloud.ZoneId = 'zone'
+$script:summary = @{ id = 'domain'; hostname = 'photos.example.com'; service = 'cadrora-studio'; zone_id = 'zone'; environment = 'production' }
+$script:record = $script:summary.Clone()
+$script:record.enabled = $true
+$script:info = @{ page = 1; total_count = 1; total_pages = 1; count = 1 }
+$empty = @{ ok = $true; result = @(); info = @{ page = 1; total_count = 0; total_pages = 0; count = 0; cursor = $null } }
+if (-not (Test-SetupProofPage $empty $empty.result -AllowEmpty)) { throw 'Rejected a valid empty account zone search' }
+$empty.info.cursors = @{ after = 'more' }
+if (Test-SetupProofPage $empty $empty.result -AllowEmpty) { throw 'Accepted an incomplete account zone search' }
+function Invoke-WebRequest {
+    param([string]$Uri, [switch]$UseBasicParsing, $TimeoutSec, $MaximumRedirection, $Headers, $ErrorAction)
+    if ($Uri -cne "https://photos.example.com/cadrora-release.json?release=$('c' * 32)" -or
+        $MaximumRedirection -ne 0 -or $Headers.ContainsKey('Authorization')) { throw 'Unexpected marker request' }
+    return @{ StatusCode = 200; Headers = @{ 'Content-Type' = 'application/json; charset=utf-8' }
+        Content = [Text.Encoding]::UTF8.GetBytes((@{ release = $script:liveTag } | ConvertTo-Json)) }
+}
 function Invoke-SetupCloudflareRead {
     param($Path, $Token)
     $version = '11111111-1111-1111-1111-111111111111'
@@ -53,13 +70,35 @@ function Invoke-SetupCloudflareRead {
             'workers/tag' = 'c' * 32; 'workers/message' = $script:receiptMessage
         } } }
     }
-    if ($Path -like '*/domains?*') {
-        return @{ ok = $true; result = @(@{ id = 'domain'; hostname = 'photos.example.com'; service = 'cadrora-studio'; enabled = $true }) }
+    if ($Path -ceq "accounts/$($cloud.Account)/workers/domains?hostname=photos.example.com") {
+        return @{ ok = $true; result = @([pscustomobject]$script:summary); info = $script:info }
+    }
+    if ($Path -ceq "accounts/$($cloud.Account)/workers/domains/records/domain") {
+        return @{ ok = $true; result = [pscustomobject]$script:record }
     }
     throw 'Unexpected operation'
 }
 $expected = @{ verifiedArtifact = $true; commit = 'a' * 40; runId = 41; runAttempt = 1 }
 if (-not (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected)) { throw 'Expected a matching version' }
+foreach ($field in @('id', 'zone_id', 'service', 'environment', 'hostname', 'enabled')) {
+    $old = $script:record[$field]
+    $script:record[$field] = 'unexpected'
+    if (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected) { throw "Accepted a changed domain $field" }
+    $script:record[$field] = $old
+}
+$script:info.total_pages = 2
+if (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected) { throw 'Accepted a partial domain list' }
+$script:info.total_pages = 1
+$cloud.ZoneId = 'different-zone'
+if (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected) { throw 'Accepted a domain from a different zone' }
+$cloud.ZoneId = 'zone'
+$script:summary.enabled = $false
+if (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected) { throw 'Replaced explicit disabled state' }
+$script:summary.Remove('enabled')
+if (-not (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected)) { throw 'Recovery did not recheck the domain record' }
+$script:liveTag = 'd' * 32
+if (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected) { throw 'Accepted a different HTTPS release' }
+$script:liveTag = 'c' * 32
 $expected.runAttempt = 2
 if (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected) { throw 'Accepted a version from a previous attempt' }
 # Job links may only point to the reviewed repository, even for a matrix.

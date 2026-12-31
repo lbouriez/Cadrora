@@ -4,12 +4,21 @@ import { resolve } from 'node:path';
 
 const sitePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
+// The same name becomes one VITE_APP_NAME line in GitHub's environment file.
+// Validate hand-edited profiles before the installer configures the fork.
+export function assertProfileName(name) {
+  if (typeof name !== 'string' || !name.trim() || [...name].some((character) => character.codePointAt(0) < 32)) {
+    throw new Error('profileNameInvalid');
+  }
+}
+
 export function loadSiteProfile(siteId, workspace = process.cwd()) {
   if (!sitePattern.test(siteId)) throw new Error(`Invalid CADRORA_SITE: ${siteId}`);
   const path = resolve(workspace, 'sites', siteId, 'profile.json');
   if (!existsSync(path)) throw new Error(`Unknown CADRORA_SITE: ${siteId}`);
   const profile = JSON.parse(readFileSync(path, 'utf8'));
-  if (profile.id !== siteId || typeof profile.name !== 'string' || !profile.name ||
+  assertProfileName(profile.name);
+  if (profile.id !== siteId ||
       typeof profile.document?.description !== 'string' || !profile.document.description) {
     throw new Error(`Invalid site profile: ${siteId}`);
   }

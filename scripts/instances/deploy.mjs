@@ -128,6 +128,7 @@ try {
     await prepareArtifact(workspace, target, site, plan.faces);
   }
   const release = await verifyArtifact(workspace, target, site, plan.faces);
+  const message = releaseMessage(release);
   if (plan.faces) setupProgress('models');
   const prepared = await prepareModels(auth, plan, () => run(process.execPath, ['scripts/models/download.mjs'], { env: buildEnv }));
   await revalidateHostname(auth, host);
@@ -178,14 +179,15 @@ try {
     TURNSTILE_SECRET_KEY: turnstileSecret });
   try {
     wrangler(['deploy', '--config', configPath, '--secrets-file', secrets.secretsPath,
-      '--tag', release.id, '--message', releaseMessage(release), '--env=']);
+      '--tag', release.id, '--message', message, '--env=']);
   } finally {
     await secrets.cleanup();
   }
   const version = await activeVersion(auth, names.worker, release);
   const bound = await attachHostname(auth, host);
   await verifyServing(release);
-  if ((await activeVersion(auth, names.worker, release)).deploymentId !== version.deploymentId) {
+  const current = await activeVersion(auth, names.worker, release);
+  if (current.deploymentId !== version.deploymentId || current.versionId !== version.versionId) {
     throw new Error('The active deployment changed during HTTPS verification.');
   }
   const receipt = { ...release, ...version, domainId: bound.domainId };

@@ -1,19 +1,27 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import { cloudflareJson } from './cloudflare.mjs';
+import { cloudflareJson, requireCompleteList } from './cloudflare.mjs';
+import { instanceResourceNames } from './instanceConfig.mjs';
 
 const idPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/iu;
 export function releaseMessage(release) {
-  return ['Cadrora', release.instance, release.commit ?? 'archive', release.digest,
+  // Cloudflare truncates workers/message at 100 bytes. The full artifact
+  // digest stays in the receipt and contributes to the opaque workers/tag.
+  const message = [release.instance, release.commit ?? 'archive',
     (release.run ?? 'local') + '.' + (release.attempt ?? '1')].join(' ');
+  if (Buffer.byteLength(message) > 100) throw new Error('Worker version message exceeds 100 bytes.');
+  return message;
 }
 
 export async function activeVersion(auth, worker, release) {
+  if (worker !== instanceResourceNames(release.instance).worker) throw new Error('Unexpected Worker target.');
   const prefix = 'accounts/' + auth.accountId + '/workers/scripts/' + worker;
-  const { result } = await cloudflareJson(auth, prefix + '/deployments', 'Active Worker deployment');
-  const deployment = result?.deployments?.[0];
+  const { result, result_info: info } = await cloudflareJson(auth, prefix + '/deployments', 'Active Worker deployment');
+  // The first deployment serves traffic. A later history entry cannot prove it.
+  const [deployment] = requireCompleteList(result?.deployments, info, 'Active Worker deployment');
   const active = deployment?.versions?.[0];
-  if (!idPattern.test(deployment?.id) || !Array.isArray(deployment.versions) || deployment.versions.length !== 1
-    || active?.percentage !== 100 || !idPattern.test(active.version_id)) {
+  if (typeof deployment?.id !== 'string' || !idPattern.test(deployment.id)
+    || !Array.isArray(deployment.versions) || deployment.versions.length !== 1
+    || active?.percentage !== 100 || typeof active.version_id !== 'string' || !idPattern.test(active.version_id)) {
     throw new Error('Unknown or split Worker deployment. Check active versions.');
   }
   const { result: version } = await cloudflareJson(auth, prefix + '/versions/' + active.version_id, 'Worker version');

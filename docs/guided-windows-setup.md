@@ -38,7 +38,9 @@ The assistant guides you through creating the Cloudflare API token and Turnstile
 3. Offers a new profile copied from `studio`, or an existing personal profile.
    The upstream `cadrora` and `atelier-giulia` examples are not adopted as customer
    targets. New profiles have bilingual copy, a shared editorial layout, semantic
-   theme tokens, a guarded settings seed and a customization README.
+   theme tokens, a guarded settings seed and a customization README. Keep the
+   name in `profile.json` on one line. The installer checks this even for
+   hand-edited profiles before writing to GitHub.
 4. Opens the Cloudflare account/domain, API-token, R2 and Turnstile pages with
    instructions. It checks the active zone, permissions and widget before continuing.
    Use the [Cloudflare permissions table](deployment-advanced.md#cloudflare-permissions).
@@ -184,6 +186,15 @@ After the current run finishes, the assistant checks each local key separately
 against its saved fingerprint and each GitHub timestamp against its receipt.
 A token change sends only that token. A concurrent change, missing secret,
 unconfirmed write or administrator credential change needs an owner review.
+
+The assistant also reads the public `VITE_TURNSTILE_SITE_KEY` variable before
+changing any credentials. If this key was removed or changed in GitHub,
+review the site's environment and restore the last confirmed public key.
+To change widgets, enter the matching public and private keys together
+during Turnstile recovery. After Cloudflare verifies the widget, review the
+update and confirm the hostname. If the public key write was interrupted,
+the assistant checks the saved request against the current value and
+continues from the first unconfirmed change.
 
 Each successful write gets its own checkpoint. An approved update starts a
 fresh workflow for the selected environment at the current synchronized

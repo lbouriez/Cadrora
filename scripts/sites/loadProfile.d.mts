@@ -8,6 +8,7 @@ export interface SiteManifest {
   deployment?: { instance: string; hostname: string; initialSettingsSql?: string };
 }
 
+export function assertProfileName(name: unknown): asserts name is string;
 export function loadSiteProfile(siteId: string, workspace?: string): SiteManifest;
 export function listSiteProfiles(workspace?: string): SiteManifest[];
 

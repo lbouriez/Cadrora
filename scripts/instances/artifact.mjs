@@ -37,6 +37,10 @@ function buildId(root, environment) {
   if (environment.GITHUB_ACTIONS === 'true' && (!/^[a-f0-9]{40}$/u.test(commit) || environment.GITHUB_SHA !== commit)) {
     throw new Error('Release commit does not match the checked-out revision.');
   }
+  if (environment.GITHUB_ACTIONS === 'true' && ![environment.GITHUB_RUN_ID, environment.GITHUB_RUN_ATTEMPT]
+    .every((value) => /^[1-9][0-9]*$/u.test(value))) {
+    throw new Error('A GitHub release requires a run ID and attempt.');
+  }
   return { commit, run: environment.GITHUB_RUN_ID || null, attempt: environment.GITHUB_RUN_ATTEMPT || null };
 }
 

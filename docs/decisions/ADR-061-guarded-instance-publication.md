@@ -15,6 +15,14 @@ exact Custom Domain before writes. An unbound name also requires clear DNS,
 including possible wildcard web records. A bound name must already match the
 intended service, zone and immutable domain ID throughout deployment.
 
+List Custom Domains by exact hostname across services. The Cloudflare SDK
+defines this response as a single list whose entries can omit `enabled`.
+When that field is absent, follow Wrangler's read of
+`/workers/domains/records/<id>` with the listed ID. Require a single active
+record for the same ID, hostname, Worker and zone. A nonproduction environment,
+explicitly disabled domain, incomplete list or conflicting detail stops the
+operation. Windows checks the same evidence when resuming publication.
+
 Only an unbound name with an add-only plan can receive the Worker. The API
 request uses the pinned Wrangler protocol with scope, origin and DNS overrides
 all false. A conflicting or uncertain result stops publication and requires a
@@ -60,6 +68,12 @@ checkpoint each confirmed write. GitHub exposes metadata only. A concurrent
 change within the same timestamp resolution cannot be distinguished and a
 lost write receipt requires review whenever the timestamp changes.
 
+The public Turnstile variable is readable. Save its last acknowledged
+fingerprint and the intended replacement before writing to GitHub. During
+recovery, accept only the confirmed value or the exact pending replacement.
+A missing or contradictory key blocks token rotation before any GitHub write.
+For older checkpoints, first reconcile the original local and remote values.
+
 Use a fresh dispatch for an approved key update on the current synchronized
 commit. Persist a unique request ID before posting. Correlate the run,
 environment and matching publication job instead of assuming a SHA identifies
@@ -104,5 +118,11 @@ run, attempt and artifact digest. Publish only this opaque ID in a static
 marker excluded from the tree digest to avoid circularity. Verify the marker
 separately before each publication. Compare its live HTTPS response and the
 single active Cloudflare version's tag and message, then retain a receipt.
+Cloudflare truncates `workers/message` at 100 bytes. Store the instance,
+full commit and run attempt as `<instance> <commit> <run>.<attempt>` and
+check the byte count before provisioning. The full SHA-256 stays in the
+receipt and job summary. The opaque `workers/tag` binds that digest to the
+target and run. On resume, PowerShell checks the exact message and compares
+the active tag with the public HTTPS marker.
 A local source archive without Git is identified by its artifact digest.
 This proves release consistency, not trustworthiness of the fork or code.

@@ -283,8 +283,13 @@ function Invoke-SetupCloudflareRead {
         $headers.Authorization = 'Bearer ' + [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
         # GET only. Do not print provider exceptions: they can contain request details.
         $body = Invoke-RestMethod -Uri "https://api.cloudflare.com/client/v4/$Path" -Method Get -Headers $headers -TimeoutSec 20 -ErrorAction Stop
-        if ($body.success -ne $true) { return @{ ok = $false; message = 'providerUnavailable' } }
-        return @{ ok = $true; result = $body.result }
+        if ($body.success -isnot [bool] -or -not $body.success -or
+            ($body.PSObject.Properties.Name -contains 'errors' -and ($body.errors -isnot [array] -or $body.errors.Count))) {
+            return @{ ok = $false; message = 'providerUnavailable' }
+        }
+        $read = @{ ok = $true; result = $body.result }
+        if ($body.PSObject.Properties.Name -contains 'result_info') { $read.info = ConvertTo-SetupMap $body.result_info }
+        return $read
     } catch {
         $status = 0
         if ($_.Exception.PSObject.Properties.Name -contains 'Response' -and $_.Exception.Response) {
@@ -347,7 +352,8 @@ function Test-SetupCloudflareStep {
         $zoneName = $parts[$offset..($parts.Length - 1)] -join '.'
         $response = Invoke-SetupCloudflareRead "zones?account.id=$($Cloud.Account)&name=$zoneName&match=all" $Cloud.Token
         if (-not $response.ok) { return $response }
-        if ($response.result -isnot [array]) { return @{ ok = $false; message = 'providerUnavailable' } }
+        if ($response.result -isnot [array] -or $response.result.Count -gt 1 -or
+            -not (Test-SetupProofPage $response $response.result -AllowEmpty)) { return @{ ok = $false; message = 'providerUnavailable' } }
         foreach ($zone in $response.result) {
             if ($null -eq $zone -or $zone.PSObject.Properties.Name -notcontains 'name' -or
                 $zone.PSObject.Properties.Name -notcontains 'account' -or $zone.PSObject.Properties.Name -notcontains 'status' -or
@@ -356,8 +362,12 @@ function Test-SetupCloudflareStep {
             }
             if ($zone.name -eq $zoneName -and $zone.account.id -eq $Cloud.Account) {
                 if ($zone.status -ne 'active') { return @{ ok = $false; message = 'domainPending' } }
+                if ($zone.PSObject.Properties.Name -notcontains 'id' -or $zone.id -isnot [string] -or
+                    [string]::IsNullOrWhiteSpace($zone.id)) { return @{ ok = $false; message = 'providerUnavailable' } }
+                $Cloud.ZoneId = $zone.id
                 return @{ ok = $true }
             }
+            return @{ ok = $false; message = 'providerUnavailable' }
         }
     }
     return @{ ok = $false; message = 'domainMissing' }
@@ -509,23 +519,102 @@ function Confirm-SetupDependencies {
     }
 }
 
+function Test-SetupProofPage {
+    param([hashtable]$Response, $Items, [switch]$AllowEmpty)
+    if (-not $Response.ok -or $Items -isnot [array] -or (-not $AllowEmpty -and $Items.Count -lt 1)) { return $false }
+    if (-not $Response.ContainsKey('info')) { return $true }
+    $info = $Response.info
+    if ($info -isnot [hashtable]) { return $false }
+    foreach ($key in @('page', 'total_pages', 'count', 'total_count', 'per_page')) {
+        if (-not $info.ContainsKey($key)) { continue }
+        $value = $info[$key]
+        if ($value -isnot [int] -and $value -isnot [long]) { return $false }
+        if ($key -in @('page', 'total_pages') -and $value -ne 1 -and ($value -ne 0 -or $Items.Count)) { return $false }
+        if ($key -in @('count', 'total_count') -and $value -ne $Items.Count) { return $false }
+        if ($key -eq 'per_page' -and $value -lt $Items.Count) { return $false }
+    }
+    if ($info.ContainsKey('is_truncated') -and ($info.is_truncated -isnot [bool] -or $info.is_truncated)) { return $false }
+    $cursors = @{}
+    if ($info.ContainsKey('cursors')) {
+        if ($info.cursors -isnot [hashtable]) { return $false }
+        $cursors = $info.cursors
+    }
+    foreach ($cursor in @($info['cursor'], $cursors['after'], $cursors['before'])) {
+        if ($null -ne $cursor -and ($cursor -isnot [string] -or $cursor.Length)) { return $false }
+    }
+    return $true
+}
+
+function Get-SetupDomainProof {
+    param([hashtable]$Cloud, [string]$Hostname, [string]$Instance)
+    $prefix = "accounts/$($Cloud.Account)/workers/domains"
+    $domains = Invoke-SetupCloudflareRead "${prefix}?hostname=$Hostname" $Cloud.Token
+    if (-not $domains.ok -or -not (Test-SetupProofPage $domains $domains.result) -or $domains.result.Count -ne 1) { return '' }
+    $domain = ConvertTo-SetupMap ($domains.result[0])
+    if ($domain.id -isnot [string] -or [string]::IsNullOrWhiteSpace($domain.id) -or $domain.id -in @('.', '..') -or
+        $domain.zone_id -isnot [string] -or [string]::IsNullOrWhiteSpace($domain.zone_id) -or
+        ($Cloud.ContainsKey('ZoneId') -and $domain.zone_id -cne $Cloud.ZoneId)) { return '' }
+    $id = $domain.id
+    $zone = $domain.zone_id
+    # The public domain summary can omit enabled. As in domain.mjs, read
+    # only that exact record and require the same identity on both reads.
+    for ($request = 0; $request -lt 2; $request++) {
+        if ($domain -isnot [hashtable] -or $domain.id -isnot [string] -or $domain.id -cne $id -or
+            $domain.zone_id -isnot [string] -or $domain.zone_id -cne $zone -or
+            $domain.hostname -isnot [string] -or $domain.hostname -cne $Hostname -or
+            $domain.service -isnot [string] -or $domain.service -cne "cadrora-$Instance" -or
+            ($domain.ContainsKey('environment') -and ($domain.environment -isnot [string] -or $domain.environment -cne 'production'))) { return '' }
+        if ($domain.ContainsKey('enabled')) {
+            if ($domain.enabled -is [bool] -and $domain.enabled) { return $id }
+            return ''
+        }
+        if ($request -eq 1) { return '' }
+        $detail = Invoke-SetupCloudflareRead "$prefix/records/$([Uri]::EscapeDataString($id))" $Cloud.Token
+        if (-not $detail.ok) { return '' }
+        $domain = ConvertTo-SetupMap $detail.result
+    }
+    return ''
+}
+
+function Test-SetupReleaseMarker {
+    param([string]$Hostname, [string]$Tag)
+    if ($Hostname -cnotmatch '^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z' -or
+        $Tag -cnotmatch '^[a-f0-9]{32}\z') { return $false }
+    $protocol = [Net.ServicePointManager]::SecurityProtocol
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = $protocol -bor [Net.SecurityProtocolType]::Tls12
+        $page = Invoke-WebRequest -Uri "https://$Hostname/cadrora-release.json?release=$Tag" -UseBasicParsing -TimeoutSec 20 -MaximumRedirection 0 -Headers @{ 'Cache-Control' = 'no-cache' } -ErrorAction Stop
+        if ($page.StatusCode -ne 200 -or $page.Headers['Content-Type'] -notmatch '^application/json(?:;|$)' -or
+            $page.Content.Length -ge 1024) { return $false }
+        $json = if ($page.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($page.Content) } else { $page.Content }
+        $marker = $json | ConvertFrom-Json
+        return $marker.release -is [string] -and $marker.release -ceq $Tag
+    } catch { return $false }
+    finally { [Net.ServicePointManager]::SecurityProtocol = $protocol }
+}
+
 function Get-SetupDeploymentProof {
     param([hashtable]$Cloud, [string]$Hostname, [string]$Instance, [hashtable]$Run = @{})
     $prefix = "accounts/$($Cloud.Account)/workers"
     $deployment = Invoke-SetupCloudflareRead "$prefix/scripts/cadrora-$Instance/deployments" $Cloud.Token
     if (-not $deployment.ok) { return '' }
     try {
+        if (-not (Test-SetupProofPage $deployment $deployment.result.deployments)) { return '' }
+        $expectedDomain = ''
         $latest = $deployment.result.deployments[0]
-        if ($latest.id -cnotmatch '^[a-f0-9-]{36}$') { return '' }
+        $uuid = '^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\z'
+        if ($latest.id -isnot [string] -or $latest.id -cnotmatch $uuid) { return '' }
         if ($Run.ContainsKey('verifiedArtifact') -and $Run.verifiedArtifact) {
-            if ($latest.versions.Count -ne 1 -or $latest.versions[0].percentage -ne 100) { return '' }
+            if ($latest.versions -isnot [array] -or $latest.versions.Count -ne 1 -or $latest.versions[0].percentage -ne 100) { return '' }
             $versionId = $latest.versions[0].version_id
-            if ($versionId -cnotmatch '^[a-f0-9-]{36}$') { return '' }
+            if ($versionId -isnot [string] -or $versionId -cnotmatch $uuid) { return '' }
             $version = Invoke-SetupCloudflareRead "$prefix/scripts/cadrora-$Instance/versions/$versionId" $Cloud.Token
-            if (-not $version.ok -or $version.result.id -ne $versionId) { return '' }
+            if (-not $version.ok -or $version.result.id -cne $versionId) { return '' }
             $annotations = $version.result.annotations
-            $message = '^Cadrora ' + [regex]::Escape($Instance + ' ' + $Run.commit) + ' [a-f0-9]{64} ' + [regex]::Escape("$($Run.runId).$($Run.runAttempt)") + '$'
-            if ($annotations.'workers/tag' -cnotmatch '^[a-f0-9]{32}$' -or $annotations.'workers/message' -cnotmatch $message) { return '' }
+            # Keep the wire format in sync with releaseProof.mjs. Cloudflare truncates the message at 100 bytes.
+            $message = "$Instance $($Run.commit) $($Run.runId).$($Run.runAttempt)"
+            if ($annotations.'workers/message' -isnot [string] -or $annotations.'workers/message' -cne $message -or
+                $annotations.'workers/tag' -isnot [string] -or -not (Test-SetupReleaseMarker $Hostname $annotations.'workers/tag')) { return '' }
         } elseif (-not $Run.Count -and $script:SetupSession) {
             $receiptPath = Join-Path (Split-Path $script:SetupSession.Path) 'release.json'
             if (Test-Path -LiteralPath $receiptPath) {
@@ -533,19 +622,16 @@ function Get-SetupDeploymentProof {
                 if ($receipt.hostname -ne $Hostname -or $receipt.instance -ne $Instance) { return '' }
                 $prior = $script:SetupSession.State.publication
                 if ($receipt.deploymentId -ne $latest.id -and (-not $prior.ContainsKey('proof') -or -not $prior.proof)) { return '' }
-                if ($receipt.deploymentId -eq $latest.id -and ($latest.versions.Count -ne 1 -or
-                    $latest.versions[0].version_id -ne $receipt.versionId -or $latest.versions[0].percentage -ne 100)) { return '' }
+                if ($receipt.deploymentId -eq $latest.id) {
+                    if ($latest.versions.Count -ne 1 -or $latest.versions[0].version_id -ne $receipt.versionId -or
+                        $latest.versions[0].percentage -ne 100 -or $receipt.domainId -isnot [string] -or
+                        [string]::IsNullOrWhiteSpace($receipt.domainId)) { return '' }
+                    $expectedDomain = $receipt.domainId
+                }
             }
         }
-        $domains = Invoke-SetupCloudflareRead "$prefix/domains?hostname=$Hostname&service=cadrora-$Instance" $Cloud.Token
-        if (-not $domains.ok -or $domains.result -isnot [array]) { return '' }
-        foreach ($domain in $domains.result) {
-            if ($domain.hostname -eq $Hostname -and $domain.service -eq "cadrora-$Instance" -and $domain.enabled -eq $true -and
-                $domain.id -is [string] -and -not [string]::IsNullOrWhiteSpace($domain.id)) {
-                # Cloudflare defines domain IDs as opaque strings, not UUIDs.
-                return "$($latest.id)|$($domain.id)"
-            }
-        }
+        $domainId = Get-SetupDomainProof $Cloud $Hostname $Instance
+        if ($domainId -and (-not $expectedDomain -or $domainId -ceq $expectedDomain)) { return "$($latest.id)|$domainId" }
     } catch { return '' }
     return ''
 }
