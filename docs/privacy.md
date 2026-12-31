@@ -9,6 +9,7 @@ This document describes the current implementation. It is not legal advice, a pr
 | Public website profile | Studio name, email, telephone, address, service area, enabled services, map centre/radius, and optional GA4 ID are public D1 site settings with optional compiled `VITE_*` fallbacks. The official opt-in showcase seeds fictional contact values into D1; the client has no hardcoded contact coordinates. |
 | Event metadata | D1 stores title, description, time, timezone, visibility, access settings, and publication state. |
 | Gallery media | Derived variants are stored in private R2 and served only after Worker authorization. If an import opts to keep originals, the unchanged source file is also stored in private R2. |
+| Local import recovery | The photographer’s browser temporarily keeps source files in IndexedDB, including any private metadata, even when remote original delivery is off. Each successful photo checkpoint removes its local source. Completion or confirmed cancellation clears the batch on this device. An interruption can leave unfinished sources until the owner resumes, cancels or clears the local recovery copy. |
 | Source metadata | The browser retains a normalized capture instant from JPEG `DateTimeOriginal` and optional `OffsetTimeOriginal` as a D1 field. Pixel re-encoding strips EXIF/XMP, including GPS, serial, and comments, from derived variants. An opted-in original retains all source metadata and may be downloaded by visitors when the gallery allows downloads and originals. |
 | Event passwords | D1 stores a domain-separated HMAC-SHA-256 verifier, never the clear password. Its key is the separate Worker-only `AUTH_PEPPER`; admin and event credentials use different domains. |
 | Admin authentication | D1 stores password-session token hashes, session subject, expiry, and revocation time. It does not store the opaque raw token. |
@@ -29,6 +30,8 @@ Withdrawing analytics consent sets Google's disable flag and removes the first-p
 - It does not load Google Analytics before consent or send gallery slugs, event titles, admin paths, media paths, or face-search paths to Google.
 
 ## Access and retention
+
+Use the import page to review the local file count and size before clearing a recovery copy. Clearing it leaves server uploads in place. Keep your own source files. On shared devices, check each browser that handled an interrupted import. A cancellation on another device cannot directly clear this browser’s storage.
 
 The owner may choose an access deadline per gallery. From the gallery start instant plus the chosen number of 24-hour days, new visitor requests for its link, metadata, choices, photos and searches stop, including requests with an existing password grant. A blank duration leaves access open until the owner acts. The owner can extend access or withdraw the gallery manually. Files remain in storage until explicitly deleted. The deadline cannot recall prior copies or stop a transfer already authorized.
 

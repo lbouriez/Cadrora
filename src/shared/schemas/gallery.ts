@@ -224,6 +224,7 @@ export const DeleteGalleryResponseSchema = z.object({
 });
 
 export const AdminOriginalsStatusSchema = z.object({
+  cancelledImportIds: z.array(IdSchema).optional(),
   count: z.number().int().nonnegative(),
   bytes: z.number().int().nonnegative(),
   activeImports: z.number().int().nonnegative(),

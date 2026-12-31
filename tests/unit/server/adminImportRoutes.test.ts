@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -5,6 +6,7 @@ import { ApiErrorSchema, ImportRecoveryResponseSchema } from '../../../src/share
 import { errorBoundary } from '../../../src/server/middleware';
 import { registerAdminImportRoutes } from '../../../src/server/routes/admin/imports';
 import type { AppEnv } from '../../../src/server/types';
+import { galleryDatabase, seedGallery } from './galleryD1';
 
 const fixedLengthBodies = new WeakMap<ReadableStream<Uint8Array>, number>();
 
@@ -220,6 +222,79 @@ describe('admin import routes', () => {
     expect(database.insertedVariant).toBe(true);
   });
 
+  it.each(['same', 'different bytes', 'different dimensions', 'different encoding'] as const)(
+    'preserves the committed object when a delayed concurrent PUT finishes with %s', async (scenario) => {
+      const { db, sqlite } = galleryDatabase();
+      seedGallery(sqlite);
+      sqlite.exec(`UPDATE imports SET state='processing', completed_photos=0;
+        UPDATE photos SET state='pending';
+        DELETE FROM photo_variants WHERE variant = 'thumb';
+        INSERT INTO photo_variants (photo_id, variant, storage_key, content_type, byte_size, width, height, checksum_sha256, created_at)
+          SELECT photo_id, 'small', 'small.jpg', content_type, byte_size, width, height, checksum_sha256, created_at
+            FROM photo_variants WHERE variant='medium';
+        INSERT INTO photo_variants (photo_id, variant, storage_key, content_type, byte_size, width, height, checksum_sha256, created_at)
+          SELECT photo_id, 'download', 'download.jpg', content_type, byte_size, width, height, checksum_sha256, created_at
+            FROM photo_variants WHERE variant='medium';`);
+      let start!: () => void;
+      let release!: () => void;
+      const started = new Promise<void>((resolve) => { start = resolve; });
+      const delayed = new Promise<void>((resolve) => { release = resolve; });
+      const bytes = new Map<string, Uint8Array>();
+      const objects = new Map<string, unknown>();
+      let firstRequest = true;
+      const bucket = {
+        put: async (key: string, body: ReadableStream<Uint8Array>, options: R2PutOptions) => {
+          const data = new Uint8Array(await new Response(body).arrayBuffer());
+          if (firstRequest) {
+            firstRequest = false;
+            start();
+            await delayed;
+          }
+          const conditional = options.onlyIf instanceof Headers && options.onlyIf.get('If-None-Match') === '*';
+          if (conditional && objects.has(key)) return null;
+          bytes.set(key, data);
+          const object = { size: data.byteLength, customMetadata: options.customMetadata, httpMetadata: options.httpMetadata };
+          objects.set(key, object);
+          return object;
+        },
+        head: (key: string) => Promise.resolve(objects.get(key) ?? null),
+        delete: (key: string) => { bytes.delete(key); objects.delete(key); return Promise.resolve(); },
+      } as unknown as R2Bucket;
+      const app = authorizedApp();
+      const send = (body: Uint8Array, headers: Record<string, string>) =>
+        app.request('/api/v1/admin/photos/photo-1/variants/thumb', {
+          method: 'PUT', headers, body: new Uint8Array(body),
+        }, bindings(db, bucket));
+      const winner = jpegBytes();
+      const other = scenario === 'different encoding'
+        ? new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80]) : jpegBytes();
+      if (scenario === 'different bytes') other[5] = 0x99;
+      const checksum = 'a'.repeat(64);
+      const headers = variantHeaders(other.length, scenario === 'different bytes' || scenario === 'different encoding'
+        ? 'b'.repeat(64) : checksum);
+      if (scenario === 'different dimensions') headers['X-Cadrora-Width'] = '479';
+      if (scenario === 'different encoding') headers['Content-Type'] = 'image/webp';
+      const second = send(other, headers);
+      await started;
+      const first = await send(winner, variantHeaders(winner.length, checksum));
+      expect(first.status).toBe(200);
+      const finalized = await app.request('/api/v1/admin/photos/photo-1/finalize',
+        { method: 'POST', body: '{}' }, bindings(db, bucket));
+      expect(finalized.status).toBe(200);
+      expect(sqlite.prepare('SELECT state FROM imports').get()?.state).toBe('completed');
+      release();
+      const late = await second;
+      expect(late.status).toBe(scenario === 'same' ? 200 : 409);
+      if (late.status === 409) expect(ApiErrorSchema.parse(await late.json()).code).toBe('VARIANT_CONFLICT');
+      const key = 'events/event-1/photos/photo-1/1/thumb.jpg';
+      expect([...bytes.keys()]).toEqual([key]);
+      expect(bytes.get(key)).toEqual(winner);
+      expect(sqlite.prepare("SELECT storage_key, width, checksum_sha256 FROM photo_variants WHERE variant = 'thumb'").get())
+        .toEqual({ storage_key: key, width: 480, checksum_sha256: checksum });
+      sqlite.close();
+    },
+  );
+
   it('streams a multi-chunk download-sized photo without changing its bytes', async () => {
     const media = new Uint8Array(1_724_741);
     media.set([0xff, 0xd8, 0xff], 0);
@@ -227,7 +302,8 @@ describe('admin import routes', () => {
     const database = variantDatabase();
     const put = vi.fn(async (_key: string, body: ReadableStream<Uint8Array>) => {
       expect(fixedLengthBodies.get(body)).toBe(media.length);
-      expect(new Uint8Array(await new Response(body).arrayBuffer())).toEqual(media);
+      // Compare every byte natively instead of walking 1.7 million numeric properties.
+      expect(Buffer.compare(new Uint8Array(await new Response(body).arrayBuffer()), media)).toBe(0);
       return { size: media.length } as unknown as R2Object;
     });
     const response = await authorizedApp().request('/api/v1/admin/photos/photo-1/variants/download', {

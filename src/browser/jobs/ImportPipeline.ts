@@ -205,11 +205,13 @@ export class ImportPipeline {
       this.creating = creation;
       const remote = await creation;
       signal.throwIfAborted();
-      if (remote.id !== job.id || remote.eventId !== job.eventId || remote.totalPhotos !== job.totalPhotos) {
+      const shortened = remote.state === 'completed' && remote.totalPhotos < job.totalPhotos
+        && remote.completedPhotos === remote.totalPhotos && !job.replacementPhotoId;
+      if (remote.id !== job.id || remote.eventId !== job.eventId || (!shortened && remote.totalPhotos !== job.totalPhotos)) {
         throw new Error('Import identity changed.');
       }
       if (remote.state === 'cancelled' || remote.state === 'completed') {
-        await this.finish(job, remote.state, signal);
+        await this.finish({ ...job, totalPhotos: remote.totalPhotos }, remote.state, signal);
         return;
       }
       await this.process(job, signal);
@@ -368,6 +370,7 @@ export class ImportPipeline {
         this.emit();
       }
 
+      if (this.completedPhotos !== job.totalPhotos) throw new Error('The import journal changed.');
       await this.finish(job, 'completed', signal);
     } finally {
       encoder.dispose();

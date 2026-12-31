@@ -5,11 +5,14 @@ import { z } from 'zod';
 import {
   FinalizePhotoRequestSchema,
   FinalizePhotoResponseSchema,
+  ImportCancelRequestSchema,
   ImportCreateRequestSchema,
   ImportCreateResponseSchema,
   ImportDeclarePhotosRequestSchema,
   ImportDeclarePhotosResponseSchema,
+  ImportRecoveryQuerySchema,
   ImportRecoveryResponseSchema,
+  ImportRecoverySnapshotSchema,
   ImportSchema,
   IdSchema,
   PhotoSchema,
@@ -24,12 +27,13 @@ import {
   type PhotoDeclaration,
   type PhotoVariant,
   type RecoverablePhoto,
+  type VariantUploadHeaders,
 } from '../../../shared/schemas';
 import { ApiException } from '../../../shared/errors/ApiError';
 import { requireAdmin } from '../../middleware';
 import { effectiveQuotaLimits, storedMediaBytes } from '../../services/quotas';
 import { contentTypeWithoutParameters, putVerifiedImage } from '../../services/imageUpload';
-import { cancelImports, finalizeImportPhoto } from '../../repositories/importLifecycle';
+import { cancelImports, finalizeImportPhoto, finishDeclaredBatch, recoverableBatches } from '../../repositories/importLifecycle';
 import type { AppEnv } from '../../types';
 
 interface ImportRow {
@@ -106,6 +110,7 @@ adminImportRoutes.post('/galleries/:eventId/photo-duplicates', async (context) =
 
 adminImportRoutes.get('/galleries/:eventId/import-recovery', async (context) => {
   const eventId = parseInput(IdSchema, context.req.param('eventId'));
+  const { batches } = parseInput(ImportRecoveryQuerySchema, context.req.query());
   await assertGalleryWritable(context.env.DB, eventId);
   const rows = await context.env.DB.prepare(
     `SELECT p.id, p.filename, p.source_sha256, i.keep_originals, v.variant
@@ -148,7 +153,9 @@ adminImportRoutes.get('/galleries/:eventId/import-recovery', async (context) => 
       ...(photo.keepOriginals && !photo.existing.has('original') ? ['original' as const] : []),
     ],
   }));
-  return context.json(ImportRecoveryResponseSchema.parse({ photos }));
+  return context.json(ImportRecoveryResponseSchema.parse({
+    photos, ...(batches ? { batches: await recoverableBatches(context.env.DB, eventId) } : {}),
+  }));
 });
 
 adminImportRoutes.post('/galleries/:eventId/imports', async (context) => {
@@ -157,7 +164,10 @@ adminImportRoutes.post('/galleries/:eventId/imports', async (context) => {
   const existing = await getImport(context.env.DB, payload.id);
   if (existing) {
     await assertGalleryWritable(context.env.DB, existing.eventId);
-    if (existing.eventId !== eventId || existing.totalPhotos !== payload.totalPhotos ||
+    // Another device may have explicitly finished only the already-declared chunks.
+    const shortened = existing.state === 'completed' && existing.totalPhotos < payload.totalPhotos
+      && existing.totalPhotos === existing.completedPhotos && !payload.replacementPhotoId;
+    if (existing.eventId !== eventId || (!shortened && existing.totalPhotos !== payload.totalPhotos) ||
       await importKeepsOriginals(context.env.DB, payload.id) !== payload.keepOriginals ||
       await importReplacementPhotoId(context.env.DB, payload.id) !== (payload.replacementPhotoId ?? null)) {
       throw new ApiException('IMPORT_ID_CONFLICT', 'errors.importIdConflict', 409);
@@ -201,13 +211,30 @@ adminImportRoutes.post('/galleries/:eventId/imports', async (context) => {
 
 adminImportRoutes.post('/imports/:importId/cancel', async (context) => {
   const importId = parseInput(IdSchema, context.req.param('importId'));
+  const { recovery } = parseInput(ImportCancelRequestSchema, await readJson(context, true));
   const imported = await getImport(context.env.DB, importId);
   if (!imported) throw new ApiException('IMPORT_NOT_FOUND', 'errors.importNotFound', 404);
   await assertGalleryWritable(context.env.DB, imported.eventId);
   if (imported.state !== 'completed') {
-    await cancelImports(context.env.DB, { importId }, new Date().toISOString());
+    await cancelImports(context.env.DB, { importId, ...(recovery ? { recovery } : {}) }, new Date().toISOString());
   }
   const updated = await getImport(context.env.DB, importId);
+  if (recovery && (updated?.state !== 'cancelled' || updated.eventId !== recovery.eventId)) {
+    throw new ApiException('IMPORT_CHANGED', 'errors.invalidRequest', 409);
+  }
+  return context.json(ImportCreateResponseSchema.parse({ import: updated }));
+});
+
+adminImportRoutes.post('/imports/:importId/finish', async (context) => {
+  const importId = parseInput(IdSchema, context.req.param('importId'));
+  const snapshot = parseInput(ImportRecoverySnapshotSchema, await readJson(context));
+  await assertGalleryWritable(context.env.DB, snapshot.eventId);
+  await finishDeclaredBatch(context.env.DB, importId, snapshot, new Date().toISOString());
+  const updated = await getImport(context.env.DB, importId);
+  if (updated?.state !== 'completed' || updated.eventId !== snapshot.eventId ||
+      updated.totalPhotos !== snapshot.declaredPhotos || updated.completedPhotos !== snapshot.completedPhotos) {
+    throw new ApiException('IMPORT_CHANGED', 'errors.invalidRequest', 409);
+  }
   return context.json(ImportCreateResponseSchema.parse({ import: updated }));
 });
 
@@ -282,7 +309,7 @@ adminImportRoutes.post('/imports/:importId/photos', async (context) => {
 
   const refreshed = await getImport(context.env.DB, importId);
   if (!refreshed) throw new ApiException('IMPORT_NOT_FOUND', 'errors.importNotFound', 404);
-  if (refreshed.state === 'cancelled') throw new ApiException('IMPORT_NOT_WRITABLE', 'errors.importNotWritable', 409);
+  if (refreshed.state === 'cancelled' || refreshed.state === 'completed') throw new ApiException('IMPORT_NOT_WRITABLE', 'errors.importNotWritable', 409);
   return context.json(
     ImportDeclarePhotosResponseSchema.parse({ import: refreshed, photoIds: payload.photos.map((photo) => photo.id) }),
   );
@@ -321,12 +348,7 @@ adminImportRoutes.put('/photos/:photoId/variants/:variant', async (context) => {
   }
 
   const existing = await getVariant(context.env.DB, photoId, variant);
-  if (existing) {
-    if (existing.byteSize !== headers.byteSize || existing.checksumSha256 !== headers.checksumSha256 ||
-      existing.contentType !== headers.contentType || existing.width !== headers.width || existing.height !== headers.height) {
-      throw new ApiException('VARIANT_CONFLICT', 'errors.invalidVariantMedia', 409);
-    }
-  }
+  if (existing) checkVariant(existing, headers);
   const usedBytes = await storedMediaBytes(context.env.DB);
   const limit = (await effectiveQuotaLimits(context.env)).storageLimitBytes;
   if (usedBytes - (existing?.byteSize ?? 0) + headers.byteSize > limit) {
@@ -335,13 +357,7 @@ adminImportRoutes.put('/photos/:photoId/variants/:variant', async (context) => {
 
   const extension = headers.contentType === 'image/webp' ? 'webp' : headers.contentType === 'image/png' ? 'png' : 'jpg';
   const storageKey = `events/${photo.eventId}/photos/${photo.id}/${photo.revision}/${variant}.${extension}`;
-  await putVerifiedImage(context.env.MEDIA_BUCKET, context.req.raw, storageKey, headers);
-
-  const currentImport = await getImport(context.env.DB, photo.importId);
-  if (!currentImport || currentImport.state === 'cancelled') {
-    if (!existing) await context.env.MEDIA_BUCKET.delete(storageKey);
-    throw new ApiException('IMPORT_NOT_WRITABLE', 'errors.importNotWritable', 409);
-  }
+  await putVerifiedImage(context.env.MEDIA_BUCKET, context.req.raw, storageKey, headers, 'create');
 
   const now = new Date().toISOString();
   const savedVariant = await context.env.DB
@@ -349,13 +365,7 @@ adminImportRoutes.put('/photos/:photoId/variants/:variant', async (context) => {
       `INSERT INTO photo_variants (photo_id, variant, storage_key, content_type, byte_size, width, height, checksum_sha256, created_at)
        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
        WHERE EXISTS (SELECT 1 FROM imports WHERE id = ? AND state NOT IN ('cancelled', 'completed'))
-       ON CONFLICT(photo_id, variant) DO UPDATE SET
-         storage_key = excluded.storage_key,
-         content_type = excluded.content_type,
-         byte_size = excluded.byte_size,
-         width = excluded.width,
-         height = excluded.height,
-         checksum_sha256 = excluded.checksum_sha256`,
+       ON CONFLICT(photo_id, variant) DO NOTHING`,
     )
     .bind(
       photoId,
@@ -370,11 +380,17 @@ adminImportRoutes.put('/photos/:photoId/variants/:variant', async (context) => {
       photo.importId,
     )
     .run();
-  if ((savedVariant.meta.changes ?? 0) === 0) {
-    if (!existing) await context.env.MEDIA_BUCKET.delete(storageKey);
-    throw new ApiException('IMPORT_NOT_WRITABLE', 'errors.importNotWritable', 409);
-  }
   const saved = await getVariant(context.env.DB, photoId, variant);
+  if ((savedVariant.meta.changes ?? 0) === 0) {
+    // An identical PUT can finish after the other tab has finalized the whole
+    // batch. A replacement can even move the same key to another photo ID.
+    if (saved?.storageKey !== storageKey) await discardUnusedVariant(context.env, photo, storageKey, now);
+    const currentImport = await getImport(context.env.DB, photo.importId);
+    if (!saved || !currentImport || currentImport.state === 'cancelled') {
+      throw new ApiException('IMPORT_NOT_WRITABLE', 'errors.importNotWritable', 409);
+    }
+    checkVariant(saved, headers);
+  }
   if (!saved) throw new ApiException('VARIANT_SAVE_FAILED', 'errors.variantSaveFailed', 500);
   return context.json(VariantUploadResponseSchema.parse({ variant: saved }));
 });
@@ -418,8 +434,35 @@ export function registerAdminImportRoutes(app: Hono<AppEnv>): void {
 
 export { adminImportRoutes };
 
-async function readJson(context: Context<AppEnv>): Promise<unknown> {
+function checkVariant(saved: PhotoVariant, headers: VariantUploadHeaders) {
+  if (saved.byteSize !== headers.byteSize || saved.checksumSha256 !== headers.checksumSha256 ||
+    saved.contentType !== headers.contentType || saved.width !== headers.width || saved.height !== headers.height) {
+    throw new ApiException('VARIANT_CONFLICT', 'errors.invalidVariantMedia', 409);
+  }
+}
+
+// Called only after a terminal fence or an immutable winner excludes this
+// candidate. A different encoding can leave a second, unreferenced extension.
+async function discardUnusedVariant(env: CloudflareBindings, photo: Photo, storageKey: string, now: string) {
+  const referenced = await env.DB.prepare('SELECT 1 FROM photo_variants WHERE storage_key = ? LIMIT 1')
+    .bind(storageKey).first();
+  if (referenced) return;
   try {
+    await env.MEDIA_BUCKET.delete(storageKey);
+  } catch {
+    const payload = { eventId: photo.eventId, photoId: photo.id, revision: photo.revision, storageKeys: [storageKey] };
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO maintenance_jobs
+         (id, kind, state, payload_json, idempotency_key, attempts, available_at, created_at, updated_at)
+       SELECT ?1, 'delete_replaced_media', 'pending', ?2, ?3, 0, ?4, ?4, ?4
+       WHERE NOT EXISTS (SELECT 1 FROM photo_variants WHERE storage_key = ?5)`,
+    ).bind(crypto.randomUUID(), JSON.stringify(payload), 'unused-variant:' + storageKey, now, storageKey).run();
+  }
+}
+
+async function readJson(context: Context<AppEnv>, allowEmpty = false): Promise<unknown> {
+  try {
+    if (allowEmpty && (await context.req.text()).length === 0) return {};
     return await context.req.json();
   } catch (error) {
     throw new ApiException('INVALID_JSON', 'errors.invalidJson', 422, { cause: error });

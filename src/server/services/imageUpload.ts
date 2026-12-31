@@ -29,7 +29,9 @@ export function isR2ChecksumMismatch(error: unknown): boolean {
 }
 
 /** Inspect a small prefix, then forward the other branch as a known-length stream to R2. */
-export async function putVerifiedImage(bucket: R2Bucket, request: Request, key: string, input: VerifiedImageUpload): Promise<R2Object> {
+export async function putVerifiedImage(
+  bucket: R2Bucket, request: Request, key: string, input: VerifiedImageUpload, mode: 'create' | 'replace' = 'replace',
+): Promise<R2Object> {
   const declaredLength = parseContentLength(request.headers.get('Content-Length') ?? undefined);
   if (declaredLength !== undefined && declaredLength !== input.byteSize) {
     throw new ApiException('INVALID_VARIANT_MEDIA', 'errors.invalidVariantMedia', 422);
@@ -61,6 +63,7 @@ export async function putVerifiedImage(bucket: R2Bucket, request: Request, key: 
   let stored: R2Object | null;
   try {
     stored = await bucket.put(key, stream.pipeThrough(new FixedLengthStream(input.byteSize)), {
+      ...(mode === 'create' ? { onlyIf: new Headers({ 'If-None-Match': '*' }) } : {}),
       customMetadata: { checksumSha256: input.checksumSha256 },
       httpMetadata: { contentType: input.contentType },
       sha256: input.checksumSha256,
@@ -68,6 +71,14 @@ export async function putVerifiedImage(bucket: R2Bucket, request: Request, key: 
   } catch (error) {
     if (isR2ChecksumMismatch(error)) throw new ApiException('VARIANT_CHECKSUM_MISMATCH', 'errors.variantChecksumMismatch', 422, { cause: error });
     throw error;
+  }
+  // A failed create precondition leaves the other writer's object untouched.
+  // Reconcile a lost acknowledgement using only provider-verified metadata.
+  if (!stored && mode === 'create') {
+    const current = await bucket.head(key);
+    if (current && current.size === input.byteSize && current.customMetadata?.checksumSha256 === input.checksumSha256
+      && current.httpMetadata?.contentType === input.contentType) return current;
+    throw new ApiException('VARIANT_CONFLICT', 'errors.invalidVariantMedia', 409);
   }
   if (!stored || stored.size !== input.byteSize) {
     if (stored) await bucket.delete(key);

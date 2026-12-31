@@ -100,9 +100,14 @@ See [request and response types](../src/shared/schemas/selection.ts) and [ADR 06
 
 ## Imports and media ingress
 
+Owners can recover a batch after losing its local journal. Send `eventId`, `updatedAt`, `declaredPhotos`, `completedPhotos` and `totalPhotos` from the chosen batch as the recovery snapshot. A changed batch returns HTTP 409 `IMPORT_CHANGED`. Refresh the counts and confirm again.
+
 | Method and path | Access | Input/result |
 | --- | --- | --- |
 | `POST /admin/galleries/:eventId/imports` | Admin | `{ id, totalPhotos }`; creates or resumes a natural-ID import. |
+| `GET /admin/galleries/:eventId/import-recovery` | Owner | Pending photos. Add `?batches=1` for open ordinary batches with at least one declaration, their first filename, import ID and recovery snapshot. |
+| `POST /admin/imports/:importId/finish` | Owner | Send the snapshot after confirmation. All declared photos must be ready. Closes at that count without publishing or removing photos. |
+| `POST /admin/imports/:importId/cancel` | Owner | Send `{ recovery: snapshot }` from the server recovery panel. Local cancellation still accepts an empty body. An unfinished batch is cancelled and its unpublished media queued for cleanup. |
 | `POST /admin/imports/:importId/photos` | Admin | `{ chunkNumber, photos }`, where `photos` contains 1–50 declarations. |
 | `PUT /admin/photos/:photoId/variants/:variant` | Admin | Raw JPEG/WebP bytes plus verified metadata headers; returns `{ variant }`. |
 | `POST /admin/photos/:photoId/finalize` | Admin | Strict empty JSON object `{}`; returns `{ import, photo }`. |

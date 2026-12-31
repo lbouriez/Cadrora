@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildStudio, createGallery, importBatch, journalCounts, openStudio, request, selectFiles } from './studio.mjs';
+import { buildStudio, createGallery, importBatch, journalCounts, openStudio, publish, request, selectFiles } from './studio.mjs';
 
 async function checkSession(studio, owner) {
   // Temporary failure must leave a retry action. No redirect until a real 401.
@@ -105,11 +105,77 @@ async function checkDurability(studio, owner) {
   console.log('Confirmed cancellation, targeted local purge and server-only recovery verified');
 }
 
+async function checkMissingChunk(owner) {
+  const gallery = await createGallery(owner, { title: 'Interruption entre deux blocs' });
+  const pause = owner.getByRole('button', { name: /Resume import|Reprendre l.importation/iu });
+  const confirm = owner.locator('[role=dialog] .confirm-dialog__actions button').last();
+  const interrupt = (route) => route.request().postDataJSON().chunkNumber === 1 ? route.abort() : route.continue();
+  await owner.route('**/imports/*/photos', interrupt);
+  await selectFiles(owner, 51);
+  await pause.waitFor({ timeout: 300_000 });
+  await owner.unroute('**/imports/*/photos', interrupt);
+  assert.deepEqual(await journalCounts(owner), [1, 2, 1]);
+  await owner.reload();
+  await pause.waitFor();
+  await owner.locator('.admin-import__local button').first().click();
+  await confirm.click();
+  const closeBatch = owner.getByRole('button', { name: /Conserver les photos prêtes|Keep the ready photos/iu });
+  await closeBatch.waitFor();
+  assert.deepEqual(await journalCounts(owner), [0, 0, 0]);
+  const api = '/api/v1/admin/galleries/' + gallery.id;
+  const { photos, batches } = (await request(owner, api + '/import-recovery?batches=1')).body;
+  assert.deepEqual(photos, []);
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0].completedPhotos, 50);
+  assert.equal(batches[0].totalPhotos, 51);
+  await closeBatch.click();
+  await owner.keyboard.press('Escape');
+  assert.equal((await request(owner, api + '/publication')).body.readyPhotos, 0);
+  await closeBatch.click();
+  const [response] = await Promise.all([owner.waitForResponse('**/imports/*/finish'), confirm.click()]);
+  assert.equal(response.status(), 200);
+  await closeBatch.waitFor({ state: 'detached' });
+  assert.equal((await request(owner, api + '/publication')).body.readyPhotos, 50);
+  await importBatch(owner, 1, 51);
+  assert.equal((await publish(owner, 'unlisted')).publishedPhotos, 51);
+  assert.deepEqual(await journalCounts(owner), [0, 0, 0]);
+  console.log('Lost journal between chunks, owner kept 50 of 51, sent the remaining file and published all 51');
+}
+
+async function checkSettingsCancellation(owner) {
+  const gallery = await createGallery(owner, { title: 'Originaux interrompus', originals: true });
+  const resume = owner.getByRole('button', { name: /Resume import|Reprendre l.importation/iu });
+  // The second attempt replays each existing object through the R2 precondition.
+  await owner.route('**/finalize', (route) => route.abort(), { times: 2 });
+  await selectFiles(owner, 1);
+  await resume.waitFor();
+  await Promise.all([owner.waitForRequest('**/finalize'), resume.click()]);
+  await resume.waitFor();
+  assert.deepEqual(await journalCounts(owner), [1, 1, 1]);
+  await owner.goto('/admin/galleries/' + gallery.id);
+  const form = owner.locator('form.admin-event-form');
+  await form.locator('[name=keepOriginals]').uncheck();
+  await form.locator('button[type=submit]').click();
+  const abandon = owner.getByRole('button', { name: /Annuler les imports inachevés|Cancel unfinished imports/iu });
+  await abandon.click();
+  const [response] = await Promise.all([owner.waitForResponse('**/originals/abandon-imports'),
+    owner.locator('[role=dialog] .confirm-dialog__actions button').last().click()]);
+  assert.equal(response.status(), 200);
+  assert.equal((await response.json()).cancelledImportIds.length, 1);
+  await abandon.waitFor({ state: 'detached' });
+  assert.deepEqual(await journalCounts(owner), [0, 0, 0]);
+  assert.equal((await request(owner, '/api/v1/admin/galleries/' + gallery.id + '/publication')).body.totalPhotos, 0);
+  console.log('Replayed prepared media and cancelled retained originals through gallery settings');
+}
+
 buildStudio();
 const studio = await openStudio();
 try {
   await checkSession(studio, await studio.login());
-  await checkDurability(studio, await studio.login());
+  const owner = await studio.login();
+  await checkDurability(studio, owner);
+  await checkMissingChunk(owner);
+  await checkSettingsCancellation(owner);
   assert.deepEqual(studio.errors, []);
 } finally {
   await studio.close();

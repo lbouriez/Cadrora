@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import type { Event } from '../../shared/schemas';
+import { IndexedDbImportJournal } from '../../browser/jobs/ImportJournal';
 import { Button, ConfirmDialog, Input } from '../components';
 import { useAdminAccess } from './AdminAccessContext';
 import { abandonOriginalImports, deleteGallery, getOriginalsStatus, requestOriginalsCleanup } from './adminEventsApi';
@@ -15,6 +16,7 @@ export function OriginalsCleanupPanel({ event }: { event: Event }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [abandonOpen, setAbandonOpen] = useState(false);
+  const [localError, setLocalError] = useState(false);
   const status = useQuery({
     queryKey: ['admin-originals', event.id],
     queryFn: () => getOriginalsStatus(event.id),
@@ -29,19 +31,32 @@ export function OriginalsCleanupPanel({ event }: { event: Event }) {
   });
   const abandon = useMutation({
     mutationFn: () => abandonOriginalImports(event.id),
-    onSuccess: async () => {
+    onSuccess: async ({ cancelledImportIds }) => {
       setAbandonOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ['admin-originals', event.id] });
+      if (cancelledImportIds?.length) {
+        try {
+          const journal = await IndexedDbImportJournal.open();
+          await journal.clearCancelledOriginals(event.id, cancelledImportIds);
+          setLocalError(false);
+        } catch {
+          setLocalError(true);
+        }
+      }
+      const keys = [['admin-originals', event.id], ['publication-summary', event.id],
+        ['admin-event', event.id], ['admin-cover-photos', event.id], ['admin-events']];
+      await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     },
   });
+  const localWarning = localError ? <p role="alert">{t('admin.events.originalsLocalError')}</p> : null;
   if (event.allowDownloads && event.keepOriginals) return null;
   if (status.isPending) return null;
   if (status.isError) return <section className="admin-card admin-originals-warning"><p role="alert">{t('admin.events.originalsStatusError')}</p></section>;
-  if (!status.data || (status.data.count === 0 && status.data.activeImports === 0)) return null;
+  if (!status.data || (status.data.count === 0 && status.data.activeImports === 0)) return localWarning;
   const value = formatMediaStorage(status.data.bytes, i18n.language);
   const busy = status.data.cleanupState === 'pending' || status.data.cleanupState === 'running';
   return <section aria-labelledby="original-cleanup-title" className="admin-card admin-originals-warning">
     <h2 className="admin-card__title" id="original-cleanup-title">{t(status.data.count > 0 ? 'admin.events.originalsWarningTitle' : 'admin.events.originalsImportTitle')}</h2>
+    {localWarning}
     {status.data.count > 0 ? <p>{t('admin.events.originalsWarningBody', { count: status.data.count, amount: value.amount, unit: t(`admin.settings.storageUnits.${value.unit}`) })}</p> : null}
     {busy ? <p role="status">{t('admin.events.originalsCleanupPending')}</p> : null}
     {status.data.activeImports > 0 ? <>

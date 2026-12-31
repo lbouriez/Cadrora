@@ -1,15 +1,50 @@
-type Cancellation = { importId: string } | { originalEventId: string };
+import type { ImportRecoverySnapshot } from '../../shared/schemas/import';
+
+type Cancellation = { importId: string; recovery?: ImportRecoverySnapshot } | { originalEventId: string };
+
+export async function recoverableBatches(database: D1Database, eventId: string) {
+  const result = await database.prepare(
+    `SELECT i.id, i.event_id AS eventId, i.updated_at AS updatedAt, i.total_photos AS totalPhotos,
+      i.completed_photos AS completedPhotos, COUNT(*) AS declaredPhotos,
+      (SELECT filename FROM photos WHERE import_id = i.id ORDER BY sort_key, id LIMIT 1) AS firstFilename
+     FROM imports i JOIN photos p ON p.import_id = i.id
+     WHERE i.event_id = ?1 AND i.replacement_photo_id IS NULL AND i.state NOT IN ('cancelled', 'completed')
+     GROUP BY i.id ORDER BY i.updated_at DESC, i.id`,
+  ).bind(eventId).all();
+  return result.results;
+}
+
+const recoveryGuard = `AND event_id = ?3 AND replacement_photo_id IS NULL AND updated_at = ?4
+  AND total_photos = ?5 AND completed_photos = ?6
+  AND (SELECT COUNT(*) FROM photos WHERE import_id = imports.id) = ?7
+  AND EXISTS (SELECT 1 FROM events WHERE id = ?3 AND deleting_at IS NULL)`;
+
+function snapshotValues(data: ImportRecoverySnapshot) {
+  return [data.eventId, data.updatedAt, data.totalPhotos, data.completedPhotos, data.declaredPhotos];
+}
+
+/** The owner can close a gap between chunks. Never skip a declared photo. */
+export async function finishDeclaredBatch(database: D1Database, id: string, data: ImportRecoverySnapshot, now: string) {
+  await database.prepare(
+    `UPDATE imports SET total_photos = completed_photos, state = 'completed', updated_at = ?2
+     WHERE id = ?1 AND state NOT IN ('completed', 'cancelled') ${recoveryGuard}
+       AND ?7 = ?6 AND ?7 < ?5
+       AND NOT EXISTS (SELECT 1 FROM photos WHERE import_id = ?1 AND state NOT IN ('variants_ready', 'published'))`,
+  ).bind(id, now, ...snapshotValues(data)).run();
+}
 
 /** Fence declarations and schedule media cleanup in one D1 transaction, from either owner action. */
-export async function cancelImports(database: D1Database, target: Cancellation, now: string): Promise<void> {
+export async function cancelImports(database: D1Database, target: Cancellation, now: string): Promise<string[]> {
   const key = 'importId' in target ? target.importId : target.originalEventId;
+  const recovery = 'importId' in target ? target.recovery : undefined;
   const scope = 'importId' in target ? 'id = ?1' : 'event_id = ?1 AND keep_originals = 1';
   const affected = `SELECT id FROM imports WHERE ${scope} AND state = 'cancelled'`;
-  await database.batch([
+  const [cancelled] = await database.batch<{ id: string }>([
     database.prepare(
       `UPDATE imports SET state = 'cancelled', updated_at = ?2
-       WHERE ${scope} AND state NOT IN ('completed', 'cancelled')`,
-    ).bind(key, now),
+       WHERE ${scope} AND state NOT IN ('completed', 'cancelled') ${recovery ? recoveryGuard : ''}
+       RETURNING id`,
+    ).bind(key, now, ...(recovery ? snapshotValues(recovery) : [])),
     database.prepare(
       `UPDATE photos SET state = 'deleting', face_state = 'deleting', updated_at = ?2
        WHERE import_id IN (${affected}) AND state IN ('pending', 'variants_ready')`,
@@ -23,6 +58,7 @@ export async function cancelImports(database: D1Database, target: Cancellation, 
          FROM photos WHERE import_id IN (${affected}) AND state = 'deleting'`,
     ).bind(key, now),
   ]);
+  return cancelled?.results?.map((row) => row.id) ?? [];
 }
 
 /** Only the first pending -> ready transition contributes to the total.

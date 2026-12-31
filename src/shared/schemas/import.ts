@@ -80,10 +80,28 @@ export const RecoverablePhotoSchema = z.object({
   keepOriginals: z.boolean(),
 }).strict();
 
-export const ImportRecoveryResponseSchema = z.object({
-  photos: z.array(RecoverablePhotoSchema),
+export const ImportRecoveryQuerySchema = z.object({ batches: z.literal('1').optional() }).strict();
+
+// Pin recovery actions to the batch and the exact progress seen by the owner.
+export const ImportRecoverySnapshotSchema = ImportSchema.pick({
+  eventId: true, updatedAt: true, completedPhotos: true, totalPhotos: true,
+}).extend({ declaredPhotos: z.number().int().positive() }).strict();
+
+export const RecoverableBatchSchema = ImportRecoverySnapshotSchema.extend({
+  id: IdSchema, firstFilename: z.string().min(1).max(512),
+});
+
+export const ImportCancelRequestSchema = z.object({
+  recovery: ImportRecoverySnapshotSchema.optional(),
 }).strict();
 
+export const ImportRecoveryResponseSchema = z.object({
+  photos: z.array(RecoverablePhotoSchema),
+  batches: z.array(RecoverableBatchSchema).optional(),
+}).strict();
+
+export type ImportRecoverySnapshot = z.infer<typeof ImportRecoverySnapshotSchema>;
+export type RecoverableBatch = z.infer<typeof RecoverableBatchSchema>;
 export type RecoverablePhoto = z.infer<typeof RecoverablePhotoSchema>;
 
 /** A server transaction accepts no more than one durable browser work chunk. */

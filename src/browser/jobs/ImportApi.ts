@@ -5,6 +5,7 @@ import {
   ImportDeclarePhotosRequestSchema,
   ImportDeclarePhotosResponseSchema,
   ImportRecoveryResponseSchema,
+  ImportRecoverySnapshotSchema,
   PhotoDuplicateCheckRequestSchema,
   PhotoDuplicateCheckResponseSchema,
   VariantUploadResponseSchema,
@@ -12,6 +13,7 @@ import {
   type ImportCreateRequest,
   type ImportDeclarePhotosRequest,
   type PhotoDeclaration,
+  type RecoverableBatch,
   type RecoverablePhoto,
 } from '../../shared/schemas';
 import { ApiErrorSchema } from '../../shared/schemas/apiError';
@@ -91,6 +93,21 @@ export class FetchImportApi implements ImportApi {
   async getRecoverablePhotos(eventId: string): Promise<RecoverablePhoto[]> {
     const response = await this.fetcher(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}/import-recovery`);
     return ImportRecoveryResponseSchema.parse(await this.json(response)).photos;
+  }
+
+  async getRecovery(eventId: string) {
+    const response = await this.fetcher(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}/import-recovery?batches=1`);
+    return ImportRecoveryResponseSchema.parse(await this.json(response));
+  }
+
+  async resolveBatch(batch: RecoverableBatch, action: 'finish' | 'cancel'): Promise<Import> {
+    const { id, eventId, completedPhotos, declaredPhotos, totalPhotos, updatedAt } = batch;
+    const recovery = ImportRecoverySnapshotSchema.parse({ eventId, completedPhotos, declaredPhotos, totalPhotos, updatedAt });
+    const response = await this.fetcher(`/api/v1/admin/imports/${encodeURIComponent(id)}/${action}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(action === 'cancel' ? { recovery } : recovery),
+    });
+    return ImportCreateResponseSchema.parse(await this.json(response)).import;
   }
 
   async uploadVariant(photoId: string, variant: EncodedVariant, signal?: AbortSignal): Promise<void> {

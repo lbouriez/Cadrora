@@ -227,7 +227,7 @@ test('reprend au troisieme lot un journal local de 200 photos et rejette un form
   await expect(page.getByRole('button', { name: /reprendre l'importation|resume import/i })).toHaveCount(0);
   expect(cancelRequests).toBe(1);
 
-  await page.route(`**/api/v1/admin/galleries/${eventId}/import-recovery`, async (route) => {
+  await page.route(`**/api/v1/admin/galleries/${eventId}/import-recovery*`, async (route) => {
     await route.fulfill({
       body: JSON.stringify({ photos: [{
         id: 'pending-photo', filename: 'original.jpg', sourceSha256: 'a'.repeat(64),

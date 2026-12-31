@@ -176,7 +176,7 @@ describe('ImportPipeline chunk journal and resume', () => {
     const { journal, api, snapshots, encoder, pipeline } = localImport();
     const waiting = deferred<void>();
     const proceed = deferred<void>();
-    const encode = encoder.encode;
+    const encode = encoder.encode.bind(encoder);
     let started = 0;
     encoder.encode = async (file) => {
       if (++started === 2) waiting.resolve();
@@ -279,6 +279,21 @@ describe('ImportPipeline chunk journal and resume', () => {
     expect(api.declared[0]?.photos).toHaveLength(2);
     expect(api.declared[0]?.photos[0]?.sourceSha256).toMatch(/^[a-f0-9]{64}$/u);
     expect(encodedFiles).toEqual([files[0]!.name, files[1]!.name]);
+  });
+
+  it('honours a smaller confirmed server batch without declaring the discarded tail', async () => {
+    const { journal, api, snapshots, pipeline } = localImport();
+    vi.spyOn(api, 'createImport').mockRejectedValueOnce(new Error('offline'));
+    await expect(pipeline.start('event-1', makeFiles(51))).rejects.toThrow('offline');
+    const id = journal.job!.id;
+    vi.spyOn(api, 'createImport').mockResolvedValueOnce({
+      id, eventId: 'event-1', createdAt: TIMESTAMP, updatedAt: TIMESTAMP,
+      totalPhotos: 50, completedPhotos: 50, state: 'completed',
+    });
+    await pipeline.resume(id);
+    expect(snapshots.at(-1)).toMatchObject({ totalPhotos: 50, completedPhotos: 50, state: 'completed' });
+    expect(api.declared).toHaveLength(0);
+    expect(api.uploaded).toHaveLength(0);
   });
 
   it('skips matching hashes already recorded in the same gallery before opening an import', async () => {
