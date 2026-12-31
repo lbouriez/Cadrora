@@ -383,14 +383,14 @@ describe('ImportPipeline chunk journal and resume', () => {
 
   it('requires the matching source before trusting a pending variant list', async () => {
     const { journal, api, pipeline } = localImport();
-    vi.spyOn(api, 'finalizePhoto').mockRejectedValueOnce(new TypeError('Offline'));
+    const finalize = vi.spyOn(api, 'finalizePhoto').mockRejectedValueOnce(new TypeError('Offline'));
     const { importId } = await pipeline.start('event-1', makeFiles(1));
     const { id, filename } = journal.chunks.get(0)!.photos[0]!;
     vi.spyOn(api, 'getRecoverablePhotos').mockResolvedValueOnce([{
       id, filename, sourceSha256: '0'.repeat(64), keepOriginals: false, missingVariants: [],
     }]);
     await expect(pipeline.resume(importId!)).rejects.toMatchObject({ status: 409, code: 'PHOTO_ID_CONFLICT' });
-    expect(api.finalizePhoto).toHaveBeenCalledOnce();
+    expect(finalize).toHaveBeenCalledOnce();
     expect(journal.files.size).toBe(1);
   });
 

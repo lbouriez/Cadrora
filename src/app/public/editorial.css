@@ -195,7 +195,7 @@
   }
 }
 @media (max-width: 34rem) {
-  .public-masthead--reserved .public-header { min-height: 7.25rem; }
+  .public-masthead--reserved .public-header { min-height: 8rem; }
   .public-shell--editorial .public-page-intro { padding-top: var(--space-2); }
   .public-masthead--reserved .public-brand { font-size: .8125rem; }
   .public-masthead--reserved .public-header__controls {
