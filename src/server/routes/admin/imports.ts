@@ -154,7 +154,7 @@ adminImportRoutes.get('/galleries/:eventId/import-recovery', async (context) => 
     ],
   }));
   return context.json(ImportRecoveryResponseSchema.parse({
-    photos, ...(batches ? { batches: await recoverableBatches(context.env.DB, eventId) } : {}),
+    photos, ...(batches ? { batches: await recoverableBatches(context.env.DB, eventId, batches === 'all') } : {}),
   }));
 });
 

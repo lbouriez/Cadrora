@@ -41,17 +41,18 @@ const INITIAL_SNAPSHOT: ImportPipelineSnapshot = {
 export function ImportPage({ eventId, onActivityChange, onChunkDeclared, galleryTitle, keepOriginals, faceSearchEnabled = false, timezone, replacementPhotoId }: ImportPageProps) {
   const { t } = useTranslation();
   const pipeline = useRef<ImportPipeline | undefined>(undefined);
-  const [localJournal, setLocalJournal] = useState<IndexedDbImportJournal>();
+  // undefined while opening, null if this device cannot use IndexedDB.
+  // Server recovery remains available even on a device without local storage.
+  const [localJournal, setLocalJournal] = useState<IndexedDbImportJournal | null>();
   const api = useRef<FetchImportApi | undefined>(undefined);
   const [snapshot, setSnapshot] = useState<ImportPipelineSnapshot>(INITIAL_SNAPSHOT);
   const [rejected, setRejected] = useState<RejectedImportFile[]>([]);
   const [resumableJob, setResumableJob] = useState<ImportJournalJob>();
   const [recoverable, setRecoverable] = useState<RecoverablePhoto[]>([]);
-  const [batches, setBatches] = useState<RecoverableBatch[]>([]);
+  const [batches, setBatches] = useState<RecoverableBatch[]>();
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryProgress, setRecoveryProgress] = useState(0);
   const [recoveryNotice, setRecoveryNotice] = useState<string>();
-  const [isReady, setIsReady] = useState(false);
   const [setupError, setSetupError] = useState<string>();
   const [replacementDone, setReplacementDone] = useState(false);
   const [replacementError, setReplacementError] = useState(false);
@@ -66,15 +67,13 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
     let mounted = true;
     const importApi = new FetchImportApi();
     api.current = importApi;
-    if (!replacementPhotoId) {
-      void importApi.getRecovery(eventId)
-        .then((data) => {
-          if (!mounted) return;
-          setRecoverable(data.photos);
-          setBatches(data.batches ?? []);
-        })
-        .catch((error: unknown) => { if (mounted) setSetupError(i18n.t(importErrorKey(error))); });
-    }
+    void importApi.getRecovery(eventId)
+      .then((data) => {
+        if (!mounted) return;
+        setRecoverable(data.photos);
+        setBatches(data.batches ?? []);
+      })
+      .catch(() => { if (mounted) setSetupError(i18n.t('adminImport.refreshFailed')); });
     void IndexedDbImportJournal.open()
       .then(async (journal) => {
         if (!mounted) return;
@@ -88,15 +87,9 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
         if (mounted) {
           setLocalJournal(journal);
           setResumableJob(resumable);
-          setIsReady(true);
         }
       })
-      .catch((error: unknown) => {
-        if (mounted) {
-          setIsReady(false);
-          setSetupError(i18n.t(importErrorKey(error)));
-        }
-      });
+      .catch(() => { if (mounted) setLocalJournal(null); });
     return () => {
       mounted = false;
     };
@@ -146,7 +139,7 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
   };
 
   const refreshRecovery = async () => {
-    if (!api.current || replacementPhotoId) return;
+    if (!api.current) return;
     const data = await api.current.getRecovery(eventId);
     setRecoverable(data.photos);
     setBatches(data.batches ?? []);
@@ -158,8 +151,12 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
     setRecoveryNotice(undefined);
     setRecoveryBusy(true);
     try {
-      await api.current.resolveBatch(batch, action);
-      setRecoveryNotice(t(action === 'finish' ? 'adminImport.batchClosed' : 'adminImport.batchCancelled'));
+      const result = await api.current.resolveBatch(batch, action);
+      setRecoveryNotice(t(action === 'finish' ? 'adminImport.batchClosed'
+        : batch.declaredPhotos ? 'adminImport.batchCancelled' : 'adminImport.emptyCancelled'));
+      if (action === 'cancel' && localJournal) {
+        await localJournal.clearCancelled(eventId, [result.id]).catch(() => setSetupError(t('adminImport.localCleanupFailed')));
+      }
     } catch (error) {
       setSetupError(t(error instanceof ImportRequestError && error.code === 'IMPORT_CHANGED'
         ? 'adminImport.batchChanged' : 'adminImport.batchFailed'));
@@ -196,7 +193,9 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
   const canResume = snapshot.state === 'paused' || snapshot.state === 'failed' || canUseSavedJob;
   const canCancel = isRunning || canResume;
   const recoveryMode = !replacementPhotoId && !resumableJob && snapshot.state === 'idle' && recoverable.length > 0;
-  const openBatches = batches.filter((batch) => batch.id !== snapshot.importId);
+  const openBatches = (batches ?? []).filter((batch) => batch.id !== snapshot.importId
+    && (!replacementPhotoId || ('replacementPhotoId' in batch && batch.replacementPhotoId === replacementPhotoId)));
+  const replacementPending = Boolean(replacementPhotoId && (!batches || openBatches.length));
   const recoveryNeedsFiles = recoveryMode && recoverable.some((photo) => photo.missingVariants.length > 0);
   const progressText = `${snapshot.completedPhotos}/${snapshot.totalPhotos}`;
 
@@ -205,7 +204,8 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
       <h1 id="import-title">{replacementPhotoId ? t('adminImport.replacementTitle') : t('adminImport.start', { gallery: galleryTitle })}</h1>
       {replacementPhotoId ? <p>{t('adminImport.replacementDescription')}</p> : null}
       {replacementPhotoId && faceSearchEnabled ? <p className="admin-card__description">{t('adminImport.replacementFaceWarning')}</p> : null}
-      <p className="admin-card__description">{t('adminImport.localNotice')}</p>
+      {localJournal === null ? <p role="alert">{t('adminImport.journalUnavailable')}</p>
+        : <p className="admin-card__description">{t('adminImport.localNotice')}</p>}
       {canUseSavedJob && resumableJob && localJournal ? (
         <LocalImportCleanup journal={localJournal} job={resumableJob} key={resumableJob.id}
           onRefresh={async () => {
@@ -229,14 +229,14 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
           {recoveryBusy ? <p role="status">{t('adminImport.recoveryProgress', { completed: recoveryProgress, total: recoverable.length })}</p> : null}
         </div>
       ) : null}
-      {!replacementPhotoId && !resumableJob && !isRunning && !canResume && isReady && openBatches.length > 0 ?
-        <RecoverableBatches batches={openBatches} busy={active} resolve={resolveBatch} /> : null}
+      {!resumableJob && !isRunning && !canResume && localJournal !== undefined && openBatches.length > 0 ?
+        <RecoverableBatches batches={openBatches} busy={active} localAvailable={!!localJournal} resolve={resolveBatch} /> : null}
       {recoveryNotice ? <p role="status">{recoveryNotice}</p> : null}
       {!recoveryMode || recoveryNeedsFiles ? (
         <Dropzone
           accept="image/jpeg,image/png,image/webp"
           description={t(recoveryMode ? 'adminImport.recoveryDropzoneDescription' : keepOriginals ? 'adminImport.dropzoneOriginalDescription' : 'adminImport.dropzoneDescription')}
-          disabled={recoveryMode ? recoveryBusy : !isReady || active || canResume || replacementDone || replacementError}
+          disabled={recoveryMode ? recoveryBusy : !localJournal || active || canResume || replacementPending || replacementDone || replacementError}
           label={t(recoveryMode ? 'adminImport.recoveryDropzone' : replacementPhotoId ? 'adminImport.replacementDropzone' : 'adminImport.dropzoneLabel')}
           onFiles={recoveryMode ? recover : start}
         />

@@ -52,6 +52,95 @@ function recoveryApp() {
 }
 
 describe('D1 import lifecycle', () => {
+  it('offers an empty batch for cancellation only and refuses stale or misdirected confirmations', async () => {
+    const send = recoveryApp();
+    const api = 'galleries/event-1/import-recovery';
+    const recovery = {
+      id: 'empty', eventId: 'event-1', updatedAt: startsAt, totalPhotos: 2,
+      completedPhotos: 0, declaredPhotos: 0, replacementPhotoId: null, variantCount: 0,
+    };
+    for (const id of ['empty', 'other']) {
+      data.sqlite.prepare(`INSERT INTO imports (id, event_id, state, total_photos, created_at, updated_at)
+        VALUES (?, 'event-1', 'pending', 2, ?, ?)`).run(id, startsAt, startsAt);
+    }
+    expect(await (await send(api)).json()).toEqual({ photos: [] });
+    expect(await (await send(api + '?batches=1')).json()).toMatchObject({ batches: [{ id: 'batch' }] });
+    const all = ImportRecoveryResponseSchema.parse(await (await send(api + '?batches=all')).json());
+    expect(all.batches).toContainEqual({ ...recovery, firstFilename: null, replacementFilename: null });
+    expect((await send('imports/empty/finish', recovery)).status).toBe(422);
+    expect((await send('imports/other/cancel', { recovery })).status).toBe(409);
+    expect((await send('imports/empty/cancel', { recovery: { ...recovery, eventId: 'other' } })).status).toBe(409);
+    data.sqlite.exec("UPDATE photos SET import_id = 'other' WHERE id = 'photo-3'");
+    expect((await send('imports/other/cancel', { recovery: { ...recovery, id: 'other' } })).status).toBe(409);
+    for (let i = 0; i < 2; i++) {
+      expect((await send('imports/empty/cancel', { recovery })).status).toBe(200);
+    }
+    expect(data.sqlite.prepare("SELECT id FROM imports WHERE state='cancelled'").all()).toEqual([{ id: 'empty' }]);
+    expect(data.sqlite.prepare('SELECT COUNT(*) AS n FROM maintenance_jobs').get()?.n).toBe(0);
+    expect(data.sqlite.prepare("SELECT state FROM photos WHERE id='photo-3'").get()?.state).toBe('pending');
+  });
+
+  it('guards unfinished replacements by target and received copies and releases only the staging slot', async () => {
+    const send = recoveryApp();
+    const api = 'galleries/event-1/import-recovery';
+    const recovery = {
+      id: 'edit', eventId: 'event-1', updatedAt: startsAt, totalPhotos: 1,
+      completedPhotos: 0, declaredPhotos: 1, replacementPhotoId: 'photo-1', variantCount: 0,
+    };
+    const addReplacement = (id: string) => data.sqlite.prepare(`INSERT INTO imports
+      (id, event_id, state, total_photos, replacement_photo_id, created_at, updated_at)
+      VALUES (?, 'event-1', 'pending', 1, 'photo-1', ?, ?)`).run(id, startsAt, startsAt);
+    addReplacement('edit');
+    data.sqlite.exec(`UPDATE photos SET state='published', liked=1, selected_for_retouch=1 WHERE id='photo-1';
+      UPDATE photos SET import_id='edit', filename='edited.jpg' WHERE id='photo-3';`);
+    expect(await (await send(api)).json()).toEqual({ photos: [] });
+    expect(await (await send(api + '?batches=1')).json()).toMatchObject({ batches: [{ id: 'batch' }] });
+    const readAll = async () => ImportRecoveryResponseSchema.parse(await (await send(api + '?batches=all')).json());
+    expect((await readAll()).batches).toContainEqual({ ...recovery, firstFilename: 'edited.jpg', replacementFilename: 'photo.jpg' });
+    const ordinary = { eventId: 'event-1', completedPhotos: 0, totalPhotos: 1, declaredPhotos: 1, updatedAt: startsAt };
+    expect((await send('imports/edit/finish', ordinary)).status).toBe(409);
+    expect((await send('imports/edit/cancel', { recovery: ordinary })).status).toBe(409);
+    for (const target of [null, 'photo-2']) {
+      expect((await send('imports/edit/cancel', { recovery: { ...recovery, replacementPhotoId: target } })).status).toBe(409);
+    }
+    // A second device can upload a variant without advancing the import timestamp or photo counts.
+    data.sqlite.exec(`INSERT INTO photo_variants
+      (photo_id, variant, storage_key, content_type, byte_size, width, height, checksum_sha256, created_at)
+      SELECT 'photo-3', variant, 'media/edit.jpg', content_type, byte_size, width, height, checksum_sha256, created_at
+      FROM photo_variants WHERE photo_id = 'photo-1' AND variant = 'thumb'`);
+    expect((await send('imports/edit/cancel', { recovery })).status).toBe(409);
+    expect(readStats()).toMatchObject({ jobs: 0 });
+    const fresh = { ...recovery, variantCount: 1 };
+    expect((await readAll()).batches).toContainEqual({ ...fresh, firstFilename: 'edited.jpg', replacementFilename: 'photo.jpg' });
+    for (let i = 0; i < 2; i++) {
+      expect((await send('imports/edit/cancel', { recovery: fresh })).status).toBe(200);
+    }
+    expect(data.sqlite.prepare("SELECT state FROM photos WHERE id='photo-3'").get()?.state).toBe('deleting');
+    expect(data.sqlite.prepare("SELECT state, liked, selected_for_retouch FROM photos WHERE id='photo-1'").get())
+      .toEqual({ state: 'published', liked: 1, selected_for_retouch: 1 });
+    expect(data.sqlite.prepare("SELECT idempotency_key FROM maintenance_jobs").all()).toEqual([{ idempotency_key: 'delete-photo:photo-3' }]);
+    expect(readStats()).toMatchObject({ state: 'processing', deleting: 0 });
+    addReplacement('next');
+    const empty = { ...recovery, id: 'next', declaredPhotos: 0 };
+    expect((await readAll()).batches).toContainEqual({ ...empty, firstFilename: null, replacementFilename: 'photo.jpg' });
+    expect((await send('imports/next/cancel', { recovery: empty })).status).toBe(200);
+    expect(readStats()).toMatchObject({ jobs: 1 });
+  });
+
+  it('leaves a completed edit available for the existing replacement workflow', async () => {
+    const send = recoveryApp();
+    data.sqlite.exec(`UPDATE photos SET import_id = 'import-1' WHERE id = 'photo-2';
+      UPDATE imports SET replacement_photo_id = 'photo-1', total_photos = 1 WHERE id = 'batch'`);
+    const recovery = {
+      id: 'batch', eventId: 'event-1', updatedAt: startsAt, totalPhotos: 1,
+      completedPhotos: 0, declaredPhotos: 1, replacementPhotoId: 'photo-1', variantCount: 0,
+    };
+    await finalizeImportPhoto(data.db, 'photo-3', 'batch', startsAt);
+    expect((await send('imports/batch/cancel', { recovery })).status).toBe(409);
+    expect(await (await send('galleries/event-1/import-recovery?batches=all')).json()).toEqual({ photos: [], batches: [] });
+    expect(readStats()).toMatchObject({ state: 'completed', ready: 1, deleting: 0, jobs: 0 });
+  });
+
   it.each(['originals', 'cancel'])('cleans up pending and ready children via %s and allows the other batch to be published', async (path) => {
     const app = new Hono<AppEnv>();
     app.use('*', requestId);

@@ -112,6 +112,10 @@
   margin: 0;
 }
 
+.admin-import__batch {
+  overflow-wrap: anywhere;
+}
+
 .admin-card__title {
   margin: 0;
   font-size: var(--text-lg);
