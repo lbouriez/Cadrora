@@ -312,7 +312,7 @@ export class D1MaintenanceRepository implements MaintenanceRepository {
   async expiredFaceVectorIds(eventId: string, expiresBefore: string): Promise<string[]> {
     const result = await this.database
       .prepare(
-        'SELECT vector_id FROM faces WHERE event_id = ?1 AND expires_at IS NOT NULL AND expires_at <= ?2',
+        'SELECT vector_id FROM faces WHERE event_id = ?1 AND julianday(expires_at) <= julianday(?2)',
       )
       .bind(eventId, expiresBefore)
       .all<{ vector_id: string }>();
@@ -339,8 +339,18 @@ export class D1MaintenanceRepository implements MaintenanceRepository {
     now: string,
   ): Promise<void> {
     await this.database.batch([
+      // Mark only photos losing their last reference. Other photos may have an
+      // in-flight write, a failed reservation, or a completed empty scan.
+      this.database.prepare(
+        `UPDATE photos SET face_state = 'expired', updated_at = ?3
+          WHERE event_id = ?1 AND face_state NOT IN ('disabled', 'deleting')
+            AND id IN (SELECT photo_id FROM faces WHERE event_id = ?1
+              AND julianday(expires_at) <= julianday(?2))
+            AND NOT EXISTS (SELECT 1 FROM faces WHERE photo_id = photos.id
+              AND (expires_at IS NULL OR julianday(expires_at) > julianday(?2)))`,
+      ).bind(eventId, expiresBefore, now),
       this.database
-        .prepare('DELETE FROM faces WHERE event_id = ?1 AND expires_at IS NOT NULL AND expires_at <= ?2')
+        .prepare('DELETE FROM faces WHERE event_id = ?1 AND julianday(expires_at) <= julianday(?2)')
         .bind(eventId, expiresBefore),
       this.database.prepare(
         `UPDATE face_partitions
@@ -348,15 +358,6 @@ export class D1MaintenanceRepository implements MaintenanceRepository {
           WHERE event_id = ?1`,
       ).bind(eventId),
       this.database.prepare('DELETE FROM face_partitions WHERE event_id = ?1 AND face_count = 0').bind(eventId),
-      this.database.prepare(
-        `UPDATE photos
-            SET face_state = CASE
-              WHEN EXISTS (SELECT 1 FROM faces WHERE faces.photo_id = photos.id) THEN 'ready'
-              ELSE 'expired'
-            END,
-                updated_at = ?2
-          WHERE event_id = ?1 AND face_state NOT IN ('disabled', 'deleting')`,
-      ).bind(eventId, now),
       this.database
         .prepare("UPDATE maintenance_jobs SET state = 'completed', last_error = NULL, updated_at = ?2 WHERE id = ?1")
         .bind(jobId, now),

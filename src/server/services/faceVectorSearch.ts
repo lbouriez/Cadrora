@@ -20,11 +20,19 @@ export interface FaceVectorQueryResult {
   saturated: boolean;
 }
 
+export interface FaceVectorWrite {
+  id: string;
+  embedding: number[];
+  metadata: FaceVectorMetadata;
+}
+
 export interface FaceVectorService {
   available(): boolean;
   delete(id: string): Promise<void>;
+  deleteBatch?(ids: string[]): Promise<void>;
   query(embedding: number[], eventId: string, generation: number, partitionId?: string): Promise<FaceVectorQueryResult>;
   upsert(id: string, embedding: number[], metadata: FaceVectorMetadata): Promise<void>;
+  upsertBatch?(writes: FaceVectorWrite[]): Promise<void>;
 }
 
 export function faceNamespace(eventId: string, generation: number): string {
@@ -47,24 +55,33 @@ export class CloudflareFaceVectorService implements FaceVectorService {
   }
 
   async delete(id: string): Promise<void> {
+    await this.deleteBatch([id]);
+  }
+
+  async deleteBatch(ids: string[]): Promise<void> {
     if (!this.index) throw new Error('FACE_INDEX_UNAVAILABLE');
-    await this.index.deleteByIds([id]);
+    await this.index.deleteByIds(ids);
   }
 
   async upsert(id: string, embedding: number[], metadata: FaceVectorMetadata): Promise<void> {
+    await this.upsertBatch([{ id, embedding, metadata }]);
+  }
+
+  async upsertBatch(writes: FaceVectorWrite[]): Promise<void> {
     if (!this.index) throw new Error('FACE_INDEX_UNAVAILABLE');
-    if (!id || new TextEncoder().encode(id).byteLength > 64) throw new Error('INVALID_FACE_VECTOR_ID');
-    if (embedding.length !== FACE_VECTOR_DIMENSIONS || embedding.some((value) => !Number.isFinite(value))) {
-      throw new Error('INVALID_FACE_EMBEDDING');
-    }
-    await this.index.upsert([{
-      id,
-      namespace: await providerNamespace(metadata.eventId, metadata.generation),
-      values: embedding,
-      metadata: {
-        partition_id: metadata.partitionId,
-      },
-    }]);
+    const vectors = await Promise.all(writes.map(async ({ id, embedding, metadata }) => {
+      if (!id || new TextEncoder().encode(id).byteLength > 64) throw new Error('INVALID_FACE_VECTOR_ID');
+      if (embedding.length !== FACE_VECTOR_DIMENSIONS || embedding.some((value) => !Number.isFinite(value))) {
+        throw new Error('INVALID_FACE_EMBEDDING');
+      }
+      return {
+        id,
+        namespace: await providerNamespace(metadata.eventId, metadata.generation),
+        values: embedding,
+        metadata: { partition_id: metadata.partitionId },
+      };
+    }));
+    await this.index.upsert(vectors);
   }
 
   async query(
