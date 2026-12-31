@@ -64,7 +64,8 @@ export function registerSearchIndexRoutes(app: Hono<AppEnv>): void {
     let enabledLanguages: ('fr' | 'en')[] = ['fr', 'en'];
     try {
       const rows = await context.env.DB.prepare(`SELECT c.slug FROM portfolio_collections c
-        WHERE c.published = 1
+        WHERE c.published = 1 AND EXISTS (
+          SELECT 1 FROM portfolio_photos WHERE collection_id = c.id AND state = 'published')
         ORDER BY c.sort_order, c.id LIMIT 100`).all<unknown>();
       portfolioPaths = PortfolioSitemapRowsSchema.parse(rows.results).map(({ slug }) => `/portfolio/${encodeURIComponent(slug)}`);
     } catch { /* Keep the marketing sitemap available during a D1 outage. */ }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -121,6 +121,32 @@ describe('admin portfolio collections', () => {
     const leave = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(leave);
     expect(leave.defaultPrevented).toBe(true);
+  });
+
+  it('keeps unsaved text but clears the publication choice when the last photo is removed', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    const key = ['admin-portfolio-collection', 'family'];
+    const photo = { id: 'photo', collectionId: 'family', alt: { fr: 'Photo', en: 'Photo' },
+      sortOrder: 0, state: 'published', imageSources: [] };
+    const collection = { id: 'family', slug: 'familles', categoryId: 'family', sortOrder: 0,
+      copy: { fr: { title: 'Familles', description: '' }, en: { title: 'Families', description: '' } },
+      published: false, coverPhotoId: null, coverSources: [], photoCount: 0, photos: [] };
+    client.setQueryData(['admin-portfolio-categories'], [{ id: 'family', copy: { fr: 'Famille', en: 'Family' } }]);
+    client.setQueryData(key, { ...collection, published: true, coverPhotoId: photo.id, photoCount: 1, photos: [photo] });
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/admin/portfolio/family']}>
+      <Routes><Route element={<AdminPortfolioPage />} path="/admin/portfolio/:id" /></Routes>
+    </MemoryRouter></QueryClientProvider>);
+    const visible = screen.getByRole('checkbox', { name: 'Afficher cette collection dans le portfolio public' });
+    expect(visible).toBeChecked();
+    const description = screen.getByRole('textbox', { name: 'Description de la collection en français' });
+    fireEvent.change(description, { target: { value: 'À conserver' } });
+    act(() => { client.setQueryData(key, collection); });
+    await waitFor(() => expect(visible).toBeDisabled());
+    expect(screen.queryByText('Voir la collection publique')).toBeNull();
+    act(() => { client.setQueryData(key, { ...collection, photoCount: 1, photos: [{ ...photo, id: 'new' }] }); });
+    await waitFor(() => expect(visible).toBeEnabled());
+    expect(visible).not.toBeChecked();
+    expect(description).toHaveValue('À conserver');
   });
 
   it('selects a published photo as the collection card cover', async () => {

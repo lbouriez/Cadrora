@@ -23,7 +23,8 @@ async function getCategories() {
 }
 
 async function getCollection(slug: string) {
-  const response = await fetch(`/api/v1/portfolio/${encodeURIComponent(slug)}`);
+  const path = slug === 'categories' ? 'collections/categories' : encodeURIComponent(slug);
+  const response = await fetch(`/api/v1/portfolio/${path}`);
   if (!response.ok) throw new Error(`Portfolio returned ${response.status}`);
   return PortfolioCollectionDetailSchema.parse(await response.json());
 }

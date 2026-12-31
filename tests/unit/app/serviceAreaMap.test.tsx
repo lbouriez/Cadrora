@@ -14,7 +14,7 @@ describe('contact service-area map', () => {
     await i18n.changeLanguage('en');
     render(<ServiceAreaMap centerLatitude={45.5019} centerLongitude={-73.5674} embedKey="restricted-test-key" radiusKm={125} />);
     expect(document.querySelector('iframe')).toBeNull();
-    expect(screen.getByText(/125 km/)).toBeTruthy();
+    expect(screen.getByText('We usually travel within about 125 km of this area.')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Display the map' }));
 
@@ -43,7 +43,7 @@ describe('contact service-area map', () => {
   it('uses the owner-configured radius instead of a fixed showcase value', async () => {
     await i18n.changeLanguage('fr');
     render(<ServiceAreaMap centerLatitude={45.5019} centerLongitude={-73.5674} embedKey={null} radiusKm={180} />);
-    expect(screen.getByText(/180 km/)).toBeTruthy();
+    expect(screen.getByText('Nous nous déplaçons généralement dans un rayon d’environ 180 km autour de cette région.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Afficher la carte' })).toBeTruthy();
   });
 

@@ -20,6 +20,7 @@ The admin gallery photo count is recorded in [`ADR-019`](../decisions/ADR-019-ad
 Permanent portfolio, service pricing details, and global gallery directory control are recorded in [`ADR-032`](../decisions/ADR-032-portfolio-and-gallery-directory.md).
 Portfolio collections and gallery-style presentation are recorded in [`ADR-033`](../decisions/ADR-033-portfolio-collections.md).
 Independent portfolio categories and admin sharing badges are recorded in [`ADR-034`](../decisions/ADR-034-portfolio-categories.md).
+[ADR-073](../decisions/ADR-073-portfolio-collection-alias.md) adds `GET /api/v1/portfolio/collections/:slug` for collection detail. The site uses it for the valid slug `categories`. The category list at `GET /api/v1/portfolio/categories` and existing detail URLs stay unchanged. Human review of the additive route is pending before release.
 Build-time presentation profiles and the optional independent-account pipeline are recorded in [`ADR-013`](../decisions/ADR-013-site-profiles.md); they do not change API or authentication contracts.
 Owner-managed service cards and prepared marketing images are recorded in [`ADR-028`](../decisions/ADR-028-owner-managed-service-cards.md).
 Owner-managed default and phone session-photo framing is recorded in [`ADR-044`](../decisions/ADR-044-session-photo-framing.md). Service responses default `photoAlignment` to `center` and `mobilePhotoAlignment` to null; omitted PATCH fields preserve stored settings, and explicit null clears the phone override.

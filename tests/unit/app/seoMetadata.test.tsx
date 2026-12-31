@@ -50,6 +50,21 @@ function mount(path: string, language: string) {
 }
 
 describe('page metadata ownership', () => {
+  it('loads the categories collection and its category under the original public URL', async () => {
+    await i18n.changeLanguage('fr');
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url === '/api/v1/site') return Promise.resolve(Response.json(settings));
+      if (url === '/api/v1/portfolio/categories') return Promise.resolve(Response.json([
+        { id: 'family', copy: { fr: 'En famille', en: 'Family time' } },
+      ]));
+      return Promise.resolve(Response.json(url === '/api/v1/portfolio/collections/categories' ? collection('categories') : []));
+    }));
+    mount('/fr/portfolio/categories/', 'fr');
+    await waitFor(() => expect(image()).toBe('https://cadrora.com/portfolio-media/categories-owner-cover/large'));
+    expect(screen.getByRole('heading', { name: 'Famille' })).toBeInTheDocument();
+    expect(screen.getByText('En famille')).toBeInTheDocument();
+  });
+
   it.each(['fr', 'en'])('retains the server cover while loading and follows collection/home/login navigation in %s', async (language) => {
     await i18n.changeLanguage(language);
     const initialImage = 'https://cadrora.com/portfolio-media/first-owner-cover/large';

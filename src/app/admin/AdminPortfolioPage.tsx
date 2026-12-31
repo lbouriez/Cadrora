@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -272,7 +272,7 @@ function CollectionFields({ collection, categories, language, readOnly, busy, er
   refresh: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const { value: draft, setValue, markSaved } = useAdminDraft('portfolio-collection-' + collection.id, {
+  const { value: draft, saved, setValue, markSaved, rebase } = useAdminDraft('portfolio-collection-' + collection.id, {
     titleFr: collection.copy.fr.title, titleEn: collection.copy.en.title,
     descriptionFr: collection.copy.fr.description, descriptionEn: collection.copy.en.description,
     slug: collection.slug, categoryId: collection.categoryId, sortOrder: collection.sortOrder,
@@ -280,6 +280,13 @@ function CollectionFields({ collection, categories, language, readOnly, busy, er
   }, !readOnly);
   const { titleFr, titleEn, descriptionFr, descriptionEn, slug, categoryId, sortOrder } = draft;
   const available = collection.photos.filter((photo) => photo.state === 'published');
+  // Deleting the last photo retires the publication choice, even in an unsaved text draft.
+  useEffect(() => {
+    if (!available.length && (saved.published || draft.published || saved.coverPhotoId || draft.coverPhotoId)) {
+      const hidden = { published: false, coverPhotoId: '' };
+      rebase({ ...saved, ...hidden }, { ...draft, ...hidden });
+    }
+  }, [available.length, draft, saved, rebase]);
   const coverPhotoId = available.some((photo) => photo.id === draft.coverPhotoId) ? draft.coverPhotoId : '';
   const published = available.length > 0 && draft.published;
   const change = (patch: Partial<typeof draft>) => setValue((previous) => ({ ...previous, ...patch }));
