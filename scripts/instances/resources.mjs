@@ -30,7 +30,12 @@ export async function privateBucket(auth, name) {
 async function partitionIndexed(auth, name) {
   const { result, result_info: info } = await cloudflareJson(auth,
     account(auth) + 'vectorize/v2/indexes/' + name + '/metadata_index/list', 'Vectorize metadata');
-  const fields = requireCompleteList(result?.metadataIndexes, info, 'Vectorize metadata');
+  // The metadata endpoint returns a single object containing the field list.
+  const size = Array.isArray(result?.metadataIndexes) ? result.metadataIndexes.length : 'missing';
+  const counts = ['page', 'per_page', 'count', 'total_count', 'total_pages']
+    .map(key => Number.isSafeInteger(info?.[key]) ? info[key] : '-').join('/');
+  const fields = requireCompleteList(result?.metadataIndexes, info ?? undefined,
+    'Vectorize metadata (fields=' + size + ', page/size/count/total/pages=' + counts + ')');
   const field = unique(fields, 'partition_id', 'propertyName');
   if (field && field.indexType !== 'string') throw new Error('Vectorize partition_id must have type string.');
   return Boolean(field);

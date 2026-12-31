@@ -33,7 +33,7 @@ function provider(changes = {}) {
     }
     if (path.endsWith('/domains/custom')) return ok({ domains: state.custom ?? [] });
     if (path === 'vectorize/v2/indexes') return ok(state.indexes);
-    if (path.endsWith('/metadata_index/list')) return ok({ metadataIndexes: state.fields });
+    if (path.endsWith('/metadata_index/list')) return Response.json({ success: true, result: { metadataIndexes: state.fields }, result_info: state.info });
     throw new Error('unexpected Cloudflare operation');
   });
   const auth = { accountId, token: 'fixture', fetcher };
@@ -59,6 +59,13 @@ function provider(changes = {}) {
 }
 
 describe('isolation of Cloudflare resources', () => {
+  it('distinguishes absent metadata pagination from a truncated list', async () => {
+    const api = provider({ info: null });
+    api.publish(await api.provision({ faceSearch: 'true' }));
+    await expect(api.inspect()).resolves.toMatchObject({ faces: true });
+    api.state.info = { total_pages: 2 };
+    await expect(api.inspect()).rejects.toThrow('incomplete list');
+  });
   it.each([false, true])('allows only the same deployment on a fresh runner, faces=%s', async (faces) => {
     const api = provider();
     const created = await api.provision({ faceSearch: String(faces) });
