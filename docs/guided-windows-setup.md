@@ -148,6 +148,15 @@ offers: check again, open GitHub, explicitly retry, or stop. Ctrl+C stops the lo
 assistant without cancelling a GitHub run. After a successful run, resume goes
 straight to remote/site verification and sign-in, not another push.
 
+The assistant builds the proposed commit in a temporary Git index before
+configuring GitHub. It checks that the deployment descriptor, profile,
+theme, site definition, declared seed and fonts will be included. Review
+local and global Git excludes if a required file is missing. The original
+index stays untouched during this check. Only approval of the same contents
+allows publication. A custom profile can omit `document.pages` for the
+Studio defaults. When supplying pages, give each of the six pages a French
+and English title and description even when GitHub supplies the hostname.
+
 The assistant refuses unrelated working-tree changes, unexpected local commits,
 changed targets and remote branch movement. It never resets your checkout or force
 pushes. Save or set aside unrelated changes before starting. Changes pushed outside

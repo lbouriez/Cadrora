@@ -11,6 +11,7 @@
   "profileName": "Nom de votre studio, tel qu'il apparaîtra sur votre site",
   "profileLanguage": "Langue principale du site : fr ou en",
   "profileSelected": "Profil choisi : {0}. Vous pourrez personnaliser ses textes, ses photos et son style.",
+  "githubIncompleteProfile": "Un fichier obligatoire manquerait dans Git. Vérifiez le descripteur de publication, profile.json, site.ts, theme.css, le SQL déclaré, les polices, les images et les exclusions Git.",
   "profileInvalid": "Choisissez un nom court différent de studio, cadrora et atelier-giulia, et une langue fr ou en.",
   "profileSettingsInvalid": "Vérifiez le chemin indiqué dans profile.json et le fichier initial-settings.sql du profil. Pour créer un profil, restaurez le fichier d’origine du modèle Studio.",
   "profileNameInvalid": "Dans le fichier profile.json du studio, indiquez un nom sur une seule ligne, sans caractères de contrôle.",

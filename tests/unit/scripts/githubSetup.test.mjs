@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, r
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { buildMetadata, loadSiteProfile } from '../../../scripts/sites/loadProfile.mjs';
 import { createStudioProfile } from '../../../scripts/setup/siteProfile.mjs';
 import { createGitHubSetup, githubRepository, writePublicJson } from '../../../scripts/setup/githubSetup.mjs';
 import { deploymentMatrix, setupCommitMessage, validateDeployment, validateWorkflowEnvironment } from '../../../scripts/setup/deploymentConfig.mjs';
@@ -44,13 +45,16 @@ function fixture() {
         const paths = args.includes('--cached') ? remote.stagedPaths ?? remote.changed : remote.changed;
         return ok(paths.flatMap((path) => ['M', path]).join('\0'));
       }
-      if (args[0] === 'write-tree') return ok('t'.repeat(40));
+      if (args[0] === 'read-tree') return ok();
+      if (args[0] === 'write-tree') return ok((options.indexFile ? remote.tree : undefined) ?? 't'.repeat(40));
+      if (args[0] === 'ls-tree') return ok(args.slice(args.indexOf('--') + 1)
+        .map((path) => '100644 blob ' + 'b'.repeat(40) + '\t' + path).join('\0'));
       if (args[0] === 'rev-parse' && args[1] === 'HEAD^{tree}') return ok('t'.repeat(40));
       if (args[0] === 'ls-files') return ok();
       if (args[0] === 'rev-parse') return ok(args[1] === 'HEAD^' ? 'a'.repeat(40) : remote.local);
       if (args[0] === 'log') return ok('Set up my-studio\n\nCadrora-Setup: my-studio-production');
       if (args[0] === 'diff-tree') return ok('.cadrora/deployments/my-studio.json');
-      if (args[0] === 'add') { remote.staged = args.slice(2); return ok(); }
+      if (args[0] === 'add') { if (!options.indexFile) remote.staged = args.slice(2); return ok(); }
       if (args.includes('commit')) { remote.local = 'b'.repeat(40); remote.changed = []; return ok(); }
       if (args[0] === 'push') { remote.head = remote.local; remote.events.push('push'); return ok(); }
       throw new Error(`Unexpected git command ${args[0]}`);
@@ -146,6 +150,36 @@ describe('profile and GitHub deployment setup', () => {
   it('accepts only a GitHub fork origin, without URL credentials or upstream publication', () => {
     expect(githubRepository('git@github.com:photographer/Cadrora.git')).toBe('photographer/Cadrora');
     for (const remote of ['https://github.com/lbouriez/Cadrora.git', 'https://token@github.com/user/repo', 'https://evil.test/user/repo', '-u origin']) expect(() => githubRepository(remote)).toThrow('githubForkRequired');
+  });
+  it.each([
+    { pages: { home: { fr: { title: 'Accueil' } } } }, { pages: null },
+    { shareImage: 'https://external.example.org/image.jpg' }, { locales: { en: 'en_US' } },
+  ])('refuses incomplete metadata without a fixed origin before GitHub writes %j', (fields) => {
+    const f = fixture();
+    const profile = loadSiteProfile(f.config.profile, f.root);
+    Object.assign(profile.document, fields);
+    writePublicJson(join(f.root, 'sites/my-studio/profile.json'), profile);
+    expect(() => f.service().prepare(f.config)).toThrow(/site profile/u);
+    expect(f.calls.filter(({ args }) => ['variable', 'secret', 'push'].includes(args[0])
+      || args.includes('POST') || args.includes('PUT'))).toEqual([]);
+  });
+  it.each([false, true])('allows both the minimal and complete generated metadata, explicit=%s', (explicit) => {
+    const f = fixture();
+    if (explicit) {
+      const profile = loadSiteProfile(f.config.profile, f.root);
+      profile.document.pages = buildMetadata(profile, f.config.hostname).pages;
+      writePublicJson(join(f.root, 'sites/my-studio/profile.json'), profile);
+    }
+    f.service().prepare(f.config);
+    expect(f.service().configure(f.config)).toEqual({ configured: true });
+  });
+  it('requires a new review when the proposed Git tree changes', () => {
+    const f = fixture();
+    f.service().prepare(f.config);
+    f.remote.tree = 'b'.repeat(40);
+    expect(() => f.service().configure(f.config)).toThrow('githubFilesChanged');
+    expect(f.calls.filter(({ args }) => ['variable', 'secret', 'push'].includes(args[0])
+      || args.includes('POST') || args.includes('PUT'))).toEqual([]);
   });
   it.each(['missing', 'empty'])('rejects a %s declared SQL file before configuring GitHub', (problem) => {
     const f = fixture();
@@ -356,11 +390,27 @@ describe('profile and GitHub deployment setup', () => {
       if (executable !== 'fake-git') return f.run(executable, args, options);
       if (args[0] === 'ls-remote') return { code: 0, stdout: `${f.remote.head}\trefs/heads/main`, stderr: '' };
       if (args[0] === 'push') { f.remote.head = git('rev-parse', 'HEAD'); return { code: 0, stdout: '', stderr: '' }; }
-      const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8' });
+      const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8',
+        env: options.indexFile ? { ...process.env, GIT_INDEX_FILE: options.indexFile } : process.env });
       return { code: result.status, stdout: result.stdout, stderr: result.stderr };
     };
     const service = createGitHubSetup({ root: f.root, directory: f.directory, env: f.env, run: mixedRunner });
-    service.prepare(f.config); service.configure(f.config); service.publish(f.config);
+    const exclude = join(f.root, '.git/info/exclude');
+    const index = git('write-tree');
+    for (const entry of ['theme.css', 'profile.json', 'site.ts', 'initial-settings.sql']) {
+      writeFileSync(exclude, 'sites/my-studio/' + entry + '\n');
+      expect(() => service.prepare(f.config)).toThrow('githubIncompleteProfile');
+      expect(git('write-tree')).toBe(index);
+    }
+    writeFileSync(exclude, '');
+    service.prepare(f.config);
+    writeFileSync(exclude, 'sites/my-studio/theme.css\n');
+    expect(() => service.configure(f.config)).toThrow('githubIncompleteProfile');
+    expect(f.calls.filter(({ args }) => ['variable', 'secret', 'push'].includes(args[0])
+      || args.includes('POST') || args.includes('PUT'))).toEqual([]);
+    expect(git('write-tree')).toBe(index);
+    writeFileSync(exclude, '');
+    service.configure(f.config); service.publish(f.config);
     const files = git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').split('\n');
     expect(files).toContain('.cadrora/deployments/my-studio.json');
     expect(files).toContain('sites/my-studio/site.ts');
@@ -670,7 +720,8 @@ describe('profile and GitHub deployment setup', () => {
         if (command !== 'fake-git') return f.run(command, args, options);
         if (args[0] === 'ls-remote') return { code: 0, stdout: f.remote.head, stderr: '' };
         if (args[0] === 'push') { f.remote.head = git('rev-parse', 'HEAD'); return { code: 0, stdout: '', stderr: '' }; }
-        const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8' });
+        const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8',
+          env: options.indexFile ? { ...process.env, GIT_INDEX_FILE: options.indexFile } : process.env });
         return { code: result.status, stdout: result.stdout, stderr: result.stderr };
       } });
     rmSync(join(f.root, 'sites/my-studio/README.md'));
