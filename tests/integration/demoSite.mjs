@@ -34,29 +34,12 @@ async function seedMedia({ db, bucket }) {
   return variants.results.length;
 }
 
-// Keep the production link destinations so the check detects a translation
-// pointing at the wrong guide. Only these exact files can be displayed offline.
-async function localReading(context, language) {
-  const prefix = 'https://github.com/lbouriez/Cadrora/blob/main/';
-  const label = language === 'fr' ? 'Copie locale du guide · Hors ligne' : 'Local guide copy · Offline';
-  for (const file of ['docs/demarrer-fr.md', 'docs/deployment.md', 'docs/deployment-advanced.md', 'docs/free-tier.md', 'LICENSE.md']) {
-    const body = label + '\n\n' + await readFile(file, 'utf8');
-    await context.route(prefix + file, route => {
-      const request = route.request();
-      return request.method() === 'GET' && request.isNavigationRequest() && request.url() === prefix + file
-        ? route.fulfill({ body, contentType: 'text/plain; charset=utf-8', headers: { 'Cache-Control': 'no-store' } })
-        : route.abort();
-    });
-  }
-}
-
 export async function openShowcase({ headless = true } = {}) {
   const site = await openDemoSite(headless);
   try {
     const mediaCount = await seedMedia(site);
     async function firstVisit(language, width, height) {
       const page = await site.newPage(width, height, language);
-      await localReading(page.context(), language);
       await page.goto('/' + language + '/');
       await page.locator('html[lang="' + language + '"][data-site="cadrora"]').waitFor();
       await page.locator('.site-startup--overlay').waitFor({ state: 'detached' });
@@ -69,7 +52,7 @@ export async function openShowcase({ headless = true } = {}) {
       });
       return page;
     }
-    return { firstVisit, mediaCount, errors: site.errors, close: site.close };
+    return { firstVisit, mediaCount, origin: site.origin, errors: site.errors, close: site.close };
   } catch (error) {
     await site.close();
     throw error;

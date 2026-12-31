@@ -85,6 +85,17 @@ When analytics is configured and consented, its shared marketing-route allowlist
 
 The Worker also serves `/llms.txt` as Markdown before the SPA fallback. Its title, summary and language come from Worker vars populated from the selected site profile by the deployment scripts; Wrangler bundles the Worker separately from Vite, so Vite's client-side defines must not be used in server routes. Links use the request hostname and point only to marketing pages and the sitemap. The guide works even when D1 is unavailable. Keep `/llms.txt` in `assets.run_worker_first` so a missing file can never return the application HTML with HTTP 200.
 
+## Publishing the guides
+
+The product sections link directly to [the bundled reading pages](../decisions/ADR-089-packaged-guides.md). Release the complete output of `npm run build`, including `/guides/reading.css`. Run `npm run test:showcase -- --built` on that same Cadrora build. The repository remains the source of the Markdown. The links to the installer and other project files still require the corresponding release to be available publicly.
+
+On **each** public domain, follow this procedure in a new browser session with no account, existing cookies, local overrides or cached pages.
+
+1. Open `/fr/`, use the installation button and confirm a 200 response at `/fr/guides/installation/` with the heading “Installer Cadrora sur Windows”. Follow “Première livraison” to `/fr/guides/livraison-privee/` and check for a 200 response and “Première livraison privée”.
+2. Repeat from `/en/`. Expect “Install your photography website” at `/en/guides/setup/` and “Make the site yours after deployment” at `/en/guides/private-delivery/`. Check both responses and verify that neither URL serves a fallback Home page.
+3. Compare the visible commands, links to the installer and the current cost examples with the release checkout. Follow the language-specific cost link. Verify the advanced guide and licence. Confirm that each page loads its own stylesheet, works at phone width and allows keyboard navigation without JavaScript.
+4. Record the domain, release, time, paths, status and headings. If any required document is unavailable or outdated, stop the rollout and restore the previous complete artifact.
+
 ## First paint and static fallback
 
 [ADR-085](../decisions/ADR-085-public-page-availability.md) reserves the initial navigation for guaranteed destinations. It omits Sessions, About and Portfolio while settings and collections are unknown. Photographer menus show Portfolio once a published collection contains photos. Direct index access remains available. The Worker checks exact Sessions and About URLs in both languages and on legacy redirects. Disabled pages return 404 and an unreadable switch returns 503. The React routes show the shared missing-page view after a confirmed withdrawal.

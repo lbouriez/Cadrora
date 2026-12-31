@@ -1,0 +1,18 @@
+{
+  "fr": {
+    "home": "Accueil",
+    "skip": "Lire le guide",
+    "title": "Guides de Cadrora",
+    "setup": "Installation",
+    "delivery": "Première livraison",
+    "top": "Haut de page"
+  },
+  "en": {
+    "home": "Home",
+    "skip": "Read the guide",
+    "title": "Cadrora guides",
+    "setup": "Setup",
+    "delivery": "First delivery",
+    "top": "Back to top"
+  }
+}

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import guidePaths from '../../shared/guidePaths.json';
 import { SetupGuide } from './ProductLinks';
 import { MotionReveal } from '../components';
 import { CheckIcon, ChevronRightIcon, CloudIcon, ExternalLinkIcon, KeyIcon, LanguageIcon } from '../components/Icons';
@@ -18,7 +19,8 @@ export function ProductWorkflow() {
 
 /** Static, profile-selected hosting guidance; quotas do not depend on gallery APIs. */
 export function ProductHosting() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const costGuide = guidePaths.hosting + (i18n.language.startsWith('fr') ? '#budget-fr' : '#budget-en');
   return <MotionReveal as="section" id="hosting" labelledBy="hosting-title" className="site-section product-hosting">
     <div className="product-hosting__panel">
       <p className="site-eyebrow product-hosting__eyebrow"><CloudIcon />{t('gallery.hosting.eyebrow')}</p>
@@ -42,7 +44,7 @@ export function ProductHosting() {
           <summary>{t('gallery.hosting.limitsLink')}<ChevronRightIcon /></summary>
           <div className="product-hosting__limits">
             <div><h3>{t('gallery.hosting.providerTitle')}</h3><p>{t('gallery.hosting.providerBody')}</p></div>
-            <a href="https://github.com/lbouriez/Cadrora/blob/main/docs/free-tier.md" rel="noreferrer" target="_blank">{t('gallery.hosting.docs')} <ExternalLinkIcon /></a>
+            <a href={costGuide} rel="noreferrer" target="_blank">{t('gallery.hosting.docs')} <ExternalLinkIcon /></a>
           </div>
         </details>
         <p className="product-hosting__note">{t('gallery.hosting.note')}</p>
@@ -58,10 +60,10 @@ export function ProductInstallation() {
       <p>{t('gallery.stack.body')}</p>
       <SetupGuide primary />
       <div className="product-examples">
-        <a data-marketing-action="setup_guide" href="https://github.com/lbouriez/Cadrora/blob/main/docs/deployment-advanced.md" rel="noreferrer" target="_blank">
+        <a data-marketing-action="setup_guide" href={guidePaths.advanced} rel="noreferrer" target="_blank">
           {t('gallery.stack.advanced')} <ExternalLinkIcon />
         </a>
-        <a href="https://github.com/lbouriez/Cadrora/blob/main/LICENSE.md" rel="noreferrer" target="_blank">
+        <a href={guidePaths.license} rel="noreferrer" target="_blank">
           {t('gallery.stack.license')} <ExternalLinkIcon />
         </a>
       </div>

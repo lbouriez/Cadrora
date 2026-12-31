@@ -20,6 +20,7 @@
 
 [Installer en français](demarrer-fr.md) · [English installation guide](deployment.md)
 
+<a id="budget-en"></a>
 ## How to read the estimates
 
 **31 December 2026.** Cadrora has no software subscription. Amounts are in US dollars per month before tax and exclude the domain and unrelated services. An otherwise unused free account can hold 500 photos at 2 MB total per photo with no originals or index for $0 in storage and roughly 2,500 writes within the included operations. Adding a 20 MB original to each makes that 11 GB and exceeds the default 9.9 GB application limit. Check daily CPU, request and D1 constraints as well.

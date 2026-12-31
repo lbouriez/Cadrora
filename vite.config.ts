@@ -1,7 +1,8 @@
 import { cloudflare } from '@cloudflare/vite-plugin';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
-import { defineConfig } from 'vite';
+import { defineConfig, type ViteDevServer } from 'vite';
+import { serveGuides } from './scripts/build/guides.mjs';
 import { prepareLocalProfile, previewProfile } from './scripts/sites/localProfile.mjs';
 
 const escapeHtml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -47,6 +48,10 @@ export default defineConfig(async ({ command, isPreview }) => {
     },
     plugins: [
       react(),
+      {
+        name: 'cadrora-product-guides',
+        configureServer(server: ViteDevServer) { server.middlewares.use(serveGuides()); },
+      },
       {
         name: 'cadrora-site-document',
         transformIndexHtml: { order: 'pre', handler(html: string) {
