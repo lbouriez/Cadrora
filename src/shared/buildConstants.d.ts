@@ -6,4 +6,4 @@ declare const __CADRORA_BUILD_METADATA__: {
   pages: Record<string, Record<'en' | 'fr', { title: string; description: string }>>;
   shareImage: string;
   locales: Record<'en' | 'fr', string>;
-} | null;
+};

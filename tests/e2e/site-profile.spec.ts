@@ -64,6 +64,11 @@ test('the built-in Family session has its own cover when the owner publishes it'
 });
 
 test('Atelier Giulia inherits the shared site without demo journeys or invented contact details', async ({ page }) => {
+  const logoRequests: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (/\/brand\/responsive\/atelier-giulia-logo-/u.test(url.pathname)) logoRequests.push(url.pathname);
+  });
   await page.route('**/api/v1/site', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
   await page.route('**/api/v1/services', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
   await page.route(/\/api\/v1\/galleries(?:\?.*)?$/u, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ events: [], protectedGalleries: [], nextCursor: null }) }));
@@ -90,8 +95,7 @@ test('Atelier Giulia inherits the shared site without demo journeys or invented 
     return Math.abs(labelBox.top + labelBox.height / 2 - linkBox.top - linkBox.height / 2) < 2;
   });
   expect(await signatureAlignment()).toBe(true);
-  await expect(page.locator('.public-brand .progressive-photo__preview')).toHaveAttribute('src', '/brand/responsive/atelier-giulia-logo-32.webp');
-  await expect(page.locator('.public-brand .progressive-photo__optimized')).toHaveAttribute('srcset', /atelier-giulia-logo-64\.webp/u);
+  await expect(page.locator('.public-brand__logo')).toHaveCount(0);
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/brand/atelier-giulia-logo.png');
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/brand/atelier-giulia-logo.png');
   await expect(page.locator('.site-section--demo')).toHaveCount(0);
@@ -107,6 +111,8 @@ test('Atelier Giulia inherits the shared site without demo journeys or invented 
   await page.goto('/contact');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+  await expect(page.locator('.public-brand__logo')).toHaveCount(0);
+  expect(logoRequests).toEqual([]);
   await page.goto('/privacy');
   await expect(page.getByRole('heading', { level: 1, name: /privacy policy|politique de confidentialité/i })).toBeVisible();
   await expect(page.locator('#privacy-operator')).toContainText('Atelier Giulia');

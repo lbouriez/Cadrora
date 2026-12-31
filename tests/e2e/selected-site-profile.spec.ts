@@ -32,6 +32,32 @@ test('compiled release serves its first-visit and sharing images', async ({ requ
 });
 
 for (const language of ['fr', 'en']) {
+  test(`${language}: Contact keeps the manifest share image after navigation and reload`, async ({ page, request }) => {
+    const { origin, shareImage } = buildMetadata(profile, process.env.CADRORA_HOSTNAME);
+    test.skip(process.env.CADRORA_E2E_BUILD !== 'true' || !origin, 'Requires a build with a canonical origin.');
+    const expected = new URL(shareImage, origin!).href;
+    const path = `/${language}/contact/`;
+    const html = await (await request.get(path)).text();
+    expect(html).toContain(`property="og:image" content="${expected}"`);
+    expect(html).toContain(`name="twitter:image" content="${expected}"`);
+    expect(html).toContain(`"image":"${expected}"`);
+    const check = async () => {
+      await expect(page.locator('.public-brand')).toBeVisible();
+      await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', origin + path);
+      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', expected);
+      await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute('content', expected);
+      await expect(page.locator('#site-organization')).toContainText(`"image":"${expected}"`);
+    };
+    await page.goto(path);
+    await check();
+    await page.locator('.public-footer a[href*="/privacy"]').first().click();
+    await expect(page).toHaveURL(/\/privacy\/?$/u);
+    await page.goBack();
+    await check();
+    await page.reload();
+    await check();
+  });
+
   test(`${language}: selected profile stays usable without the gallery API`, async ({ page }, testInfo) => {
     await page.route('**/api/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
     await page.addInitScript(() => localStorage.setItem('cadrora-privacy-consent-v1', 'necessary'));

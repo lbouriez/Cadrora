@@ -1,3 +1,4 @@
+import siteImages from '../../shared/siteImages.json';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
@@ -35,7 +36,7 @@ export function DemoExperienceCards() {
       </MotionReveal>
       <MotionReveal as="article" className="demo-experience-card demo-experience-card--ai demo-experience-card--feature" effect="scale">
         <div className="demo-experience-card__visual">
-          <BrandPhoto alt="" className="demo-experience-card__photo" sizes="(max-width: 48rem) 100vw, 240px" src="/demo/face-search/test-portrait-amelia.webp" />
+          <BrandPhoto alt="" className="demo-experience-card__photo" sizes="(max-width: 48rem) 100vw, 240px" src={siteImages.portraits[0]!.src} />
           <span className="demo-experience-card__label">{t('gallery.demo.aiVisualLabel')}</span>
         </div>
         <div className="demo-experience-card__copy">

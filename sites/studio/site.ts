@@ -6,7 +6,6 @@ export const studioSite = {
   id: profile.id,
   name: profile.name,
   seoOrigin: null,
-  shareImageUrl: '/home-hero-image/large',
   seoLocales: null,
   seoPages: null,
   description: {

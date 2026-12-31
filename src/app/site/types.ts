@@ -25,12 +25,15 @@ export interface SiteDefinition {
   id: string;
   name: string;
   seoOrigin: string | null;
-  shareImageUrl: string;
+  /** Legacy profiles may still declare this. The manifest owns all share metadata. */
+  shareImageUrl?: string;
   seoLocales: Readonly<Record<'fr' | 'en', string>> | null;
   seoPages: Partial<Record<'home' | 'services' | 'portfolio' | 'about' | 'contact' | 'privacy',
     Record<'fr' | 'en', { title: string; description: string }>>> | null;
   description: Readonly<Record<'fr' | 'en', string>>;
   logoUrl: string | null;
+  /** Local images used only in custom components or theme CSS. */
+  additionalImages?: readonly string[];
   heroImageUrl: string;
   heroAccentImageUrl: string | null;
   mapPreviewUrl: string;

@@ -1,3 +1,4 @@
+import siteImages from '../../shared/siteImages.json';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -345,7 +346,7 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
             {!siteProfile.demo.enabled ? (
               <a className="public-footer__credit" href="https://cadrora.com/">
                 <span>{t('gallery.footerCredit')} </span>
-                <BrandPhoto alt="" className="public-footer__logo" fit="contain" sizes="20px" src="/brand/cadrora-credit.webp" />
+                <BrandPhoto alt="" className="public-footer__logo" fit="contain" sizes="20px" src={siteImages.credit} />
                 <span>Cadrora</span>
               </a>
             ) : null}

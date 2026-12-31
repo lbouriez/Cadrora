@@ -1,5 +1,6 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 import { resolve } from 'node:path';
+import { buildMetadata, loadSiteProfile } from './scripts/sites/loadProfile.mjs';
 
 export default defineConfig({
   resolve: { alias: {
@@ -8,7 +9,7 @@ export default defineConfig({
   } },
   define: {
     __CADRORA_SHOWCASE_DEMO__: false,
-    __CADRORA_BUILD_METADATA__: null,
+    __CADRORA_BUILD_METADATA__: JSON.stringify(buildMetadata(loadSiteProfile('cadrora'))),
     __CADRORA_SITE_ID__: JSON.stringify('cadrora'),
     __CADRORA_SITE_DEFAULT_LANG__: JSON.stringify('fr'),
   },
