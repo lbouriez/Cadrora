@@ -38,9 +38,21 @@ Chaque entrée directe dans une page possède son propre contexte de navigation.
 
 Les vérifications du bandeau agrandi à 320 et 390 px utilisent deux contextes indépendants. Les textes par défaut et les boutons personnalisés ont chacun leur première visite. Les tests partent du lien visible et attendent la réponse de la galerie ou de son aperçu avant de vérifier le contenu. Dans le scénario protégé, les requêtes de détail et de photos avant saisie du mot de passe renvoient toutes deux le refus attendu. Seul l’aperçu contient les informations publiques de cette galerie.
 
+### Séances et disponibilité de Contact
+
+Le [contrôle Studio](../../.github/workflows/browser-tests.yml) et la [vérification étendue avant publication](../../.github/workflows/publish-site.yml) exécutent les quatre mêmes suites sur ordinateur et téléphone émulé. Pour les rejouer localement, sélectionner `studio`, puis `atelier-giulia`, dans `CADRORA_SITE`. Utiliser la commande suivante pour chaque profil.
+
+```sh
+npx playwright test service-photo-site-profile session-pricing-site-profile session-details-site-profile contact-site-profile --project=desktop-chromium --project=mobile-chromium --workers=1
+```
+
+La suite Contact tourne aussi sur Cadrora. Le serveur de démonstration fournit des coordonnées compilées en cas de panne. Un réglage enregistré vide les masque dès sa lecture.
+
+Le contrôle de cadrage cible l’éditeur de séance et vérifie les deux réglages après rechargement. Une séance sélectionnée pour l’accueil seulement reste absente du catalogue Séances. Le test vérifie le sujet du courriel lorsque le studio est joignable et l’absence de toute invitation dans le cas contraire. Les contrôles de Contact distinguent une lecture en cours, une erreur suivie d’un nouvel essai, des coordonnées vides et une visite avec les réglages en cache. Ils vérifient les liens sans envoyer de message, composer de numéro ni ouvrir de service de réservation.
+
 ### Accueil d’Atelier Giulia
 
-Le profil suit [ADR-055](../decisions/ADR-055-atelier-direction-a.md). La première séance présente son titre et son bouton dans la langue choisie, sans paragraphe d’introduction. `showcase-copy-site-profile.spec.ts` vérifie ce contenu en français et en anglais lorsque le catalogue est indisponible.
+Le profil suit [ADR-055](../decisions/ADR-055-atelier-direction-a.md). Dans `showcase-copy-site-profile.spec.ts`, une séance publiée avec une photo affiche son titre et son bouton dans la langue choisie, sans paragraphe d’introduction. Sa fiche reste consultable sans invitation à écrire si le studio n’a pas de coordonnées. En cas de panne du catalogue, l’accueil indique que les séances sont indisponibles. Il ne présente aucune offre de remplacement. Les deux scénarios sont vérifiés en français et en anglais.
 
 `site-profile.spec.ts` vérifie qu’une impulsion de molette suivie de trois impulsions résiduelles avance d’une seule séance. Elles sont envoyées ensemble pour que la latence du pilote ne les transforme pas en gestes distincts. Sur téléphone, un glissement de plus de 300 ms avance ou recule lorsque la distance retenue par Swiper atteint 10 % de la hauteur de la diapositive. Une petite dérive du doigt durant un appui doit laisser la séance en place. Le test vérifie les deux distances et la navigation avec réduction des animations.
 

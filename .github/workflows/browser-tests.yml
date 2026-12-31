@@ -34,11 +34,12 @@ jobs:
       - name: Check public documents, consent and owner settings on desktop and mobile
         shell: bash
         run: |
-          specs=(performance-site-profile request-policy-site-profile service-loading-site-profile)
+          specs=(performance-site-profile request-policy-site-profile service-loading-site-profile contact-site-profile)
           if [ "$CADRORA_SITE" = "cadrora" ]; then
             specs+=(public-website public-quality editorial-site-profile showcase-copy-site-profile import-journal-storage)
           else
             specs+=(selected-site-profile editorial-site-profile studio-site-profile)
+            specs+=(service-photo-site-profile session-pricing-site-profile session-details-site-profile)
           fi
           npx playwright test "${specs[@]}" --project=desktop-chromium --project=mobile-chromium --reporter=dot
       - name: Check the compiled public documents, photo hints and asset headers
