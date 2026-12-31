@@ -96,6 +96,8 @@ export async function prepareArtifact(root, target, site, faces, environment = p
     || (config.vars.CADRORA_SITE_ID !== undefined && config.vars.CADRORA_SITE_ID !== site.id)) {
     throw new Error('The compiled Worker belongs to a different site profile or Home photo.');
   }
+  // Never infer a live owner's identity from an untouched migration row.
+  delete config.vars.CADRORA_LOCAL_PREVIEW;
   // Vite preview and production must use the same public profile and flags.
   config.vars = featureFlagVars({ ...config.vars, ...profileWorkerVars(site),
     CADRORA_SITE_ID: site.id, SITE_ORIGIN: 'https://' + target.hostname, DEMO_SHOWCASE_ENABLED: 'false' }, environment);

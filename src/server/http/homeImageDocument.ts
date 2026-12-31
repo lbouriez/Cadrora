@@ -27,7 +27,7 @@ export async function readHomeImageDocument(template: string, env: CloudflareBin
   if (!template.includes(HOME_IMAGE_MARKER)) return template;
   const settings = await optionalRead(async () => {
     const row = await env.DB.prepare(SITE_SETTINGS_SELECT).first<SiteSettingsRow>();
-    return row ? siteSettingsFromRow(row) : null;
+    return row ? siteSettingsFromRow(row, env) : null;
   });
   return settings ? homeImageDocument(template, settings) : template;
 }

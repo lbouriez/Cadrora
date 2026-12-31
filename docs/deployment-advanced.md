@@ -138,6 +138,10 @@ npm run dev
 
 Open the local address printed by Vite. `setup:local` creates ignored local credentials and test-only Turnstile keys, applies local migrations, and never deploys. Save the generated local password privately. Local test keys must not be used in production. Stop the dev server with Ctrl+C when finished.
 
+To test another profile, keep the same ignored credentials. Set `CADRORA_SITE` to its folder name and optionally set `CADRORA_HOSTNAME` to a test hostname before `npm run setup` and `npm run dev`. For a compiled preview use `npm run build` then `npx vite preview`. Preview reads the build's profile and hostname and refuses conflicting selections. Check the Home name, language, `/robots.txt`, `/llms.txt` and `/sitemap.xml` before and after reload. When switching profiles from an older local installation, remove any generated `VITE_APP_NAME=Cadrora` and `VITE_SITE_DEFAULT_LANG=fr` defaults from the ignored `.env` if you want the profile's defaults.
+
+Each profile and canonical origin now has its own emulated D1 and R2 state in `.wrangler/profiles/`. The first start applies migrations and the guarded profile seed once. Subsequent starts apply outstanding migrations and retain your edits. Previous shared state under `.wrangler/state` stays untouched. Keep it backed up and verify its owner before attempting recovery. The generated preview flag is removed before release verification. See [ADR-084](decisions/ADR-084-profile-previews-and-upgrades.md).
+
 For an already configured local checkout, validate without regenerating its files:
 
 ```powershell

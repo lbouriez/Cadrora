@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
-import { spawnSync } from 'node:child_process';
+import { prepareLocalProfile, previewProfile } from '../sites/localProfile.mjs';
 
 const argumentsSet = new Set(process.argv.slice(2));
 const allowedArguments = new Set(['--diagnose', '--help']);
@@ -119,17 +119,6 @@ if (diagnoseOnly || process.exitCode) {
   process.exit(process.exitCode ?? 0);
 }
 
-const localStateExisted = existsSync('.wrangler/state/v3/d1');
-const migration = spawnSync(
-  process.execPath,
-  ['node_modules/wrangler/bin/wrangler.js', 'd1', 'migrations', 'apply', 'DB', '--local'],
-  { encoding: 'utf8', stdio: 'pipe' },
-);
-
-if (migration.status !== 0) {
-  if (migration.stdout) process.stdout.write(migration.stdout);
-  if (migration.stderr) process.stderr.write(migration.stderr);
-  fail('local D1', 'migration failed');
-} else {
-  report(localStateExisted ? 'reused' : 'created', 'local D1', 'schema is current; existing data was preserved');
-}
+const preview = await previewProfile(process.env);
+const created = await prepareLocalProfile(preview);
+report(created ? 'created' : 'reused', 'local D1', `${preview.profile.id} at ${preview.path}, schema current`);

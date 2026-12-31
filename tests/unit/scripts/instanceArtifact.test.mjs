@@ -24,7 +24,7 @@ async function fixture(edit, hero = site.heroImageUrl) {
   edit?.(root);
   writeFileSync(join(root, 'dist/cadrora/index.js'), 'export default {}');
   writeFileSync(join(root, 'dist/cadrora/wrangler.json'), JSON.stringify({ ...base,
-    vars: { ...base.vars, SITE_HERO_IMAGE_URL: hero }, main: 'index.js', no_bundle: true, assets: { ...base.assets, directory: '../client' } }));
+    vars: { ...base.vars, SITE_HERO_IMAGE_URL: hero, CADRORA_LOCAL_PREVIEW: 'true' }, main: 'index.js', no_bundle: true, assets: { ...base.assets, directory: '../client' } }));
   const release = await prepareArtifact(root, target, site, false, environment);
   return { root, release, verify: () => verifyArtifact(root, target, site, false, environment) };
 }
@@ -44,6 +44,7 @@ describe('tested release artifact', () => {
   it('uses the built Vite module and the same public profile in preview and deployment', async () => {
     const { root, release, verify } = await fixture();
     expect(await verify()).toEqual(release);
+    expect(JSON.parse(readFileSync(join(root, 'dist/cadrora/wrangler.json'), 'utf8')).vars).not.toHaveProperty('CADRORA_LOCAL_PREVIEW');
     const config = instanceWranglerConfig(base, instanceResourceNames('studio'), 'db-id', target.hostname, '../../..', site);
     await applyBuiltWorker(root, config, '../../..');
     expect(config).toMatchObject({ no_bundle: true, main: '../../../dist/cadrora/index.js',

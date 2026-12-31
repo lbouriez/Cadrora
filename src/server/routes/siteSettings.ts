@@ -1,4 +1,5 @@
 import { SiteSettingsSchema } from '../../shared/schemas';
+import { previewIdentity } from '../http/previewIdentity';
 import { readIntroduction } from './homeHeroStorage';
 
 export interface SiteSettingsRow {
@@ -59,7 +60,8 @@ export const SITE_SETTINGS_SELECT = `SELECT site_name, site_copy, default_langua
   theme_mode, analytics_measurement_id, updated_at FROM site_settings WHERE id = 1`;
 
 /** Shared D1-to-public contract conversion for owner and visitor routes. */
-export function siteSettingsFromRow(row: SiteSettingsRow) {
+export function siteSettingsFromRow(stored: SiteSettingsRow, env?: CloudflareBindings) {
+  const row = env ? previewIdentity(stored, env) : stored;
   return SiteSettingsSchema.parse({
     analyticsMeasurementId: row.analytics_measurement_id,
     contactAddress: row.contact_address,
