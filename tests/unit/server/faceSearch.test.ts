@@ -207,7 +207,7 @@ describe('face search privacy and pagination', () => {
           bind: vi.fn(() => statement),
           first: vi.fn(() => {
             if (sql.includes('FROM photos p JOIN events')) return Promise.resolve({
-              event_id: 'event-1', face_search_enabled: 1, retention_days: 10,
+              event_id: 'event-1', face_search_enabled: 1, generation: 1, retention_days: 10,
               starts_at: '2030-01-01T00:00:00.000Z',
             });
             if (sql.includes('COUNT(*)')) return Promise.resolve({ count: 100 });
@@ -275,15 +275,16 @@ describe('face search privacy and pagination', () => {
           bind: vi.fn(() => statement),
           first: vi.fn(() => {
             if (sql.includes('FROM photos p JOIN events')) return Promise.resolve({
-              event_id: 'event-1', face_search_enabled: 1, retention_days: null,
+              event_id: 'event-1', face_search_enabled: 1, generation: 1, retention_days: null,
               starts_at: '2030-01-01T00:00:00.000Z',
             });
             if (sql.includes('COUNT(*)')) return Promise.resolve({ count: 0 });
-            if (sql.includes('SELECT id FROM face_partitions')) return Promise.resolve({ id: 'partition-1' });
             if (sql.includes('SELECT 1 AS owned FROM photos')) return Promise.resolve({ owned: 1 });
             return Promise.resolve(null);
           }),
           run: vi.fn().mockImplementation(() => {
+            // D1 counts both the partition and the trigger's generation row.
+            if (sql.includes('INSERT OR IGNORE INTO face_partitions')) return Promise.resolve({ meta: { changes: 2 } });
             if (sql.includes('INSERT INTO faces ')) operations.push('d1-face');
             return Promise.resolve({ meta: { changes: 1 } });
           }),
@@ -325,7 +326,7 @@ describe('face search privacy and pagination', () => {
           bind: vi.fn(() => statement),
           first: vi.fn(() => {
             if (sql.includes('FROM photos p JOIN events')) return Promise.resolve({
-              event_id: 'event-1', face_search_enabled: 1, retention_days: null,
+              event_id: 'event-1', face_search_enabled: 1, generation: 1, retention_days: null,
               starts_at: '2030-01-01T00:00:00.000Z',
             });
             if (sql.includes('COUNT(*)')) return Promise.resolve({ count: 0 });
@@ -367,14 +368,14 @@ describe('face search privacy and pagination', () => {
           bind: vi.fn(() => statement),
           first: vi.fn(() => {
             if (sql.includes('FROM photos p JOIN events')) return Promise.resolve({
-              event_id: 'event-1', face_search_enabled: 1, retention_days: null,
+              event_id: 'event-1', face_search_enabled: 1, generation: 1, retention_days: null,
               starts_at: '2030-01-01T00:00:00.000Z',
             });
             if (sql.includes('COUNT(*)')) return Promise.resolve({ count: 0 });
             if (sql.includes('SELECT id FROM face_partitions')) return Promise.resolve({ id: 'partition-1' });
             return Promise.resolve(null);
           }),
-          run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }),
+          run: vi.fn().mockResolvedValue({ meta: { changes: sql.includes("SET face_state = 'ready'") ? 0 : 1 } }),
         };
         return statement;
       }),

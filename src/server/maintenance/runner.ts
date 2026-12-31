@@ -66,7 +66,9 @@ export class MaintenanceRunner {
   private async process(job: MaintenanceJobRecord, now: Date): Promise<void> {
     if (job.kind === 'delete_face_vector') {
       const payload = parseDeleteFaceVectorPayload(job.payload);
-      await this.dependencies.vectors.deleteMany([payload.vectorId]);
+      if (await this.dependencies.repository.canCompensateVector(payload.vectorId)) {
+        await this.dependencies.vectors.deleteMany([payload.vectorId]);
+      }
       await this.dependencies.repository.completeJob(job.id, now.toISOString());
       return;
     }
@@ -131,7 +133,7 @@ export class MaintenanceRunner {
 
     if (job.kind === 'purge_event_faces') {
       const payload = parsePurgeFacesPayload(job.payload);
-      const vectorIds = await this.dependencies.repository.eventFaceVectorIds(payload.eventId);
+      const vectorIds = await this.dependencies.repository.eventFaceVectorIds(payload.eventId, job.id);
       await this.dependencies.vectors.deleteMany(vectorIds);
       await this.dependencies.repository.completeEventFacePurge(job.id, payload.eventId, now.toISOString());
       return;

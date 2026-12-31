@@ -1,7 +1,9 @@
 import type { z } from 'zod';
 
 import type { AdminFaceInputSchema } from '../../shared/schemas';
+import { validVectorId } from '../services/vectorize';
 import type { FaceVectorWrite } from '../services/faceVectorSearch';
+import { faceGenerationSql } from './faceGeneration';
 
 type Input = z.infer<typeof AdminFaceInputSchema>;
 
@@ -51,9 +53,10 @@ async function reservePartition(database: D1Database, scan: Scan, count: number)
     const id = await deterministicId(`partition:${eventId}:${generation}:${number?.next ?? 0}`);
     const created = await database.prepare(
       `INSERT OR IGNORE INTO face_partitions (id, event_id, generation, partition_number, face_count, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ${faceGenerationSql('?2')} = ?3`,
     ).bind(id, eventId, generation, number?.next ?? 0, count, now).run();
-    if (created.meta.changes === 1) return id;
+    // D1 includes the generation trigger in changes on a gallery's first partition.
+    if (created.meta.changes > 0) return id;
   }
   throw new Error('FACE_PARTITION_UNAVAILABLE');
 }
@@ -88,7 +91,7 @@ export async function reservePhotoFaces(
   const ids = await Promise.all(input.faces.map(async ({ faceNumber }) => {
     const existing = previous.get(faceNumber);
     const id = existing?.id ?? await deterministicId(`face:${photoId}:${faceNumber}:${input.modelId}:${expiresAt}`);
-    const vectorId = existing && new TextEncoder().encode(existing.vector_id).byteLength <= 64
+    const vectorId = existing && validVectorId(existing.vector_id)
       ? existing.vector_id : await deterministicId(`vector:${eventId}:${input.generation}:${id}`);
     return { id, faceNumber, vectorId };
   }));
@@ -101,8 +104,9 @@ export async function reservePhotoFaces(
     const updated = await database.prepare(
       `UPDATE faces SET vector_id = json_extract(item.value, '$.vectorId')
         FROM json_each(?1) AS item WHERE faces.id = json_extract(item.value, '$.id') AND faces.photo_id = ?2
-          AND EXISTS (SELECT 1 FROM photos WHERE id = ?2 AND face_state = 'indexing' AND updated_at = ?3)`,
-    ).bind(JSON.stringify(repaired), photoId, now).run();
+          AND EXISTS (SELECT 1 FROM photos WHERE id = ?2 AND face_state = 'indexing' AND updated_at = ?3
+             AND ${faceGenerationSql('photos.event_id')} = ?4)`,
+    ).bind(JSON.stringify(repaired), photoId, now, input.generation).run();
     if (updated.meta.changes !== repaired.length) throw new Error('PHOTO_FACE_INDEX_UNAVAILABLE');
   }
   const additions = ids.filter((ref) => !previous.has(ref.faceNumber));
@@ -119,6 +123,8 @@ export async function reservePhotoFaces(
           WHERE EXISTS (
              SELECT 1 FROM photos WHERE id = ?3 AND state NOT IN ('deleting', 'deleted')
                AND face_state = 'indexing' AND updated_at = ?7
+          ) AND EXISTS (
+             SELECT 1 FROM face_partitions WHERE id = ?4 AND event_id = ?2 AND generation = ${faceGenerationSql('?2')}
           ) AND (SELECT COUNT(*) FROM faces WHERE event_id = ?2) + ?8 <= ?9
             AND (SELECT COUNT(*) FROM faces) + ?8 <= ?10`,
       ).bind(JSON.stringify(additions), eventId, photoId, partition, input.modelId, expiresAt,
