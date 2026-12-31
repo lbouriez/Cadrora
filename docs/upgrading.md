@@ -8,8 +8,27 @@
 
 Les coordonnées, les textes enregistrés dans l’administration et les livraisons de photos se gèrent dans le navigateur. Ils sont enregistrés sur votre compte Cloudflare. Vous n’avez aucune commande de publication à lancer pour ces changements.
 
+<a id="before-update"></a>
+## Avant de publier · Before publishing
+
+**Base D1 existante.** Conservez d’abord une [sauvegarde vérifiée](backup.md), la version du Worker et les secrets séparément. Les publications automatiques appliquent les migrations **avant** de remplacer le Worker. Elles s’arrêtent si `site_settings` contient encore `owner_gallery_limit` ou si `021_remove_gallery_limit.sql` manque dans `d1_migrations`. Cette migration supprime une colonne que peut encore lire une ancienne version du site.
+
+- Pour un site antérieur à la migration 021, demandez à la personne qui l’exploite de tester une version intermédiaire sur une copie isolée. Ce Worker doit fonctionner avant et après la suppression de la colonne et ne plus la lire. Vérifiez qu’il est effectivement en service avant d’appliquer la migration 021. Vérifiez ensuite le schéma et l’historique avant de reprendre la publication normale.
+- Si le schéma et l’historique se contredisent, arrêtez la mise à jour et faites vérifier la base. N’ajoutez jamais de ligne fictive dans l’historique. Seule une nouvelle installation avec une base vide et sans Worker en service peut appliquer toutes les migrations d’un coup.
+
+**Profil personnalisé.** L’assistant conserve les fichiers existants. Pour adopter la nouvelle présentation Studio, comparez `sites/<profil>/` avec [le modèle Studio](../sites/studio/). Dans `site.ts`, sélectionnez `studio` pour `home.layout`, reprenez les rubriques souhaitées dans `home.sections`, dont `work` pour le portfolio, puis adaptez les textes français et anglais. Comparez aussi `theme.css` et les métadonnées de `profile.json`. Gardez votre identifiant, vos sélecteurs `data-site`, votre domaine et vos propres images. Les trois séances mises en avant par défaut concernent les nouvelles installations. Choisissez les vôtres dans **Séances** et ne rejouez pas `initial-settings.sql` sur une base en service.
+
+**Existing D1.** Keep a [verified backup](backup.md), the current Worker version and separate copies of the secrets. Automated releases migrate D1 **before** replacing the Worker. The assistant, studio and showcase releases and `release:migrate` stop if `site_settings.owner_gallery_limit` still exists or `d1_migrations` lacks `021_remove_gallery_limit.sql`. See [ADR-017](decisions/ADR-017-remove-gallery-count-limit.md).
+
+- For a site predating migration 021, first rehearse an intermediate Worker on isolated resources. It must work with both schemas and no longer depend on that column. Verify that this compatible Worker is live before applying 021. Check both the schema and the migration history before resuming normal releases.
+- If the schema and history disagree, stop and have the database reviewed. Never fabricate a migration record. A fresh installation with an empty database and no live Worker can apply the full sequence.
+
+**Custom profiles.** Setup preserves existing files. To adopt the new Studio design, compare `sites/<profile>/` with the [Studio template](../sites/studio/). Merge the `studio` layout, desired sections including `work` for portfolio highlights and bilingual text in `site.ts`. Review `theme.css` and the metadata in `profile.json`. Keep your identity, `data-site` selectors, hostname and assets. Choose featured sessions under **Sessions**. The three initial Home placements apply to new installations. Never replay `initial-settings.sql` on an existing studio.
+
 <a id="fork"></a>
 ## 1. Copie GitHub gérée par l’assistant
+
+Après le [contrôle de la base et du profil](#before-update), procédez en six étapes.
 
 1. **Vérifiez la cible.** Dans `.cadrora/deployments/<installation>.json`, relevez le dépôt, la branche, le profil, le nom d’installation, le domaine et l’environnement. Si vous utilisez `photos.exemple.fr`, gardez le site principal, `www`, la zone DNS et le courrier en l’état. Arrêtez-vous si une autre configuration est proposée.
 2. **Préparez un retour en arrière.** Notez la version du Worker et le commit actuellement servis. Conservez les fichiers privés d’installation, les clés séparément et une [sauvegarde vérifiée du studio](backup.md). Vérifiez la compatibilité de la base et les nouvelles migrations. Une ancienne version du Worker ne rétablit ni des photos supprimées ni une base modifiée.
@@ -20,16 +39,16 @@ Les coordonnées, les textes enregistrés dans l’administration et les livrais
 
 ### Guided fork in English
 
-Browser changes persist without a Git push. Check the exact repository, branch, profile, hostname and environment in the deployment descriptor. Preserve the private setup folder, provider recovery point, Worker version and a [tested backup](backup.md). Compare upstream changes on a branch with no deployment descriptors targeting it. Review workflow changes, migration compatibility and deletions. Test before merging into the published branch. A push can publish every site on that branch. Follow the run for this exact commit and environment, verify the live version, HTTPS, languages, protected media and retained owner settings. A dedicated subdomain needs no changes to the main website or mail records.
+[Check the existing database and profile first](#before-update). Browser changes persist without a Git push. Check the exact repository, branch, profile, hostname and environment in the deployment descriptor. Preserve the private setup folder, provider recovery point, Worker version and a [tested backup](backup.md). Compare upstream changes on a branch with no deployment descriptors targeting it. Review workflow changes, migration compatibility and deletions. Test before merging into the published branch. A push can publish every site on that branch. Follow the run for this exact commit and environment, verify the live version, HTTPS, languages, protected media and retained owner settings. A dedicated subdomain needs no changes to the main website or mail records.
 
 For an interrupted first run, resume the same setup with the same Windows identity, checkout and installation name. Keep branch protection in force. See [recovery and token maintenance](guided-windows-setup.md#stop-resume-and-diagnostics). Check the current branch before rotating a token.
 
 <a id="instance"></a>
 ## 2. Instance avancée ou publication depuis le PC
 
-Si votre installation a été pilotée avec `-PublishFromPC`, relancez l’assistant avec les mêmes options et la cible originale. Cette option effectue une publication Cloudflare réelle. Si vous gérez l’instance manuellement, suivez la procédure ci-dessous. La commande générique de la vitrine ne sélectionne aucun studio.
+[Vérifiez d’abord la base et le profil](#before-update). Si votre installation a été pilotée avec `-PublishFromPC`, relancez l’assistant avec les mêmes options et la cible originale. Cette option effectue une publication Cloudflare réelle. Si vous gérez l’instance manuellement, suivez la procédure ci-dessous. La commande générique de la vitrine ne sélectionne aucun studio.
 
-Use this path for a studio provisioned with `deploy:instance`. Keep its original account, profile, instance, hostname, bindings, administrator verifier and pepper. Preserve its optional face-search setting and all existing private files. Compare the [permission table](deployment-advanced.md#cloudflare-permissions) with the operations required for this release. Keep secrets in the private environment. Stop if a binding cannot be identified or if the domain changed.
+[Check D1 and your profile before updating](#before-update). For `-PublishFromPC`, run the same assistant on the same computer with your original target and options. It publishes directly to Cloudflare. Use the commands below for a studio provisioned with `deploy:instance`. Keep its original account, profile, instance, hostname, bindings, administrator verifier and pepper. Preserve its optional face-search setting and all existing private files. Compare the [permission table](deployment-advanced.md#cloudflare-permissions) with the operations required for this release. Keep secrets in the private environment. Stop if a binding cannot be identified or if the domain changed.
 
 For an already deployed studio, inspect the existing configuration under the correct profile. The following example uses the built-in Studio profile. Substitute all three public values with the original ones. The inspect command verifies the attached instance and writes a local configuration. It does not deploy.
 
@@ -59,13 +78,15 @@ npm run build
 
 Migrations in `migrations/` are ordered forward changes. Never reuse a filename. Review `054` for optional session links, `057` for interrupted import counters and cleanup, and `058` for dated hand-offs. Confirm that old galleries with a time limit have the intended end date. The new access rule takes effect from the original session start. An already elapsed gallery stops serving new reads once upgraded. Review those dates before the release.
 
-Migrations `009_gallery_deletion.sql`, `010_site_languages.sql`, and `011_owner_quotas.sql` added deletion fencing/jobs, the enabled-language list, and nullable owner self-limits. Deploy them before code that reads `events.deleting_at`, `site_settings.enabled_languages`, or the retained storage/face limit columns; the checked-in release script does this automatically. Existing sites start with both French and English enabled and use the deployment storage/face ceilings until an owner saves lower limits. [ADR-017](decisions/ADR-017-remove-gallery-count-limit.md) removes the gallery-count setting and enforcement. Deploy `021_remove_gallery_limit.sql` only after the updated Worker is live; it drops the former D1 gallery-limit column.
+### Historical compatibility notes for isolated rehearsals
+
+Migrations `009_gallery_deletion.sql`, `010_site_languages.sql` and `011_owner_quotas.sql` added deletion jobs, enabled languages and nullable owner limits. Early installations started with both languages and the deployment storage and face limits. Verify the owner's current settings after any upgrade.
 
 Migration `013_original_media.sql` snapshots original-file retention per import and rebuilds the `photo_variants` table to permit unchanged PNG originals. Rehearse it against a backed-up preview D1 database before production; it copies existing variant rows and does not create originals for past imports. After upgrading, verify one new original-enabled import, one generated-copy fallback, cover selection, and original/download denial when the respective gallery settings are off. Retained originals increase R2 storage and may contain source metadata.
 
 Migration `014_original_cleanup.sql` adds a durable `delete_gallery_originals` maintenance kind without removing existing jobs. After upgrade, disable original delivery on a test gallery, confirm the admin warning reports its remaining originals, queue cleanup, wait at least five minutes and run scheduled maintenance, then verify only its `original` R2 objects and D1 variant rows disappear. Generated downloads must continue working. Do not deploy this Worker before both migrations have been applied to the target D1 database.
 
-Migration `015_private_gallery_favorites.sql` adds the shared `photos.liked` flag, defaulting existing photos to false. Apply it before the Worker that lists or updates private-gallery hearts. After upgrade, unlock a protected gallery, mark a photo in the mosaic, confirm the viewer and a second authorized browser see the same state, clear it, and verify a public gallery shows no heart or writable favorite route.
+Migration `015_private_gallery_favorites.sql` adds the shared `photos.liked` flag, defaulting existing photos to false. Apply it before the Worker that lists or updates private-gallery hearts. After upgrade, unlock a protected gallery, mark a photo in the mosaic, confirm the viewer and a second authorized browser see the same state, clear it, and verify hearts in a public gallery stay local to that browser without a server write.
 
 Migration `016_favorite_photo_replacement.sql` adds the independent private-gallery retouch-selection flag, replacement import tracking, and retryable old-media cleanup kind. Apply it before deploying the new Worker. Existing hearts stay unchanged; all existing photos start with no retouch request. After upgrade, check that a private gallery heart and check mark can be changed separately, the admin **Client photo choices** screen shows separate **To retouch** and **Favorites** lists, and a read-only demo cannot download or replace. Rehearse replacing a selected photo with an edited version of the same image: its link and choices must remain, the owner download must return the new best-quality file, and the old R2 keys should disappear after maintenance. Replacements keep existing face-search references, so do not substitute a different subject without planning re-indexing.
 

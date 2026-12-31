@@ -39,7 +39,7 @@ The assistant installs missing tools, creates your studio profile or lists your 
 ## What you get
 
 - A website for your portfolio, services and contact details.
-- Public, unlisted or password-protected galleries, with optional downloads.
+- Galleries with separate choices for listing, password protection and downloads. Anyone with an unlisted link can still see the title, date and description. [Test your first private delivery](docs/after-deployment.md#private-delivery).
 - An administration area to manage your photos and site content.
 - Optional face search is off by default. The reference photo stays in the browser. A numerical representation of the face is sent to the server for matching. [Data and retention](docs/privacy.md).
 
@@ -47,7 +47,7 @@ Your site runs on **your Cloudflare account**. Hosting and your domain may cost 
 
 ## Useful guides
 
-- [Install your site](docs/deployment.md)
+- [Install on Windows](docs/deployment.md) · [Advanced installation for macOS or Linux](docs/deployment-advanced.md)
 - [Personalize it and prepare to launch](docs/after-deployment.md)
 - [Manage galleries and settings](docs/admin-guide.md)
 - [Update an existing site](docs/upgrading.md)
