@@ -8,7 +8,7 @@ import { registerPortfolioSeoRoutes } from '../../../src/server/routes/portfolio
 import { registerSearchIndexRoutes } from '../../../src/server/routes/searchIndex';
 import type { AppEnv } from '../../../src/server/types';
 import { ApiErrorSchema } from '../../../src/shared/schemas';
-import { PortfolioCategoriesSchema, PortfolioCollectionDetailSchema, PortfolioCollectionsSchema } from '../../../src/shared/schemas/portfolio';
+import { AdminPortfolioCollectionDetailSchema, PortfolioCategoriesSchema, PortfolioCollectionDetailSchema, PortfolioCollectionsSchema } from '../../../src/shared/schemas/portfolio';
 import { galleryDatabase } from './galleryD1';
 
 function portfolioApp() {
@@ -59,7 +59,7 @@ describe('portfolio publication and media', () => {
         MEDIA_BUCKET: { head: () => Promise.resolve({ size: 100, customMetadata: { checksumSha256: 'sha' } }) },
       };
       const request = (path: string, method = 'GET', body?: unknown) => app.request(path,
-        { method, ...(body ? { body: JSON.stringify(body) } : {}) }, env);
+        { method, headers: { 'X-Cadrora-Format': '2' }, ...(body ? { body: JSON.stringify(body) } : {}) }, env);
       const copy = { fr: { title: 'Familles', description: 'Portraits.' }, en: { title: 'Families', description: 'Portraits.' } };
       for (const id of ['other', 'family']) {
         sqlite.prepare(`INSERT INTO portfolio_collections (id,slug,category_id,copy_json,sort_order,published,created_at,updated_at)
@@ -70,7 +70,7 @@ describe('portfolio publication and media', () => {
       add.run('other-photo', 'other', 'published');
       add.run('replacement', 'family', 'pending');
       const admin = '/api/v1/admin/portfolio';
-      const read = async () => PortfolioCollectionDetailSchema.parse(await (await request(admin + '/collections/family')).json());
+      const read = async () => AdminPortfolioCollectionDetailSchema.parse(await (await request(admin + '/collections/family')).json());
       const list = async () => PortfolioCollectionsSchema.parse(await (await request('/api/v1/portfolio')).json()).map(card => card.id);
       if (scenario === 'last photo deleted') {
         add.run('a', 'family', 'published');
@@ -98,7 +98,7 @@ describe('portfolio publication and media', () => {
       expect(await list()).toEqual(['other']);
       expect((await request('/portfolio-media/replacement/small')).status).toBe(404);
       const saved = await request(admin + '/collections/family', 'PATCH',
-        { slug: 'family', categoryId: 'family', copy, sortOrder: 0, published: true, coverPhotoId: null });
+        { expectedRevision: (await read()).revision, published: true });
       expect(saved.status).toBe(200);
       expect(await list()).toEqual(['family', 'other']);
       expect((await request('/api/v1/portfolio/family')).status).toBe(200);

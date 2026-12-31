@@ -7,6 +7,10 @@ import { registerServiceRoutes } from '../../../src/server/routes/services';
 import type { AppEnv } from '../../../src/server/types';
 import { ServiceCardsSchema, ServiceCardUpdateSchema, ServiceImageUploadHeadersSchema } from '../../../src/shared/schemas/services';
 
+import { galleryDatabase } from './galleryD1';
+
+const headers = { 'Content-Type': 'application/json', 'X-Cadrora-Format': '2' };
+
 function testApp(withAnonymousAuth = false, withOwnerAuth = false, access: 'manage' | 'read-only' = 'manage') {
   const app = new Hono<AppEnv>();
   app.use('*', requestId);
@@ -66,8 +70,8 @@ describe('service catalog routes', () => {
     }
   });
 
-  it('validates alignment choices while accepting older clients without framing fields', () => {
-    const input = { enabled: true, showOnHome: true, sortOrder: 0, copy: null };
+  it('validates alignment choices while accepting edits without framing fields', () => {
+    const input = { expectedRevision: 1, enabled: true, showOnHome: true, sortOrder: 0, copy: null };
     expect(ServiceCardUpdateSchema.parse(input)).toEqual(input);
     expect(ServiceCardUpdateSchema.safeParse({ ...input, photoAlignment: 'top', mobilePhotoAlignment: 'bottom' }).success).toBe(true);
     expect(ServiceCardUpdateSchema.safeParse({ ...input, mobilePhotoAlignment: 'javascript:bad' }).success).toBe(false);
@@ -77,56 +81,38 @@ describe('service catalog routes', () => {
     'https://example.org/private token', 'https://user:password@example.org', 'https://example.org/' + 'a'.repeat(2048),
   ])('rejects an invalid booking destination', async bookingUrl => {
     const response = await testApp(false, true).request('/api/v1/admin/services/maternity', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled: true, showOnHome: true, sortOrder: 0, copy: null, bookingUrl }),
+      method: 'PATCH', headers,
+      body: JSON.stringify({ expectedRevision: 1, enabled: true, showOnHome: true, sortOrder: 0, copy: null, bookingUrl }),
     });
     expect(response.status).toBe(400);
   });
 
   it('persists framing, preserves it on reorder, and clears only an explicitly removed phone override', async () => {
-    const row = { id: 'maternity', is_builtin: 1, sort_order: 0, enabled: 1, show_on_home: 1,
-      copy_json: null, image_revision: 0, pending_image_revision: null,
-      photo_alignment: 'center', mobile_photo_alignment: null as string | null, booking_url: null as string | null };
-    const updates: unknown[][] = [];
-    const database = { prepare: vi.fn((query: string) => ({
-      all: () => Promise.resolve({ results: query.includes('FROM site_services') ? [row] : [] }),
-      bind: (...values: unknown[]) => ({
-        first: () => Promise.resolve(row),
-        run: () => {
-          if (query.startsWith('UPDATE site_services')) {
-            updates.push(values);
-            if (values[6] === 1) row.booking_url = typeof values[7] === 'string' ? values[7] : null;
-            row.photo_alignment = String(values[4]);
-            row.mobile_photo_alignment = typeof values[5] === 'string' ? values[5] : null;
-          }
-          return Promise.resolve({ success: true });
-        },
-      }),
-    })) } as unknown as D1Database;
-    const input = { enabled: true, showOnHome: true, sortOrder: 0, copy: null };
-    const patch = (body: unknown) => testApp(false, true).request('/api/v1/admin/services/maternity', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    }, { DB: database });
-    const bookingUrl = 'https://book.example.test/maternity';
-    expect(await (await patch({ ...input, bookingUrl, photoAlignment: 'left', mobilePhotoAlignment: 'right' })).json())
-      .toMatchObject({ photoAlignment: 'left', mobilePhotoAlignment: 'right' });
-    expect(await (await patch({ ...input, sortOrder: 1 })).json())
-      .toMatchObject({ photoAlignment: 'left', mobilePhotoAlignment: 'right' });
-    const publicCards = await testApp().request('/api/v1/services', undefined, { DB: database });
-    expect(await publicCards.json()).toMatchObject([{ bookingUrl, photoAlignment: 'left', mobilePhotoAlignment: 'right' }]);
-    expect(await (await patch({ ...input, bookingUrl: null, mobilePhotoAlignment: null })).json())
-      .toMatchObject({ bookingUrl: null, photoAlignment: 'left', mobilePhotoAlignment: null });
-    expect(updates).toHaveLength(3);
-    expect((await patch({ ...input, photoAlignment: 'invalid' })).status).toBe(400);
-    expect(updates).toHaveLength(3);
+    const { db, sqlite } = galleryDatabase();
+    try {
+      const patch = (body: unknown) => testApp(false, true).request('/api/v1/admin/services/maternity', {
+        method: 'PATCH', headers, body: JSON.stringify(body),
+      }, { DB: db });
+      const bookingUrl = 'https://book.example.test/maternity';
+      const first = await patch({ expectedRevision: 1, enabled: true, bookingUrl, photoAlignment: 'left', mobilePhotoAlignment: 'right' });
+      expect(await first.json()).toMatchObject({ revision: 2, photoAlignment: 'left', mobilePhotoAlignment: 'right' });
+      expect(await (await patch({ expectedRevision: 2, sortOrder: 1 })).json())
+        .toMatchObject({ revision: 3, photoAlignment: 'left', mobilePhotoAlignment: 'right' });
+      const publicCards = await testApp().request('/api/v1/services', { headers }, { DB: db });
+      expect(await publicCards.json()).toContainEqual(expect.objectContaining({ bookingUrl, photoAlignment: 'left', mobilePhotoAlignment: 'right' }));
+      expect(await (await patch({ expectedRevision: 3, bookingUrl: null, mobilePhotoAlignment: null })).json())
+        .toMatchObject({ revision: 4, bookingUrl: null, photoAlignment: 'left', mobilePhotoAlignment: null });
+      expect((await patch({ expectedRevision: 4, photoAlignment: 'invalid' })).status).toBe(400);
+      expect(sqlite.prepare("SELECT edit_revision FROM site_services WHERE id='maternity'").get()?.edit_revision).toBe(4);
+    } finally { sqlite.close(); }
   });
 
   it.each(['anonymous', 'read-only'] as const)('rejects %s framing writes before touching D1', async (role) => {
     const prepare = vi.fn();
     const app = role === 'anonymous' ? testApp(true) : testApp(false, true, 'read-only');
     const response = await app.request('/api/v1/admin/services/maternity', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled: true, showOnHome: true, sortOrder: 0, copy: null, photoAlignment: 'right' }),
+      method: 'PATCH', headers,
+      body: JSON.stringify({ expectedRevision: 1, enabled: true, showOnHome: true, sortOrder: 0, copy: null, photoAlignment: 'right' }),
     }, { DB: { prepare } as unknown as D1Database });
     expect(response.status).toBe(403);
     expect(prepare).not.toHaveBeenCalled();
@@ -142,53 +128,42 @@ describe('service catalog routes', () => {
   it('restores a built-in card’s example copy and photo while preserving its visibility and revision counter', async () => {
     const copy = { fr: { title: 'Mariages', shortDescription: 'Court', description: 'Long', points: [] },
       en: { title: 'Weddings', shortDescription: 'Short', description: 'Long', points: [] } };
-    const row: { id: string; is_builtin: number; sort_order: number; enabled: number; show_on_home: number;
-      copy_json: string | null; image_revision: number; pending_image_revision: number | null; photo_alignment: string; mobile_photo_alignment: string | null } = {
-      id: 'wedding', is_builtin: 1, sort_order: 2, enabled: 1, show_on_home: 0,
-      copy_json: JSON.stringify(copy), image_revision: 3, pending_image_revision: 4, photo_alignment: 'right', mobile_photo_alignment: 'left' };
-    let variants = [3, 4].map((revision) => ({ service_id: 'wedding', revision,
-      variant: 'preview', storage_key: `site/services/wedding/${revision}/preview.webp`,
-      content_type: 'image/webp', byte_size: 100, width: 320, height: 213, checksum_sha256: 'a'.repeat(64) }));
-    const batched: string[] = [];
-    const database = {
-      prepare: vi.fn((query: string) => ({
-        query,
-        all: () => Promise.resolve({ results: query.includes('FROM site_services') ? [row] : variants }),
-        bind: (...values: unknown[]) => ({
-          query,
-          values,
-          first: () => Promise.resolve(query.includes('FROM site_services') ? row : null),
-          all: () => Promise.resolve({ results: variants.filter((variant) =>
-            variant.revision === values[1]).map((variant) => ({ storage_key: variant.storage_key })) }),
-        }),
-      })),
-      batch: vi.fn((statements: { query: string; values?: unknown[] }[]) => {
-        batched.push(...statements.map((statement) => statement.query));
-        const reset = statements.find((statement) => statement.query.includes('copy_json = NULL'));
-        if (reset) {
-          row.copy_json = null;
-          row.photo_alignment = 'center';
-          row.mobile_photo_alignment = null;
-          row.image_revision = Number(reset.values?.[0]);
-          row.pending_image_revision = null;
-          variants = [];
-        }
-        const newRevision = statements.find((statement) => statement.query.includes('SET pending_image_revision = ?'));
-        if (newRevision) row.pending_image_revision = Number(newRevision.values?.[0]);
-        return Promise.resolve([]);
-      }),
-    } as unknown as D1Database;
-    const response = await testApp(false, true).request('/api/v1/admin/services/wedding/reset', { method: 'POST' }, { DB: database });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
-      id: 'wedding', enabled: true, showOnHome: false, sortOrder: 2, copy: null,
-      imageRevision: null, imageSources: [], photoAlignment: 'center', mobilePhotoAlignment: null,
-    });
-    expect(batched.filter((query) => query.includes("'delete_service_media'"))).toHaveLength(2);
-    expect(batched.filter((query) => query.startsWith('DELETE FROM site_service_variants'))).toHaveLength(2);
-    expect(batched.some((query) => query.includes('copy_json = NULL'))).toBe(true);
-    const nextUpload = await testApp(false, true).request('/api/v1/admin/services/wedding/image-revision', { method: 'POST' }, { DB: database });
-    expect(await nextUpload.json()).toEqual({ revision: 5 });
+    const { db, sqlite } = galleryDatabase();
+    try {
+      sqlite.prepare(`UPDATE site_services SET sort_order=2, enabled=1, show_on_home=0, image_revision=3, pending_image_revision=4,
+        photo_alignment='right', mobile_photo_alignment='left', booking_url='https://book.example.test/', copy_json=? WHERE id='wedding'`)
+        .run(JSON.stringify(copy));
+      for (const revision of [3, 4]) {
+        sqlite.prepare(`INSERT INTO site_service_variants VALUES ('wedding', ?, 'preview', ?, 'image/webp', 100, 320, 213, 'sha', CURRENT_TIMESTAMP)`)
+          .run(revision, `site/services/wedding/${revision}/preview.webp`);
+      }
+      const app = testApp(false, true);
+      const reset = (expectedRevision: number) => app.request('/api/v1/admin/services/wedding/reset', {
+        method: 'POST', headers, body: JSON.stringify({ expectedRevision }),
+      }, { DB: db });
+      const batch = db.batch.bind(db);
+      db.batch = items => {
+        sqlite.exec("UPDATE site_services SET booking_url='https://other.example.test/' WHERE id='wedding'");
+        return batch(items);
+      };
+      expect((await reset(2)).status).toBe(409);
+      expect(sqlite.prepare("SELECT * FROM maintenance_jobs WHERE kind='delete_service_media'").all()).toEqual([]);
+      expect(sqlite.prepare("SELECT * FROM site_service_variants WHERE service_id='wedding'").all()).toHaveLength(2);
+      db.batch = batch;
+      const response = await reset(3);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        id: 'wedding', revision: 4, enabled: true, showOnHome: false, sortOrder: 2, copy: null, bookingUrl: null,
+        imageRevision: null, imageSources: [], photoAlignment: 'center', mobilePhotoAlignment: null,
+      });
+      const jobs = sqlite.prepare("SELECT payload_json FROM maintenance_jobs WHERE kind='delete_service_media' ORDER BY idempotency_key").all();
+      expect(jobs.map(job => JSON.parse(String(job.payload_json)) as unknown)).toEqual([3, 4].map(revision => ({
+        serviceId: 'wedding', revision, storageKeys: [`site/services/wedding/${revision}/preview.webp`],
+      })));
+      expect(sqlite.prepare("SELECT * FROM site_service_variants WHERE service_id='wedding'").all()).toEqual([]);
+      const nextUpload = await app.request('/api/v1/admin/services/wedding/image-revision', { method: 'POST' }, { DB: db });
+      expect(await nextUpload.json()).toEqual({ revision: 5 });
+    } finally { sqlite.close(); }
   });
 
   it('rejects example reset for a custom service', async () => {
@@ -270,11 +245,11 @@ describe('service catalog routes', () => {
 
   it.each([true, false])('rejects incomplete custom publication with Sessions selected=%s and Home selected', async (enabled) => {
     const run = vi.fn();
-    const row = { id: 'custom', is_builtin: 0, image_revision: 0 };
+    const row = { id: 'custom', edit_revision: 1, is_builtin: 0, image_revision: 0 };
     const database = { prepare: vi.fn(() => ({ bind: () => ({ first: () => Promise.resolve(row), run }) })) } as unknown as D1Database;
     const response = await testApp(false, true).request('/api/v1/admin/services/custom', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled, showOnHome: true, sortOrder: 0, copy: null }),
+      method: 'PATCH', headers,
+      body: JSON.stringify({ expectedRevision: 1, enabled, showOnHome: true, sortOrder: 0, copy: null }),
     }, { DB: database });
     expect(response.status).toBe(409);
     expect(run).not.toHaveBeenCalled();
@@ -284,7 +259,7 @@ describe('service catalog routes', () => {
     const app = testApp(true);
     const prepare = vi.fn();
     const response = await app.request('/api/v1/admin/services', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      method: 'POST', headers, body: '{}',
     }, { DB: { prepare } as unknown as D1Database });
     expect(response.status).toBe(403);
     expect(prepare).not.toHaveBeenCalled();

@@ -4,6 +4,7 @@ import { ApiException } from '../../shared/errors/ApiError';
 import { SERVICE_VARIANT_WIDTHS } from '../../shared/constants';
 import { IdSchema, SlugSchema } from '../../shared/schemas';
 import {
+  AdminPortfolioCollectionDetailSchema, AdminPortfolioCollectionsSchema,
   CreatePortfolioCategorySchema, CreatePortfolioCollectionSchema, CreatePortfolioItemSchema, DeletePortfolioItemResponseSchema, PortfolioAltSchema,
   PortfolioCategoriesSchema, PortfolioCategorySchema,
   PortfolioCollectionDetailSchema, PortfolioCollectionTextSchema, PortfolioCollectionsSchema,
@@ -11,6 +12,7 @@ import {
 } from '../../shared/schemas/portfolio';
 import type { PortfolioCollection, PortfolioItem } from '../../shared/schemas/portfolio';
 import { ServiceImageUploadHeadersSchema, ServiceImageUploadResponseSchema } from '../../shared/schemas/services';
+import { catalogConflict, catalogUpdate, checkCatalogRevision } from '../repositories/catalogEdits';
 import { applyCachePolicy } from '../middleware/cacheHeaders';
 import { contentTypeWithoutParameters, putVerifiedImage } from '../services/imageUpload';
 import { effectiveQuotaLimits, storedMediaBytes } from '../services/quotas';
@@ -25,6 +27,7 @@ interface PhotoRow {
 }
 
 interface CollectionRow {
+  edit_revision: number;
   id: string;
   slug: string;
   category_id: string;
@@ -125,7 +128,7 @@ function collection(row: CollectionRow, photoCount: number, cover: PhotoRow | un
 }
 
 async function listCollections(db: D1Database, admin: boolean): Promise<PortfolioCollection[]> {
-  const rows = await db.prepare(`SELECT c.id, c.slug, c.category_id, c.copy_json, c.sort_order, c.published, c.cover_photo_id
+  const rows = await db.prepare(`SELECT c.id, c.slug, c.category_id, c.copy_json, c.sort_order, c.published, c.cover_photo_id, c.edit_revision
     FROM portfolio_collections c ${admin ? '' : 'WHERE c.published = 1'}
     ORDER BY c.sort_order, c.id LIMIT 100`).all<CollectionRow>();
   if (!rows.results.length) return PortfolioCollectionsSchema.parse([]);
@@ -143,11 +146,12 @@ async function listCollections(db: D1Database, admin: boolean): Promise<Portfoli
   const variants = await variantsForPhotos(db, covers.filter((cover): cover is PhotoRow => cover !== undefined).map((cover) => cover.id));
   const cards = rows.results.map((row, index) =>
     collection(row, grouped.get(row.id)?.length ?? 0, covers[index], variants));
-  return PortfolioCollectionsSchema.parse(admin ? cards : cards.filter(card => card.published));
+  return admin ? AdminPortfolioCollectionsSchema.parse(cards.map((card, index) => ({ ...card, revision: rows.results[index]?.edit_revision })))
+    : PortfolioCollectionsSchema.parse(cards.filter(card => card.published));
 }
 
 async function collectionDetail(db: D1Database, identifier: string, admin: boolean) {
-  const row = await db.prepare(`SELECT id, slug, category_id, copy_json, sort_order, published, cover_photo_id
+  const row = await db.prepare(`SELECT id, slug, category_id, copy_json, sort_order, published, cover_photo_id${admin ? ', edit_revision' : ''}
     FROM portfolio_collections WHERE ${admin ? 'id' : 'slug'} = ?${admin ? '' : ' AND published = 1'}`)
     .bind(identifier).first<CollectionRow>();
   if (!row) return null;
@@ -157,9 +161,9 @@ async function collectionDetail(db: D1Database, identifier: string, admin: boole
   if (!admin && !photoRows.results.length) return null;
   const variants = await variantsForPhotos(db, photoRows.results.map((photo) => photo.id));
   const photos = portfolioItems(photoRows.results, variants);
-  return PortfolioCollectionDetailSchema.parse({
-    ...collection(row, photos.length, coverPhoto(row, photoRows.results), variants), photos,
-  });
+  const detail = { ...collection(row, photos.length, coverPhoto(row, photoRows.results), variants), photos };
+  return admin ? AdminPortfolioCollectionDetailSchema.parse({ ...detail, revision: row.edit_revision })
+    : PortfolioCollectionDetailSchema.parse(detail);
 }
 
 async function requireCategory(db: D1Database, id: string): Promise<void> {
@@ -214,7 +218,7 @@ export function registerPortfolioRoutes(app: Hono<AppEnv>): void {
 
   app.get('/api/v1/admin/portfolio/collections', async (context) => {
     requireAdmin(context); applyCachePolicy(context, 'admin');
-    return context.json(PortfolioCollectionsSchema.parse(await listCollections(context.env.DB, true)));
+    return context.json(AdminPortfolioCollectionsSchema.parse(await listCollections(context.env.DB, true)));
   });
 
   app.get('/api/v1/admin/portfolio/categories', async (context) => {
@@ -254,7 +258,7 @@ export function registerPortfolioRoutes(app: Hono<AppEnv>): void {
       JSON.stringify(input.data.copy), order?.value ?? 0, now, now).run();
     const created = await collectionDetail(context.env.DB, id, true);
     if (!created) throw new ApiException('PORTFOLIO_NOT_FOUND', 'errors.routeNotFound', 500);
-    return context.json(PortfolioCollectionDetailSchema.parse(created), 201);
+    return context.json(AdminPortfolioCollectionDetailSchema.parse(created), 201);
   });
 
   app.get('/api/v1/admin/portfolio/collections/:id', async (context) => {
@@ -263,35 +267,43 @@ export function registerPortfolioRoutes(app: Hono<AppEnv>): void {
     if (!id.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
     const collection = await collectionDetail(context.env.DB, id.data, true);
     if (!collection) throw new ApiException('PORTFOLIO_NOT_FOUND', 'errors.routeNotFound', 404);
-    return context.json(PortfolioCollectionDetailSchema.parse(collection));
+    return context.json(AdminPortfolioCollectionDetailSchema.parse(collection));
   });
 
   app.patch('/api/v1/admin/portfolio/collections/:id', async (context) => {
     requireOwner(context); applyCachePolicy(context, 'admin');
     const id = IdSchema.safeParse(context.req.param('id'));
-    const input = UpdatePortfolioCollectionSchema.safeParse(await context.req.json().catch(() => null));
+    const body: unknown = await context.req.json().catch(() => null);
+    checkCatalogRevision(body);
+    const input = UpdatePortfolioCollectionSchema.safeParse(body);
     if (!id.success || !input.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
     const current = await collectionDetail(context.env.DB, id.data, true);
     if (!current) throw new ApiException('PORTFOLIO_NOT_FOUND', 'errors.routeNotFound', 404);
-    await requireCategory(context.env.DB, input.data.categoryId);
-    const duplicate = await context.env.DB.prepare('SELECT id FROM portfolio_collections WHERE slug = ? AND id <> ?')
-      .bind(input.data.slug, id.data).first<{ id: string }>();
-    if (duplicate) throw new ApiException('PORTFOLIO_SLUG_CONFLICT', 'errors.invalidRequest', 409);
-    if (input.data.coverPhotoId && !current.photos.some((photo) => photo.id === input.data.coverPhotoId && photo.state === 'published')) {
+    const { expectedRevision, slug, categoryId, copy, sortOrder, published, coverPhotoId } = input.data;
+    if (!('revision' in current) || expectedRevision !== current.revision) catalogConflict();
+    if (categoryId) await requireCategory(context.env.DB, categoryId);
+    if (slug) {
+      const duplicate = await context.env.DB.prepare('SELECT id FROM portfolio_collections WHERE slug = ? AND id <> ?')
+        .bind(slug, id.data).first<{ id: string }>();
+      if (duplicate) throw new ApiException('PORTFOLIO_SLUG_CONFLICT', 'errors.invalidRequest', 409);
+    }
+    if (coverPhotoId && !current.photos.some((photo) => photo.id === coverPhotoId && photo.state === 'published')) {
       throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
     }
-    if (input.data.published && !current.photos.some((photo) => photo.state === 'published')) {
+    if (published && !current.photos.some((photo) => photo.state === 'published')) {
       throw new ApiException('VARIANTS_INCOMPLETE', 'errors.variantsIncomplete', 409);
     }
-    await context.env.DB.batch([
-      context.env.DB.prepare(`UPDATE portfolio_collections SET slug = ?, category_id = ?, copy_json = ?, sort_order = ?,
-        published = ?, cover_photo_id = ?, updated_at = ? WHERE id = ?`)
-        .bind(input.data.slug, input.data.categoryId, JSON.stringify(input.data.copy), input.data.sortOrder,
-          Number(input.data.published), input.data.coverPhotoId, new Date().toISOString(), id.data),
-    ]);
+    const updatedCopy = copy && PortfolioCollectionTextSchema.parse({
+      fr: { ...current.copy.fr, ...copy.fr }, en: { ...current.copy.en, ...copy.en },
+    });
+    const write = await catalogUpdate(context.env.DB, 'portfolio_collections', id.data, expectedRevision, {
+      slug, category_id: categoryId, copy_json: updatedCopy && JSON.stringify(updatedCopy), sort_order: sortOrder,
+      published, cover_photo_id: coverPhotoId,
+    }).run();
+    if (!write.meta.changes) catalogConflict();
     const updated = await collectionDetail(context.env.DB, id.data, true);
-    if (!updated) throw new ApiException('PORTFOLIO_NOT_FOUND', 'errors.routeNotFound', 500);
-    return context.json(PortfolioCollectionDetailSchema.parse(updated));
+    if (!updated) throw new ApiException('PORTFOLIO_NOT_FOUND', 'errors.routeNotFound', 404);
+    return context.json(AdminPortfolioCollectionDetailSchema.parse(updated));
   });
 
   app.delete('/api/v1/admin/portfolio/collections/:id', async (context) => {

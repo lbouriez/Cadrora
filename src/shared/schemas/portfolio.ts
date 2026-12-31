@@ -72,11 +72,20 @@ export const CreatePortfolioCollectionSchema = z.object({
   categoryId: IdSchema,
   copy: PortfolioCollectionTextSchema,
 }).strict();
-export const UpdatePortfolioCollectionSchema = CreatePortfolioCollectionSchema.extend({
-  sortOrder: z.number().int().nonnegative(),
-  published: z.boolean(),
-  coverPhotoId: IdSchema.nullable(),
-}).strict();
+const revision = z.number().int().positive();
+export const AdminPortfolioCollectionsSchema = z.array(PortfolioCollectionSchema.extend({ revision })).max(100);
+export const AdminPortfolioCollectionDetailSchema = PortfolioCollectionDetailSchema.extend({ revision });
+export type AdminPortfolioCollectionDetail = z.infer<typeof AdminPortfolioCollectionDetailSchema>;
+
+const copyChanges = PortfolioCollectionCopySchema.partial().refine(value => Object.keys(value).length > 0);
+export const UpdatePortfolioCollectionSchema = CreatePortfolioCollectionSchema.partial().extend({
+  expectedRevision: revision,
+  copy: z.object({ fr: copyChanges.optional(), en: copyChanges.optional() }).strict()
+    .refine(value => value.fr || value.en).optional(),
+  sortOrder: z.number().int().nonnegative().optional(),
+  published: z.boolean().optional(),
+  coverPhotoId: IdSchema.nullable().optional(),
+}).strict().refine(value => Object.keys(value).length > 1);
 export type PortfolioItem = z.infer<typeof PortfolioItemSchema>;
 export type PortfolioCollection = z.infer<typeof PortfolioCollectionSchema>;
 export type PortfolioCollectionDetail = z.infer<typeof PortfolioCollectionDetailSchema>;

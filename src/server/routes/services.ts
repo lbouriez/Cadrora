@@ -3,12 +3,14 @@ import type { Context, Hono } from 'hono';
 import { ApiException } from '../../shared/errors/ApiError';
 import { MAX_SITE_SERVICES, SERVICE_VARIANT_WIDTHS } from '../../shared/constants';
 import {
+  AdminServiceCardSchema, AdminServiceCardsSchema, ServiceResetSchema,
   ServiceCardSchema, ServiceCardsSchema, ServiceCardUpdateSchema, ServiceCopySchema, ServiceCreateSchema,
   ServiceIdSchema, ServiceImageUploadHeadersSchema, ServiceVariantSchema,
   ServiceImageRevisionSchema, ServiceImageUploadResponseSchema,
   HomeHeroImageSourceSchema,
 } from '../../shared/schemas';
 import type { ServiceCard } from '../../shared/schemas';
+import { catalogConflict, catalogUpdate, checkCatalogRevision } from '../repositories/catalogEdits';
 import { applyCachePolicy } from '../middleware/cacheHeaders';
 import { contentTypeWithoutParameters, putVerifiedImage } from '../services/imageUpload';
 import { effectiveQuotaLimits, storedMediaBytes } from '../services/quotas';
@@ -17,6 +19,7 @@ import dimensions from '../../shared/brand-photo-dimensions.json';
 import type { AppEnv } from '../types';
 
 interface ServiceRow {
+  edit_revision: number;
   id: string;
   is_builtin: number;
   sort_order: number;
@@ -68,15 +71,17 @@ async function serviceRow(db: D1Database, id: string): Promise<ServiceRow | null
   return db.prepare('SELECT * FROM site_services WHERE id = ?').bind(id).first<ServiceRow>();
 }
 
-async function listServices(db: D1Database): Promise<ServiceCard[]> {
+async function listServices(db: D1Database, admin = false): Promise<ServiceCard[]> {
   const [cards, variants] = await Promise.all([
     db.prepare(`SELECT * FROM site_services WHERE id NOT IN ('home-hero', 'about-hero') ORDER BY sort_order, id LIMIT ${MAX_SITE_SERVICES}`).all<ServiceRow>(),
     db.prepare('SELECT service_id, revision, variant, storage_key, content_type, byte_size, width, height, checksum_sha256 FROM site_service_variants ORDER BY width').all<VariantRow>(),
   ]);
-  return ServiceCardsSchema.parse(cards.results.map((row) => {
+  const schema = admin ? AdminServiceCardsSchema : ServiceCardsSchema;
+  return schema.parse(cards.results.map((row) => {
     const published = variants.results.filter((variant) => variant.service_id === row.id && variant.revision === row.image_revision);
     return {
       id: row.id,
+      ...(admin ? { revision: row.edit_revision } : {}),
       bookingUrl: row.booking_url ?? null,
       isBuiltin: row.is_builtin === 1,
       sortOrder: row.sort_order,
@@ -109,12 +114,78 @@ function requireAdmin(context: { get(name: 'auth'): AppEnv['Variables']['auth'] 
   if (!context.get('auth').admin) throw new ApiException('ADMIN_AUTH_REQUIRED', 'errors.adminAuthRequired', 403);
 }
 
-async function syncLegacyServices(db: D1Database): Promise<void> {
-  const rows = await db.prepare('SELECT id FROM site_services WHERE is_builtin = 1 AND enabled = 1 ORDER BY sort_order, id').all<{ id: string }>();
-  // The old site-settings contract requires a nonempty built-in list. Keep one
-  // legacy key when all built-ins are hidden; the new catalog is authoritative.
-  const keys = rows.results.map((row) => row.id);
-  await db.prepare('UPDATE site_settings SET enabled_services = ? WHERE id = 1').bind(JSON.stringify(keys.length ? keys : ['wedding'])).run();
+// Follow the guarded write in the same transaction. The legacy list must be nonempty.
+function syncLegacyServices(db: D1Database) {
+  return db.prepare(`UPDATE site_settings SET enabled_services = COALESCE(
+    NULLIF((SELECT json_group_array(id) FROM (SELECT id FROM site_services
+      WHERE is_builtin = 1 AND enabled = 1 AND id NOT IN ('home-hero', 'about-hero') ORDER BY sort_order, id)), '[]'),
+    (SELECT json_array(id) FROM site_services WHERE is_builtin = 1 AND id NOT IN ('home-hero', 'about-hero') ORDER BY sort_order, id LIMIT 1),
+    enabled_services) WHERE id = 1 AND changes() > 0`);
+}
+
+async function updateCard(db: D1Database, previous: ServiceRow, input: ReturnType<typeof ServiceCardUpdateSchema.parse>) {
+  const { expectedRevision, copy, bookingUrl, enabled, showOnHome, photoAlignment, mobilePhotoAlignment, sortOrder, swapWith } = input;
+  if (previous.edit_revision !== expectedRevision) catalogConflict();
+  const { id } = previous;
+  let statement: D1PreparedStatement;
+  if (swapWith) {
+    if (swapWith.id === id || isReservedOwner(swapWith.id)) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
+    const other = await serviceRow(db, swapWith.id);
+    if (!other || other.edit_revision !== swapWith.expectedRevision) catalogConflict();
+    // Check both versions in one statement before changing either position.
+    statement = db.prepare(`UPDATE site_services SET sort_order = CASE WHEN id = ? THEN ? ELSE ? END,
+      updated_at = ? WHERE id IN (?, ?) AND (SELECT COUNT(*) FROM site_services
+        WHERE (id = ? AND edit_revision = ?) OR (id = ? AND edit_revision = ?)) = 2`)
+      .bind(id, other.sort_order, previous.sort_order, new Date().toISOString(), id, other.id,
+        id, expectedRevision, other.id, swapWith.expectedRevision);
+  } else {
+    let copyJson: string | null | undefined = copy === null ? null : undefined;
+    if (copy) {
+      const original = previous.copy_json ? ServiceCopySchema.parse(JSON.parse(previous.copy_json) as unknown) : null;
+      const merged = ServiceCopySchema.safeParse({
+        fr: { ...original?.fr, ...copy.fr }, en: { ...original?.en, ...copy.en },
+      });
+      if (!merged.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
+      copyJson = JSON.stringify(merged.data);
+    }
+    const visible = (enabled ?? previous.enabled) || (showOnHome ?? previous.show_on_home);
+    const hasCopy = copyJson === undefined ? previous.copy_json : copyJson;
+    if (visible && !previous.is_builtin && (!hasCopy || previous.image_revision === 0)) {
+      throw new ApiException('SERVICE_INCOMPLETE', 'errors.invalidRequest', 409);
+    }
+    statement = catalogUpdate(db, 'site_services', id, expectedRevision, {
+      enabled, show_on_home: showOnHome, sort_order: sortOrder, copy_json: copyJson,
+      booking_url: bookingUrl, photo_alignment: photoAlignment, mobile_photo_alignment: mobilePhotoAlignment,
+    });
+  }
+  const sync = swapWith || (previous.is_builtin && (enabled !== undefined || sortOrder !== undefined));
+  const [write] = await db.batch(sync ? [statement, syncLegacyServices(db)] : [statement]);
+  if (!write?.meta.changes) catalogConflict();
+}
+
+// A stale reset cannot queue or remove a photo. Read the keys inside the guarded D1 batch.
+async function resetExample(db: D1Database, row: ServiceRow, expectedRevision: number) {
+  if (row.edit_revision !== expectedRevision) catalogConflict();
+  const now = new Date().toISOString();
+  const availableAt = new Date(Date.parse(now) + 5 * 60_000).toISOString();
+  const [write] = await db.batch([
+    db.prepare(`UPDATE site_services SET copy_json = NULL, image_revision = ?, pending_image_revision = NULL,
+      photo_alignment = 'center', mobile_photo_alignment = NULL, booking_url = NULL, updated_at = ?
+      WHERE id = ? AND is_builtin = 1 AND edit_revision = ? AND pending_image_revision IS ?`)
+      .bind(row.pending_image_revision ?? row.image_revision, now, row.id, expectedRevision, row.pending_image_revision),
+    db.prepare(`INSERT INTO maintenance_jobs
+      (id, kind, state, payload_json, idempotency_key, attempts, available_at, created_at, updated_at)
+      SELECT CASE WHEN revision = ? THEN ? ELSE ? END, 'delete_service_media', 'pending',
+        json_object('serviceId', service_id, 'revision', revision, 'storageKeys', json_group_array(storage_key)),
+        'service-media:' || service_id || ':' || revision, 0, ?, ?, ?
+      FROM site_service_variants WHERE changes() = 1 AND service_id = ? AND revision IN (?, ?)
+      GROUP BY service_id, revision`)
+      .bind(row.image_revision, crypto.randomUUID(), crypto.randomUUID(), availableAt, now, now,
+        row.id, row.image_revision, row.pending_image_revision),
+    db.prepare('DELETE FROM site_service_variants WHERE changes() > 0 AND service_id = ? AND revision IN (?, ?)')
+      .bind(row.id, row.image_revision, row.pending_image_revision),
+  ]);
+  if (!write?.meta.changes) catalogConflict();
 }
 
 async function reservedImage(context: Context<AppEnv>, owner: typeof reservedOwners[number], fallback: string) {
@@ -226,7 +297,7 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
   app.get('/api/v1/admin/services', async (context) => {
     requireAdmin(context);
     applyCachePolicy(context, 'admin');
-    return context.json(ServiceCardsSchema.parse(await listServices(context.env.DB)));
+    return context.json(AdminServiceCardsSchema.parse(await listServices(context.env.DB, true)));
   });
 
   app.post('/api/v1/admin/services', async (context) => {
@@ -243,35 +314,26 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
     await context.env.DB.prepare(
       'INSERT INTO site_services (id, is_builtin, sort_order, enabled, show_on_home, copy_json, booking_url, created_at, updated_at) VALUES (?, 0, ?, 0, 0, ?, ?, ?, ?)',
     ).bind(id, order?.value ?? 0, JSON.stringify(copy), bookingUrl ?? null, now, now).run();
-    const card = (await listServices(context.env.DB)).find((item) => item.id === id);
+    const card = (await listServices(context.env.DB, true)).find((item) => item.id === id);
     if (!card) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 500);
-    return context.json(ServiceCardSchema.parse(card), 201);
+    return context.json(AdminServiceCardSchema.parse(card), 201);
   });
 
   app.patch('/api/v1/admin/services/:id', async (context) => {
     requireOwner(context);
     applyCachePolicy(context, 'admin');
     const id = ServiceIdSchema.safeParse(context.req.param('id'));
-    const input = ServiceCardUpdateSchema.safeParse(await context.req.json().catch(() => null));
+    const body: unknown = await context.req.json().catch(() => null);
+    checkCatalogRevision(body);
+    const input = ServiceCardUpdateSchema.safeParse(body);
     if (!id.success || !input.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
     const previous = await serviceRow(context.env.DB, id.data);
     if (!previous) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 404);
     if (isReservedOwner(id.data)) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
-    if ((input.data.enabled || input.data.showOnHome) && !previous.is_builtin && (!input.data.copy || previous.image_revision === 0)) {
-      throw new ApiException('SERVICE_INCOMPLETE', 'errors.invalidRequest', 409);
-    }
-    const now = new Date().toISOString();
-    await context.env.DB.prepare(
-      'UPDATE site_services SET enabled = ?, show_on_home = ?, sort_order = ?, copy_json = ?, photo_alignment = ?, mobile_photo_alignment = ?, booking_url = CASE WHEN ? THEN ? ELSE booking_url END, updated_at = ? WHERE id = ?',
-    ).bind(Number(input.data.enabled), Number(input.data.showOnHome), input.data.sortOrder,
-      input.data.copy ? JSON.stringify(input.data.copy) : null,
-      input.data.photoAlignment ?? previous.photo_alignment,
-      input.data.mobilePhotoAlignment === undefined ? previous.mobile_photo_alignment : input.data.mobilePhotoAlignment,
-      Number(input.data.bookingUrl !== undefined), input.data.bookingUrl ?? null, now, id.data).run();
-    if (previous.is_builtin) await syncLegacyServices(context.env.DB);
-    const card = (await listServices(context.env.DB)).find((item) => item.id === id.data);
+    await updateCard(context.env.DB, previous, input.data);
+    const card = (await listServices(context.env.DB, true)).find((item) => item.id === id.data);
     if (!card) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 500);
-    return context.json(ServiceCardSchema.parse(card));
+    return context.json(AdminServiceCardSchema.parse(card));
   });
 
   app.post('/api/v1/admin/services/:id/reset', async (context) => {
@@ -281,18 +343,12 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
     if (!id.success || isReservedOwner(id.data)) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
     const row = await serviceRow(context.env.DB, id.data);
     if (!row || row.is_builtin !== 1) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
-    const now = new Date().toISOString();
-    await context.env.DB.batch([
-      ...await oldImageCleanup(context.env.DB, id.data, row.image_revision, now),
-      ...await oldImageCleanup(context.env.DB, id.data, row.pending_image_revision ?? 0, now),
-      context.env.DB.prepare(`UPDATE site_services SET copy_json = NULL, image_revision = ?,
-        pending_image_revision = NULL, photo_alignment = 'center', mobile_photo_alignment = NULL, booking_url = NULL,
-        updated_at = ? WHERE id = ? AND is_builtin = 1`)
-        .bind(Math.max(row.image_revision, row.pending_image_revision ?? 0), now, id.data),
-    ]);
-    const card = (await listServices(context.env.DB)).find((item) => item.id === id.data);
+    const input = ServiceResetSchema.safeParse(await context.req.json().catch(() => null));
+    if (!input.success) throw new ApiException('CATALOG_REVISION_REQUIRED', 'errors.invalidRequest', 409);
+    await resetExample(context.env.DB, row, input.data.expectedRevision);
+    const card = (await listServices(context.env.DB, true)).find((item) => item.id === id.data);
     if (!card) throw new ApiException('SERVICE_NOT_FOUND', 'errors.routeNotFound', 500);
-    return context.json(ServiceCardSchema.parse(card));
+    return context.json(AdminServiceCardSchema.parse(card));
   });
 
   app.post('/api/v1/admin/services/:id/image-revision', async (context) => {

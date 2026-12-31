@@ -55,15 +55,24 @@ export const ServiceCardSchema = z.object({
   mobilePhotoAlignment: ServicePhotoAlignmentSchema.nullable().default(null),
 }).strict();
 export const ServiceCardsSchema = z.array(ServiceCardSchema).max(MAX_SITE_SERVICES);
-export const ServiceCardUpdateSchema = z.object({
+const revision = z.number().int().positive();
+export const AdminServiceCardSchema = ServiceCardSchema.extend({ revision });
+export const AdminServiceCardsSchema = z.array(AdminServiceCardSchema).max(MAX_SITE_SERVICES);
+export type AdminServiceCard = z.infer<typeof AdminServiceCardSchema>;
+
+const copyChanges = ServiceCopyLanguageSchema.partial().refine(value => Object.keys(value).length > 0);
+export const ServiceResetSchema = z.object({ expectedRevision: revision }).strict();
+export const ServiceCardUpdateSchema = ServiceResetSchema.extend({
   bookingUrl,
-  enabled: z.boolean(),
-  showOnHome: z.boolean(),
-  sortOrder: z.number().int().min(0).max(MAX_SITE_SERVICES - 1),
-  copy: ServiceCopySchema.nullable(),
+  enabled: z.boolean().optional(),
+  showOnHome: z.boolean().optional(),
+  sortOrder: z.number().int().min(0).max(MAX_SITE_SERVICES - 1).optional(),
+  swapWith: ServiceResetSchema.extend({ id: ServiceIdSchema }).optional(),
+  copy: z.object({ fr: copyChanges.optional(), en: copyChanges.optional() }).strict()
+    .refine(value => value.fr || value.en).nullable().optional(),
   photoAlignment: ServicePhotoAlignmentSchema.optional(),
   mobilePhotoAlignment: ServicePhotoAlignmentSchema.nullable().optional(),
-}).strict();
+}).strict().refine(value => value.swapWith ? Object.keys(value).length === 2 : Object.keys(value).length > 1);
 export const ServiceImageUploadHeadersSchema = z.object({
   byteSize: z.coerce.number().int().min(1).max(8_000_000),
   checksumSha256: z.string().regex(/^[a-f0-9]{64}$/u),
