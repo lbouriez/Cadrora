@@ -10,9 +10,57 @@ const supports = (list, value) => !list || (Array.isArray(list)
   && !list.includes(`!${value}`)
   && (list.includes('any') || list.includes(value) || list.every((item) => item.startsWith('!'))));
 
+function runtimeLibc() {
+  if (process.platform !== 'linux') return undefined;
+  const report = process.report?.getReport();
+  if (report?.header?.glibcVersionRuntime) return 'glibc';
+  if (report?.sharedObjects?.some((file) => /ld-musl-|libc\.musl-/u.test(file))) return 'musl';
+  return undefined;
+}
+
+// Follow actual lockfile locations so that a nested dependency cannot mask a
+// same-named, top-level package still required by another parent.
+function dependencyPath(packages, parent, name) {
+  for (;;) {
+    const key = (parent ? parent + '/' : '') + 'node_modules/' + name;
+    if (Object.hasOwn(packages, key)) return key;
+    if (!parent) return null;
+    const boundary = parent.lastIndexOf('/node_modules/');
+    parent = boundary < 0 ? '' : parent.slice(0, boundary);
+  }
+}
+
+function optionalOmissions(packages, installed, platform, arch, libc) {
+  const excluded = new Set();
+  const parents = new Map();
+  for (const [path, item] of Object.entries(packages)) {
+    if (item.optional && !Object.hasOwn(installed, path) &&
+      (!supports(item.os, platform) || !supports(item.cpu, arch) ||
+        (platform === 'linux' && libc && !supports(item.libc, libc)))) excluded.add(path);
+    const dependencies = { ...item.dependencies, ...item.optionalDependencies, ...item.peerDependencies,
+      ...(!path ? item.devDependencies : undefined) };
+    for (const name of Object.keys(dependencies)) {
+      const child = dependencyPath(packages, path, name);
+      if (!child || !packages[child].optional || Object.hasOwn(installed, child)) continue;
+      if (!parents.has(child)) parents.set(child, new Set());
+      parents.get(child).add(path);
+    }
+  }
+  // npm omits transitive helpers that have no applicable parents. Unknown
+  // platform, missing or shared ancestry, and cycles stay mandatory.
+  let size;
+  do {
+    size = excluded.size;
+    for (const [path, requiredBy] of parents) {
+      if ([...requiredBy].every((parent) => excluded.has(parent))) excluded.add(path);
+    }
+  } while (size !== excluded.size);
+  return excluded;
+}
+
 // Runs before dependency installation; use only Node built-ins. A usable tree
 // must match the lock, not merely satisfy the package.json version ranges.
-export function verifyInstalledDependencies(root, platform = process.platform, arch = process.arch) {
+export function verifyInstalledDependencies(root, platform = process.platform, arch = process.arch, libc = runtimeLibc()) {
   try {
     const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
     const manifest = read(resolve(root, 'package.json'));
@@ -26,6 +74,7 @@ export function verifyInstalledDependencies(root, platform = process.platform, a
     for (const path of Object.keys(installed.packages)) {
       if (path && !object(lock.packages[path])) return false;
     }
+    const omitted = optionalOmissions(lock.packages, installed.packages, platform, arch, libc);
     const modules = resolve(root, 'node_modules') + sep;
     for (const [path, expected] of Object.entries(lock.packages)) {
       if (!path) continue;
@@ -33,7 +82,7 @@ export function verifyInstalledDependencies(root, platform = process.platform, a
       if (!path.startsWith('node_modules/') || !directory.startsWith(modules)
         || !object(expected) || expected.link || expected.inBundle) return false;
       const actual = installed.packages[path];
-      if (!actual && expected.optional && (!supports(expected.os, platform) || !supports(expected.cpu, arch))) continue;
+      if (omitted.has(path)) continue;
       if (!object(actual) || actual.link || ['version', 'integrity', 'resolved'].some((key) => actual[key] !== expected[key])) return false;
       if (read(resolve(directory, 'package.json')).version !== expected.version) return false;
     }
