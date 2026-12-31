@@ -1,0 +1,72 @@
+{
+  "fr": {
+    "title": "Première livraison",
+    "caption": "Cadrora · Étude auprès de cinq studios",
+    "lead": "Observez le premier écran pendant cinq secondes, puis le parcours de livraison dans un espace isolé. Une fiche par studio. Aucune réponse ne quitte cet appareil.",
+    "privacy": "Utilisez des photos fictives. Le formulaire ne demande ni nom, ni lien, ni identifiant. Enregistrez le fichier privé avant de fermer cet onglet. Aucun stockage automatique.",
+    "read": "Reprendre un relevé", "save": "Enregistrer le relevé", "print": "Imprimer le bilan",
+    "error": "Relevé incomplet ou incompatible. Les valeurs précédentes sont conservées.",
+    "loaded": "Relevé chargé.", "saved": "Téléchargement du relevé demandé.",
+    "invalid": "Corrigez les valeurs numériques signalées avant l’enregistrement.",
+    "studio": "Studio", "empty": "À observer", "done": "Fiche complète", "result": "Bilan",
+    "setup": "Conditions de l’essai", "recall": "Après cinq secondes", "demo": "Sur la vitrine", "delivery": "Dans le studio",
+    "setupText": "Un participant volontaire par espace. Cochez les conditions uniquement après les avoir vérifiées.",
+    "recallText": "Masquez l’écran. Demandez « Qu’est-ce que vous venez de voir et où cela fonctionne-t-il ? » Cochez les trois éléments cités spontanément.",
+    "demoText": "Laissez le participant trouver une galerie et les choix reçus par le photographe, puis expliquer le démarrage.",
+    "deliveryText": "Après configuration, chronométrez jusqu’au contrôle du lien dans un autre navigateur ou jusqu’à l’arrêt. Distinguez le temps de manipulation des attentes. Un abandon compte comme un échec.",
+    "consent": "Participation volontaire confirmée", "isolated": "Espace de test distinct vérifié", "language": "Langue de l’essai", "device": "Écran de la vitrine",
+    "site": "Un site pour photographe", "gallery": "Des galeries pour les clients", "host": "Son propre compte Cloudflare",
+    "openedGallery": "Galerie ouverte", "photographer": "Choix retrouvés côté studio", "prerequisites": "Prérequis identifiés", "guide": "Guide ouvert",
+    "active": "Temps actif (s)", "waiting": "Attentes (s)", "errors": "Nombre d’erreurs", "blocker": "Premier obstacle",
+    "help": "Aide la plus importante", "verified": "Lien privé vérifié dans un second navigateur",
+    "options": {
+      "yes": "Oui", "no": "Non", "fr": "Français", "en": "Anglais", "desktop": "Ordinateur", "mobile": "Téléphone",
+      "none": "Aucun", "clarification": "Précision de consigne", "technical": "Intervention technique",
+      "auth": "Connexion", "settings": "Réglages", "upload": "Envoi", "publish": "Publication", "link": "Partage", "unlock": "Accès invité", "other": "Autre"
+    },
+    "metrics": {
+      "completed": "Fiches complètes", "recall": "Trois éléments cités", "verified": "Livraisons autonomes", "guide": "Ouvertures du guide",
+      "openedGallery": "Galeries ouvertes", "photographer": "Sélections retrouvées", "prerequisites": "Prérequis compris",
+      "helped": "Interventions techniques", "errors": "Erreurs observées", "median": "Temps actif médian", "waiting": "Attente médiane"
+    },
+    "pending": "Décision après cinq essais", "met": "Seuil atteint", "review": "Parcours à revoir",
+    "summary": "Seules les fiches complètes sont comptées. Chaque seuil se vérifie séparément sur cinq essais, avec quatre réussites requises pour la compréhension et quatre pour la livraison sans aide technique.",
+    "noResult": "Aucune observation",
+    "reset": "Changer de langue"
+  },
+  "en": {
+    "title": "First delivery",
+    "caption": "Cadrora · Five-studio pilot",
+    "lead": "Observe a five-second first impression, then a private delivery in an isolated workspace. One form per studio. No answers leave this device.",
+    "privacy": "Use fictional photographs. No names, links or identifiers are requested. Save the private file before closing this tab. Nothing is stored automatically.",
+    "read": "Resume a study", "save": "Save results", "print": "Print summary",
+    "error": "Incomplete or incompatible file. Existing answers are unchanged.",
+    "loaded": "Results loaded.", "saved": "Download requested.",
+    "invalid": "Correct the highlighted numbers before saving.",
+    "studio": "Studio", "empty": "To observe", "done": "Complete", "result": "Results",
+    "setup": "Test conditions", "recall": "After five seconds", "demo": "Product website", "delivery": "Inside the studio",
+    "setupText": "One volunteer per workspace. Confirm the conditions only after checking them.",
+    "recallText": "Hide the screen. Ask “What did you just see and where does it run?” Record the three elements mentioned without prompting.",
+    "demoText": "Let participants open a gallery, find the selections on the photographer’s side and explain how to get started.",
+    "deliveryText": "After configuration, measure from the start of the task until a second browser verifies the link or the participant stops. Separate active time from waiting. Count an abandoned task as a failure.",
+    "consent": "Voluntary participation confirmed", "isolated": "Distinct test space verified", "language": "Test language", "device": "First visit device",
+    "site": "A photographer’s website", "gallery": "Client galleries", "host": "Their own Cloudflare account",
+    "openedGallery": "Opened a gallery", "photographer": "Found choices in studio view", "prerequisites": "Identified requirements", "guide": "Opened guide",
+    "active": "Active time (s)", "waiting": "Waiting (s)", "errors": "Error count", "blocker": "First obstacle",
+    "help": "Highest level of help", "verified": "Private link verified in a second browser",
+    "options": {
+      "yes": "Yes", "no": "No", "fr": "French", "en": "English", "desktop": "Desktop", "mobile": "Phone",
+      "none": "None", "clarification": "Task clarification", "technical": "Technical intervention",
+      "auth": "Sign in", "settings": "Settings", "upload": "Upload", "publish": "Publish", "link": "Share", "unlock": "Guest access", "other": "Other"
+    },
+    "metrics": {
+      "completed": "Complete forms", "recall": "All three elements recalled", "verified": "Independent deliveries", "guide": "Guide openings",
+      "openedGallery": "Galleries opened", "photographer": "Selections found", "prerequisites": "Requirements understood",
+      "helped": "Technical interventions", "errors": "Errors observed", "median": "Median active time", "waiting": "Median wait"
+    },
+    "pending": "Decision after five trials", "met": "Target reached", "review": "Review this step",
+    "summary": "Only complete forms count. Each threshold is evaluated separately after five trials. Four must recall all three elements, and four must deliver without technical help.",
+    "noResult": "No observations",
+    "reset": "Switch language"
+  }
+}

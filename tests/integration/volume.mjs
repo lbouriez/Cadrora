@@ -58,7 +58,8 @@ buildStudio();
 const studio = await openStudio();
 try {
   const owner = await studio.login();
-  for (const count of [50, 200, 2000]) await exercise(studio, owner, count);
+  const sizes = process.argv.includes('--largest-only') ? [2000] : [50, 200, 2000];
+  for (const count of sizes) await exercise(studio, owner, count);
   assert.deepEqual(studio.errors, []);
 } finally {
   await studio.close();

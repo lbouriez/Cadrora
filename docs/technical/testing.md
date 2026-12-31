@@ -27,3 +27,18 @@ Prefer behavior assertions over internal implementation details. Cursor, idempot
 The shared controls have focused rendered tests for labels, error associations, keyboard tabs, modal-like Escape behavior, and confirmation actions. Keep component tests independent of feature translations by passing translated labels as props, as production screens do.
 
 Before handoff, run `git diff --check` and inspect `git status --short`. Never describe an in-progress, skipped, or unrelated CI result as validation of the current commit.
+
+## Local Studio delivery and recovery
+
+Use Node and dependencies from the release, then install Chromium with `npm run test:e2e:install`. These checks build the Studio Worker without deploying it. They use fresh Miniflare bindings on loopback, synthetic images, browser contexts and a local Turnstile stub. Run them sequentially because the build outputs are shared. Set `CADRORA_TEST_CHROMIUM` only for a compatible managed Chromium executable.
+
+| Command | Exercise |
+| --- | --- |
+| `npm run test:studio` | Public and unlisted deliveries, adding photos and retrying, expiry with prior access and retained objects |
+| `npm run test:recovery` | Session interruption, import recovery, local source cleanup, interrupted acknowledgements and cancellation |
+| `npm run test:selection` | Two guests, conflicting writes, 12 choices, notes, versioned submissions and exact downloads |
+| `npm run test:backup` | Portable archive, separate restart, new grants, media equality, excluded data, corruption detection |
+| `npm run test:pilot` | Offline worksheet and the [five technical rehearsals](../pilot.md) |
+| `npm run test:volume` | 50, 200 and 2,000 generated 640 × 480 images, periodic reads, completion, publication, sampled page JS heap and final SQL cost |
+
+Only use `-- --built` after building this exact Studio revision with the integration profile. The optional `--largest-only` switch repeats just the 2,000-image rehearsal. These checks exercise the local implementation. They do not represent measurements of human comprehension, real visitor conversion, phone memory or Cloudflare throughput. The page heap excludes image, GPU, Worker and Node process memory.

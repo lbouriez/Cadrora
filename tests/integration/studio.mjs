@@ -81,8 +81,9 @@ export async function openStudio({ identity = testIdentity(), initialize = true,
       page.setDefaultTimeout(40_000);
       return page;
     }
-    async function login() {
+    async function login(language) {
       const owner = await newPage();
+      if (language) await owner.addInitScript((lang) => localStorage.setItem('cadrora-language', lang), language);
       await owner.goto('/admin/login');
       const form = owner.locator('.admin-login__form');
       await form.locator('[name=password]').fill(identity.password);
@@ -167,7 +168,7 @@ export async function importBatch(owner, count, start = 1) {
     const progress = document.querySelector('.admin-import__progress p')?.textContent;
     return (progress === n + '/' + n && document.querySelector('.admin-import input[type=file]:enabled')) ||
       document.querySelector('.admin-import [role="alert"]');
-  }, count, { timeout: 3_600_000 });
+  }, count, { timeout: Math.max(600_000, count * 10_000) });
   assert.equal(await owner.locator('.admin-import__progress p').first().textContent(), count + '/' + count);
 }
 

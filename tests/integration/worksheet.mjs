@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { chromium } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { pilotDocument } from '../../scripts/pilot/build.mjs';
+import { pilotModel } from '../../scripts/pilot/metrics.mjs';
+
+const executablePath = process.env.CADRORA_TEST_CHROMIUM;
+const browser = await chromium.launch(executablePath ? { executablePath } : {});
+try {
+  const page = await browser.newPage({ offline: true });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.name));
+  page.on('request', () => errors.push('unexpected request'));
+  await page.setContent(await pilotDocument());
+  for (const [width, height] of [[320, 568], [390, 844], [1366, 768]]) {
+    await page.setViewportSize({ width, height });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    if (process.env.CADRORA_CAPTURE === 'true') {
+      await page.screenshot({ path: '.artifacts/pilot-' + width + '.png', fullPage: false });
+    }
+  }
+  assert.equal(await page.locator('[data-metric=completed]').textContent(), '0 / 5');
+  const model = pilotModel();
+  const data = model.blank();
+  for (const [index, row] of data.entries()) {
+    await page.locator('#tab-' + index).click();
+    for (const [, fields] of model.sectionsByName) {
+      for (const [key, values] of Object.entries(fields)) {
+        row[key] = String(values[0]);
+        if (key === 'help' && index === 2) row[key] = 'technical';
+        if (key === 'host' && index === 3) row[key] = 'no';
+        if (key === 'active') row[key] = String(60 + 60 * index);
+        const field = page.locator('[name=' + key + ']');
+        if (typeof values[0] === 'number') await field.fill(row[key]);
+        else await field.selectOption(row[key]);
+      }
+    }
+  }
+  await page.locator('#language').click();
+  assert.equal(await page.locator('h1').textContent(), 'First delivery');
+  assert.equal(await page.locator('[data-metric=completed]').textContent(), '5 / 5');
+  assert.equal(await page.locator('[data-metric=verified]').textContent(), '4');
+  assert.equal(await page.locator('[data-metric=median]').textContent(), '180 s');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.primary').click()]);
+  const raw = await readFile(await download.path());
+  assert.deepEqual(JSON.parse(raw.toString()).rows, data);
+  await page.locator('[name=verified]').selectOption('no');
+  assert.equal(await page.locator('[data-metric=verified]').textContent(), '3');
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), page.getByText('Resume a study').click()]);
+  await picker.setFiles({ name: 'synthetic.json', mimeType: 'application/json', buffer: raw });
+  await page.getByText('Results loaded.').waitFor();
+  assert.equal(await page.locator('[data-metric=verified]').textContent(), '4');
+  assert.deepEqual(errors, []);
+  console.log('Offline sheet only. Fictional inputs, two thresholds, mobile widths and private save/reload verified.');
+} finally { await browser.close(); }
