@@ -7,10 +7,11 @@ import { currentFormat, legacySite } from '../../http/responseFormat';
 import { ApiException } from '../../../shared/errors/ApiError';
 import { AdminSiteSettingsSchema, HomeHeroCopySchema, UpdateAboutSchema, UpdateSiteSettingsSchema } from '../../../shared/schemas';
 import { applyCachePolicy } from '../../middleware/cacheHeaders';
+import { catalogConflict } from '../../repositories/catalogEdits';
 import { galleryOpenSql } from '../../repositories/galleryLifecycle';
 import { quotaCeilings, siteQuotaSnapshot } from '../../services/quotas';
 import type { AppEnv } from '../../types';
-import { SITE_SETTINGS_SELECT, siteSettingsFromRow } from '../siteSettings';
+import { NEXT_SITE_UPDATE, SITE_SETTINGS_SELECT, siteSettingsFromRow } from '../siteSettings';
 import { storeIntroduction } from '../homeHeroStorage';
 import { oldImageCleanup } from '../services';
 import type { SiteSettingsRow } from '../siteSettings';
@@ -57,12 +58,12 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
     // the same write, without interpreting the translated labels.
     const earlier = context.req.header(FORMAT_HEADER) !== CURRENT_FORMAT;
     await context.env.DB.prepare(`UPDATE site_settings SET home_hero_copy = ?1,
-      home_hero_mobile_alignment = CASE WHEN ?5 THEN COALESCE(?2, home_hero_mobile_alignment) ELSE ?2 END,
-      home_hero_demo_buttons = CASE WHEN ?5 AND ?3 = '[]' THEN (
+      home_hero_mobile_alignment = CASE WHEN ?4 THEN COALESCE(?2, home_hero_mobile_alignment) ELSE ?2 END,
+      home_hero_demo_buttons = CASE WHEN ?4 AND ?3 = '[]' THEN (
         SELECT json_group_array(value) FROM json_each(home_hero_demo_buttons)
         WHERE json_extract(?1, '$.buttons[' || value || '].href') = '#demo'
-      ) ELSE ?3 END, updated_at = ?4 WHERE id = 1`)
-      .bind(stored.copy, stored.mobile, stored.galleries, new Date().toISOString(), Number(earlier)).run();
+      ) ELSE ?3 END, updated_at = ${NEXT_SITE_UPDATE} WHERE id = 1`)
+      .bind(stored.copy, stored.mobile, stored.galleries, Number(earlier)).run();
     const settings = await findSettings(context.env.DB);
     if (!settings) throw new ApiException('SITE_SETTINGS_NOT_FOUND', 'errors.siteSettingsNotFound', 404);
     return context.json(await adminSettings(context, settings));
@@ -81,7 +82,7 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
       context.env.DB.prepare('UPDATE site_services SET image_revision = ?, pending_image_revision = NULL, updated_at = ? WHERE id = ?')
         .bind(Math.max(row.image_revision, row.pending_image_revision ?? 0), now, 'home-hero'),
       context.env.DB.prepare(`UPDATE site_settings SET home_hero_copy = NULL, home_hero_image_enabled = 0,
-        home_hero_mobile_alignment = NULL, home_hero_demo_buttons = '[]', updated_at = ? WHERE id = 1`).bind(now),
+        home_hero_mobile_alignment = NULL, home_hero_demo_buttons = '[]', updated_at = ${NEXT_SITE_UPDATE} WHERE id = 1`),
     ]);
     const settings = await findSettings(context.env.DB);
     if (!settings) throw new ApiException('SITE_SETTINGS_NOT_FOUND', 'errors.siteSettingsNotFound', 404);
@@ -93,8 +94,9 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
     applyCachePolicy(context, 'admin');
     const input = UpdateAboutSchema.safeParse(await context.req.json().catch(() => null));
     if (!input.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
-    await context.env.DB.prepare('UPDATE site_settings SET about_enabled = COALESCE(?, about_enabled), about_copy = ?, updated_at = ? WHERE id = 1')
-      .bind(input.data.enabled === undefined ? null : Number(input.data.enabled), JSON.stringify(input.data.copy), new Date().toISOString()).run();
+    await context.env.DB.prepare(`UPDATE site_settings SET about_enabled = COALESCE(?, about_enabled), about_copy = ?,
+      updated_at = ${NEXT_SITE_UPDATE} WHERE id = 1`)
+      .bind(input.data.enabled === undefined ? null : Number(input.data.enabled), JSON.stringify(input.data.copy)).run();
     const settings = await findSettings(context.env.DB);
     if (!settings) throw new ApiException('SITE_SETTINGS_NOT_FOUND', 'errors.siteSettingsNotFound', 404);
     return context.json(await adminSettings(context, settings));
@@ -112,7 +114,7 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
       ...await oldImageCleanup(context.env.DB, 'about-hero', row.pending_image_revision ?? 0, now),
       context.env.DB.prepare('UPDATE site_services SET image_revision = ?, pending_image_revision = NULL, updated_at = ? WHERE id = ?')
         .bind(Math.max(row.image_revision, row.pending_image_revision ?? 0), now, 'about-hero'),
-      context.env.DB.prepare('UPDATE site_settings SET about_image_enabled = 0, updated_at = ? WHERE id = 1').bind(now),
+      context.env.DB.prepare(`UPDATE site_settings SET about_image_enabled = 0, updated_at = ${NEXT_SITE_UPDATE} WHERE id = 1`),
     ]);
     const settings = await findSettings(context.env.DB);
     if (!settings) throw new ApiException('SITE_SETTINGS_NOT_FOUND', 'errors.siteSettingsNotFound', 404);
@@ -140,7 +142,6 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
       ).bind(Date.now()).first<{ id: string }>();
       if (publicGallery) throw new ApiException('PUBLIC_GALLERIES_REMAIN', 'errors.publicGalleriesRemain', 409);
     }
-    const updatedAt = new Date().toISOString();
     const result = await context.env.DB.prepare(
       `UPDATE site_settings
           SET default_language = ?1, enabled_languages = ?2, theme_mode = ?3,
@@ -151,13 +152,13 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
               map_radius_km = ?13, enabled_services = ?14,
               site_name = ?15, home_galleries_enabled = ?16,
               home_galleries_limit = ?17,
-              site_copy = COALESCE(?18, site_copy), updated_at = ?19,
+              site_copy = COALESCE(?18, site_copy), updated_at = ${NEXT_SITE_UPDATE},
               gallery_directory_enabled = ?20,
               construction_notice_enabled = COALESCE(?21, construction_notice_enabled),
               sessions_page_enabled = COALESCE(?22, sessions_page_enabled),
               about_enabled = COALESCE(?23, about_enabled),
               contact_copy = CASE WHEN ?24 THEN ?25 ELSE contact_copy END
-        WHERE id = 1`,
+        WHERE id = 1 AND (?19 IS NULL OR updated_at = ?19)`,
     ).bind(
       input.data.defaultLanguage,
       JSON.stringify(input.data.enabledLanguages),
@@ -177,7 +178,7 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
       Number(input.data.homeGalleries.enabled),
       input.data.homeGalleries.limit,
       input.data.siteCopy === undefined ? null : JSON.stringify(input.data.siteCopy),
-      updatedAt,
+      input.data.expectedUpdatedAt ?? null,
       Number(galleryDirectoryEnabled),
       input.data.constructionNoticeEnabled === undefined ? null : Number(input.data.constructionNoticeEnabled),
       input.data.sessionsPageEnabled === undefined ? null : Number(input.data.sessionsPageEnabled),
@@ -185,9 +186,9 @@ export function createAdminSiteRoutes(): Hono<AppEnv> {
       Number(input.data.contactCopy !== undefined),
       input.data.contactCopy ? JSON.stringify(input.data.contactCopy) : null,
     ).run();
-    if (!result.meta.changes) throw new ApiException('SITE_SETTINGS_NOT_FOUND', 'errors.siteSettingsNotFound', 404);
     const settings = await findSettings(context.env.DB);
     if (!settings) throw new ApiException('SITE_SETTINGS_NOT_FOUND', 'errors.siteSettingsNotFound', 404);
+    if (!result.meta.changes) catalogConflict();
     return context.json(await adminSettings(context, settings));
   });
 

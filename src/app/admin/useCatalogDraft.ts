@@ -13,7 +13,7 @@ export async function catalogJson<T>(url: string, schema: { parse(value: unknown
     if (response.status === 409 && error.success && error.data.code === 'CATALOG_REVISION_CONFLICT') {
       throw new CatalogRevisionConflict();
     }
-    throw new Error(`Catalog request returned ${response.status}`);
+    throw new Error(error.success ? error.data.code : `Catalog request returned ${response.status}`);
   }
   return schema.parse(await response.json());
 }

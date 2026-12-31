@@ -213,6 +213,60 @@ describe('admin site copy', () => {
 });
 
 describe('public settings draft', () => {
+  it.each(['independent', 'local', 'remote'])('rechecks a cached return and saves the %s version only after reconciliation', async choice => {
+    const server = { ...settings, contactEmail: 'start@example.org', contactPhone: '', aboutEnabled: true };
+    const writes: unknown[] = [];
+    let reads = 0;
+    vi.stubGlobal('fetch', vi.fn((url: string, options?: RequestInit) => {
+      if (url.endsWith('/services')) return Promise.resolve(Response.json([]));
+      if (options?.method === 'PATCH' && typeof options.body === 'string') {
+        const payload = JSON.parse(options.body) as Record<string, unknown>;
+        writes.push(payload);
+        if (payload.expectedUpdatedAt !== server.updatedAt) return Promise.resolve(Response.json({
+          code: 'CATALOG_REVISION_CONFLICT', message: 'errors.invalidRequest', requestId: 'conflict',
+        }, { status: 409 }));
+        Object.assign(server, payload);
+      } else reads++;
+      return Promise.resolve(Response.json(server));
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const mount = () => render(<QueryClientProvider client={client}>
+      <MemoryRouter><AdminSiteSettingsPage /></MemoryRouter>
+    </QueryClientProvider>);
+    const first = mount();
+    fireEvent.change(await screen.findByDisplayValue('start@example.org'), { target: { value: 'draft@example.org' } });
+    fireEvent.change(document.querySelector('input[name=serviceArea]')!, { target: { value: 'Montréal' } });
+    first.unmount();
+    server.updatedAt = '2026-09-26T00:00:00.001Z';
+    server.contactPhone = '+1 555 123 4567';
+    server.aboutEnabled = false;
+    if (choice !== 'independent') server.contactEmail = 'remote@example.org';
+    mount();
+    expect(await screen.findByDisplayValue('draft@example.org')).toBeVisible();
+    expect(reads).toBe(1);
+    submitSettings();
+    if (choice !== 'independent') {
+      const conflict = await screen.findByText(/Ces réglages ont été modifiés ailleurs/);
+      expect(conflict).toHaveTextContent('Adresse courriel');
+      expect(conflict).toHaveFocus();
+      const button = screen.getByText(i18n.t(choice === 'local' ? 'admin.events.keepDraft' : 'admin.events.acceptRemote'));
+      await waitFor(() => expect(button).toBeEnabled());
+      fireEvent.click(button);
+      expect(screen.getByDisplayValue(choice === 'local' ? 'draft@example.org' : 'remote@example.org')).toBeVisible();
+      expect(writes).toHaveLength(1);
+      submitSettings();
+    }
+    await screen.findByText(i18n.t('admin.settings.saved'));
+    expect(reads).toBe(2);
+    expect(writes).toHaveLength(2);
+    expect(writes[0]).toMatchObject({ expectedUpdatedAt: settings.updatedAt });
+    expect(writes[1]).toMatchObject({
+      expectedUpdatedAt: '2026-09-26T00:00:00.001Z', aboutEnabled: false, serviceArea: 'Montréal',
+      contactPhone: '+1 555 123 4567', contactEmail: choice === 'remote' ? 'remote@example.org' : 'draft@example.org',
+    });
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+  });
+
   it.each(['fr', 'en'] as const)('retains the edited %s fields on navigation and merges untouched contact data on a fresh read', async language => {
     await i18n.changeLanguage(language);
     const contactCopy = {
