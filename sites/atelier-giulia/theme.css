@@ -296,7 +296,7 @@
   :root[data-site='atelier-giulia'] .public-shell--immersive .public-footer__signature { flex-wrap: nowrap; }
   :root[data-site='atelier-giulia'] .public-shell--immersive .public-footer__signature > p { min-width: 0; overflow-wrap: anywhere; }
   :root[data-site='atelier-giulia'] .public-shell--immersive .session-story__panel:last-child {
-    padding-bottom: calc(var(--panel-footer) + var(--story-privacy-height, 0px) + 0.75rem);
+    padding-bottom: calc(var(--panel-footer) + var(--story-privacy-height, 0px) + 1.25rem);
   }
   :root[data-site='atelier-giulia'] .public-shell--immersive .vertical-story-slider__pagination { padding-bottom: 0; }
   :root[data-site='atelier-giulia'] .contact-page { gap: var(--space-3); }
