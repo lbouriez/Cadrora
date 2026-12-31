@@ -39,6 +39,10 @@ for (const language of ['fr', 'en'] as const) {
       expect(await page.locator('#demo, #examples, #hosting, #installation, #services').evaluateAll(
         items => items.map(item => item.id))).toEqual(['demo', 'examples', 'hosting', 'installation', 'services']);
       await expect(page.locator('#demo a')).toHaveCount(4);
+      const preview = page.getByRole('link', { name: french ? /Agrandir la capture/ : /Enlarge the Studio/ });
+      await expect(preview).toHaveAttribute('href', `/brand/studio-preview-${language}.webp`);
+      await preview.scrollIntoViewIfNeeded();
+      await expect(preview.locator('.progressive-photo')).toHaveClass(/progressive-photo--ready/u);
       await expect(page.locator('#services article')).toHaveCount(3);
       await expect(page.locator('#services a[href$="/services"]')).toBeVisible();
       await page.locator('.site-hero .site-actions a[href="#installation"]').click();

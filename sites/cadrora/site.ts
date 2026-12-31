@@ -105,7 +105,7 @@ export const cadroraSite = {
       featuredSites: {
         title: 'One platform, two ways to present your work.',
         lead: 'These layout previews use sample photos. Explore the bilingual pages or visit Atelier Giulia’s own website.',
-        studio: 'Studio Lumen', template: 'The included Studio template', studioTitle: 'The moments between poses.',
+        template: 'The included Studio template', enlargeStudio: 'Enlarge the Studio homepage screenshot in a new tab',
         studioLead: 'Start with a photograph, a few sessions and your contact details. Add a collection when you’re ready.',
         storyTitle: 'Family portraits', atelierGiulia: 'A custom layout with full-screen photography and a session on each slide.',
       },
@@ -163,7 +163,7 @@ export const cadroraSite = {
       featuredSites: {
         title: 'Deux façons de présenter votre travail.',
         lead: 'Ces aperçus utilisent des photos d’exemple. Explorez les pages bilingues ou visitez le site personnalisé d’Atelier Giulia.',
-        studio: 'Studio Lumen', template: 'Le modèle Studio inclus', studioTitle: 'Les photos entre deux poses.',
+        template: 'Le modèle Studio inclus', enlargeStudio: 'Agrandir la capture du modèle Studio dans un nouvel onglet',
         studioLead: 'Commencez par une photo, quelques séances et vos coordonnées. Ajoutez une première série à votre rythme.',
         storyTitle: 'Portraits de famille', atelierGiulia: 'Un site sur mesure avec des photos en plein écran et une séance par diapositive.',
       },

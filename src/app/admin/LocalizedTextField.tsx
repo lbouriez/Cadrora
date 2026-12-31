@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -27,7 +27,7 @@ export function LocalizedTextField({
   const { i18n, t } = useTranslation();
   const [open, setOpen] = useState(false);
   const locale = i18n.resolvedLanguage ?? i18n.language;
-  const displayNames = new Intl.DisplayNames([locale], { type: 'language' });
+  const displayNames = useMemo(() => new Intl.DisplayNames([locale], { type: 'language' }), [locale]);
   const languageName = (language: Language) => {
     const name = displayNames.of(language) ?? language.toUpperCase();
     return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1);
@@ -60,10 +60,10 @@ export function LocalizedTextField({
           {missingCount ? <span aria-hidden="true" className="admin-localized-field__count">{missingCount}</span> : null}
         </Button>
       </div>
-      <Modal
+      {open ? <Modal
         closeLabel={t('admin.settings.translationsClose')}
         onClose={() => setOpen(false)}
-        open={open}
+        open
         title={t('admin.settings.translationsFor', { field: label })}
       >
         <p className="admin-card__description">{t('admin.settings.translationsHint', { action: saveLabel })}</p>
@@ -80,7 +80,7 @@ export function LocalizedTextField({
           })}
         </div>
         <Button onClick={() => setOpen(false)} variant="secondary">{t('admin.settings.translationsClose')}</Button>
-      </Modal>
+      </Modal> : null}
     </div>
   );
 }

@@ -207,6 +207,17 @@ Text placed on photos uses the shared `--color-on-photo` and overlay tokens; nev
 
 ## Validation
 
+The Cadrora examples section uses two local captures of a fresh Studio. They are separate from
+the session photos selected by an owner. Use `npm run assets:studio` after a change to the
+default Studio landing page. This builds the Studio profile, opens an isolated local instance
+in Chromium and saves the French and English first screens at 1366 × 768. Check both files
+before committing. The regular brand build creates their responsive variants. Each preview
+opens the full screenshot in a new tab.
+
+In the admin session catalog, only summaries are needed before a service is opened. Mount
+the form and photo previews on first expansion and retain them when it closes. A new session
+starts with an open form. Translation dialog contents are mounted only for the active field.
+
 About and Session editors distinguish photo upload/reset success from saving text. Unsaved text is kept in tab-memory drafts across internal admin navigation and triggers a browser leave/reload warning; explicit text save clears that draft. Drafts are not permanent storage and are cleared when the admin session ends. Do not imply that an uploaded photo saved an outstanding text edit.
 
 The shared modal traps keyboard focus among visible, enabled, non-inert controls. Nested dialogs temporarily inert the previous layer and restore its focus/background state when closed; hidden thumbnail rails are never focus boundaries.

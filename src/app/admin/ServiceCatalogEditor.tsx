@@ -64,6 +64,9 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
     mobilePhotoAlignment: card?.mobilePhotoAlignment ?? null,
   }, !readOnly);
   const { copy, enabled, showOnHome, photoAlignment, mobilePhotoAlignment } = draft;
+  // A catalog can contain 40 services. Mount the inputs and photo previews
+  // on the first expansion, then retain them through collapse and upload.
+  const [opened, setOpened] = useState(!card);
   const setField = <Field extends keyof ServiceDraft>(field: Field, value: ServiceDraft[Field]) => {
     setDraft((previous) => ({ ...previous, [field]: value }));
   };
@@ -177,14 +180,15 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
     ? translate(primaryLanguage, `gallery.servicesPage.${card.id}.title`)
     : copy[primaryLanguage].title || t('admin.serviceEditor.newService'));
   const saveLabel = card ? t('admin.serviceEditor.save') : t('admin.serviceEditor.create');
-  return <details className="admin-service-editor" open={!card}>
-    <summary>{label}
+  return <details className="admin-service-editor" open={!card}
+    onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
+    <summary onClick={() => setOpened(true)}>{label}
       {siteProfile.home.layout === 'studio' && card?.isBuiltin ? <>
         {!card.imageRevision ? <span className="studio-sample">{t('admin.serviceEditor.examplePhoto')}</span> : null}
         {!card.copy ? <span className="studio-sample">{t('admin.serviceEditor.exampleCopy')}</span> : null}
       </> : null}
       {card && !card.enabled && !card.showOnHome ? ` · ${t('admin.serviceEditor.hidden')}` : ''}</summary>
-    <div className="admin-service-editor__fields">
+    {opened ? <div className="admin-service-editor__fields">
       {(['title', 'shortDescription', 'description'] as const).map((field) => <LocalizedTextField saveLabel={saveLabel}
         enabledLanguages={enabledLanguages} key={field} label={t(`admin.serviceEditor.${field}`)}
         languages={LanguageSchema.options} maxLength={field === 'title' ? 120 : field === 'shortDescription' ? 180 : MAX_SERVICE_DESCRIPTION_LENGTH}
@@ -264,7 +268,7 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
       {success && !dirty ? <p role="status">{t('admin.serviceEditor.saved')}</p> : null}
       {photoSaved ? <p role="status">{t('admin.serviceEditor.photoSaved')}</p> : null}
       {dirty ? <p role="status">{t('admin.serviceEditor.unsaved')}</p> : null}
-    </div>
+    </div> : null}
   </details>;
 }
 

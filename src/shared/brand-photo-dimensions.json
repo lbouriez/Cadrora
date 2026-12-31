@@ -13,6 +13,8 @@
   "/brand/service-maternity.webp": { "width": 1280, "height": 853 },
   "/brand/service-portrait.webp": { "width": 1280, "height": 853 },
   "/brand/service-couples.webp": { "width": 1280, "height": 853 },
+  "/brand/studio-preview-fr.webp": { "width": 1366, "height": 768 },
+  "/brand/studio-preview-en.webp": { "width": 1366, "height": 768 },
   "/demo/face-search/test-portrait-amelia.webp": { "width": 1086, "height": 1448 },
   "/demo/face-search/test-portrait-daniel.webp": { "width": 1086, "height": 1448 },
   "/demo/face-search/test-portrait-nora.webp": { "width": 1024, "height": 1536 }

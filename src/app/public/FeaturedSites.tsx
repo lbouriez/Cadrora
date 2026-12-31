@@ -10,8 +10,9 @@ export function FeaturedSites({ sites, links }: {
   sites: readonly FeaturedSite[];
   links: { about: boolean; sessions: boolean; directory: boolean };
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (sites.length === 0) return null;
+  const studio = i18n.language.startsWith('fr') ? '/brand/studio-preview-fr.webp' : '/brand/studio-preview-en.webp';
 
   return <MotionReveal as="section" id="examples" labelledBy="featured-sites-title" className="site-section featured-sites">
     <div className="site-section__heading">
@@ -21,11 +22,11 @@ export function FeaturedSites({ sites, links }: {
     </div>
     <div className="featured-sites__grid">
       <article className="featured-sites__model">
-        <div aria-hidden="true" className="site-preview site-preview--studio">
-          <span>{t('gallery.featuredSites.studio')}</span>
-          <BrandPhoto alt="" className="site-preview__image" src="/brand/service-couples.webp" sizes="(max-width: 54rem) 52vw, 26vw" />
-          <span>{t('gallery.featuredSites.studioTitle')}</span>
-        </div>
+        <a className="site-preview site-preview--studio" href={studio} target="_blank" rel="noopener"
+          aria-label={t('gallery.featuredSites.enlargeStudio')} title={t('gallery.featuredSites.enlargeStudio')}>
+          <BrandPhoto alt="" className="site-preview__image" src={studio} fit="contain" lazyPreview sizes="(max-width: 54rem) 92vw, 44vw" />
+          <ExternalLinkIcon />
+        </a>
         <div className="featured-site-card__copy">
           <h3>{t('gallery.featuredSites.template')}</h3>
           <p>{t('gallery.featuredSites.studioLead')}</p>

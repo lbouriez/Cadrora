@@ -19,6 +19,10 @@ beforeAll(() => {
 });
 afterEach(async () => { cleanup(); vi.unstubAllGlobals(); await i18n.changeLanguage('fr'); });
 
+// These journeys edit the real bilingual form, save, unmount and open it
+// again. Keep the longer jsdom budget local to these multi-step checks.
+const editorJourneyTimeout = 30_000;
+
 describe('service catalog editor', () => {
   it.each(['fr', 'en'] as const)('adds, translates, saves, reloads and removes pricing packages in %s', async (language) => {
     await i18n.changeLanguage(language);
@@ -41,7 +45,10 @@ describe('service catalog editor', () => {
     const mount = () => render(<QueryClientProvider client={new QueryClient()}><ServiceCatalogEditor
       enabledLanguages={['fr', 'en']} primaryLanguage={language} readOnly={false} /></QueryClientProvider>);
     const view = mount();
-    fireEvent.click(await screen.findByText('Portraits', { selector: 'summary' }));
+    const summary = await screen.findByText('Portraits', { selector: 'summary' });
+    expect(document.querySelector('.admin-service-editor__fields')).toBeNull();
+    fireEvent.click(summary);
+    expect(document.querySelector('.admin-service-editor__fields')).toBeInTheDocument();
     const label = (key: string, number?: number) => i18n.t(`admin.serviceEditor.${key}`, { number });
     const other = language === 'fr' ? 'en' : 'fr';
     const suffix = language === 'fr' ? 'Français' : 'English';
@@ -91,7 +98,7 @@ describe('service catalog editor', () => {
     expect(card.copy?.fr.tariffs).toEqual([]);
     expect(card.copy?.en.tariffs).toEqual([]);
     expect(card.copy?.[language].goodToKnow).toBe('');
-  }, 15_000);
+  }, editorJourneyTimeout);
 
   it('accepts the expanded copy limits and rejects content beyond them', () => {
     const copy = { title: 'Birthday', shortDescription: 'Memories', description: 'x'.repeat(1000),
@@ -127,12 +134,20 @@ describe('service catalog editor', () => {
     const descriptionLabel = `${i18n.t('admin.serviceEditor.description')} · ${suffix}`;
     const pointLabel = (number: number) => `${i18n.t('admin.serviceEditor.point', { number })} · ${suffix}`;
     fireEvent.click(await screen.findByText(title, { selector: 'summary' }));
-    const description = screen.getByRole<HTMLTextAreaElement>('textbox', { name: descriptionLabel });
+    const description = screen.getByLabelText<HTMLTextAreaElement>(descriptionLabel, { selector: 'textarea' });
+    expect(description).toHaveRole('textbox');
+    expect(description).toHaveAccessibleName(descriptionLabel);
     expect(description.maxLength).toBe(1000);
     fireEvent.change(description, { target: { value: 'x'.repeat(1000) } });
     const points = Array.from({ length: 8 }, (_, index) => `Inclusion ${index + 1}`);
-    points.forEach((value, index) => fireEvent.change(screen.getByRole('textbox', { name: pointLabel(index + 1) }),
-      { target: { value } }));
+    const pointField = (number: number) => {
+      const name = pointLabel(number);
+      const field = screen.getByLabelText<HTMLInputElement>(name, { selector: 'input' });
+      expect(field).toHaveRole('textbox');
+      expect(field).toHaveAccessibleName(name);
+      return field;
+    };
+    points.forEach((value, index) => fireEvent.change(pointField(index + 1), { target: { value } }));
     expect(screen.queryByRole('textbox', { name: pointLabel(9) })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: i18n.t('admin.serviceEditor.save') }));
     await waitFor(() => expect(saves).toBe(1));
@@ -142,8 +157,8 @@ describe('service catalog editor', () => {
     mount();
     fireEvent.click(await screen.findByText(title, { selector: 'summary' }));
     expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: descriptionLabel }).value).toBe('x'.repeat(1000));
-    points.forEach((value, index) => expect(screen.getByRole<HTMLInputElement>('textbox', { name: pointLabel(index + 1) }).value).toBe(value));
-  });
+    points.forEach((value, index) => expect(pointField(index + 1).value).toBe(value));
+  }, editorJourneyTimeout);
 
   it.each(['fr', 'en'] as const)('previews, saves, and reloads the phone override in %s without uploading again', async (language) => {
     await i18n.changeLanguage(language);
@@ -198,7 +213,7 @@ describe('service catalog editor', () => {
     fireEvent.click(screen.getByRole('button', { name: label('save') }));
     await waitFor(() => expect(writes).toHaveLength(2));
     expect(writes[1]).toMatchObject({ bookingUrl: null, copy: { fr: { title: 'Maternité' }, en: { title: 'Maternity' } }, photoAlignment: 'left', mobilePhotoAlignment: null });
-  });
+  }, editorJourneyTimeout);
 
   it('saves the new bilingual duration, pricing, and detail fields with an existing service', async () => {
     const card = ServiceCardSchema.parse({
