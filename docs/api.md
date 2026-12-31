@@ -155,6 +155,12 @@ Media variant is one of `thumb`, `small`, `medium`, `large`, `download`, or `ori
 
 `GET /api/v1/site` uses a 60-second public cache policy. The public shell reads `themeMode`, `enabledLanguages`, and `defaultLanguage` from this endpoint. One enabled language is enforced with no language button; two expose the visitor choice. If the request fails, the shell preserves its build-time language and visitor-choice fallbacks. The shell falls back to compiled contact details when settings are unavailable. An empty email address or phone number explicitly clears the corresponding fallback. Studio only promotes Contact with a public email address or phone number. Portfolio highlights depend on published collections with photos returned by `GET /api/v1/portfolio`.
 
+### Contact copy and phone framing
+
+Clients using `X-Cadrora-Format: 2` can read and edit `contactCopy` on the site settings resource. Each of `fr` and `en` contains a `notice` (160 characters), an `introduction` (400) and an `emailAction` (60). Empty text uses the standard wording or omits the additional email action. Omitting `contactCopy` preserves both translations when other settings are updated. Set `contactCopy` to `null` to clear both translations.
+
+Use `mobilePhotoFocus` on the session PATCH to adjust the phone crop. Supply both `x` and `y` as integer percentages from 0 to 100. A non-null adjustment clears the phone preset. Selecting a preset or explicitly restoring the default removes the adjustment. The old format retains the conventional preset. Neither option replaces the photo or changes its published image revision. See [ADR-088](decisions/ADR-088-editable-mobile-framing-and-contact.md).
+
 ### Editing a collection or session
 
 Read the current `revision` from the admin collection detail or session list. Send it as `expectedRevision` with the fields that changed on `PATCH /api/v1/admin/portfolio/collections/:id` or `PATCH /api/v1/admin/services/:id`. This edit changes one description and preserves the other translation, visibility, cover and booking URL.

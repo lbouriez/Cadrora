@@ -251,3 +251,55 @@
   :root[data-site='atelier-giulia'] .public-shell--immersive .public-footer { flex-direction: row; align-items: center; gap: var(--space-3); }
   :root[data-site='atelier-giulia'] .public-shell--immersive .public-footer__signature { flex: 1; min-width: 0; }
 }
+
+/* Give captions and privacy controls their own area on a phone. The crop
+   belongs to the owner and is applied to both image layers by ServicePhoto. */
+@media (max-width: 54rem) and (orientation: portrait) {
+  :root[data-site='atelier-giulia'] .public-shell--immersive .session-story__panel {
+    --image-start: calc(var(--story-header-height, 6rem) * 0.5);
+    --image-end: calc(var(--story-privacy-height, 0px) + var(--panel-footer, 0px) + clamp(5rem, 12svh, 7rem));
+    background: var(--color-story-backdrop);
+  }
+  :root[data-site='atelier-giulia'] .public-shell--immersive .session-story__panel:last-child {
+    --panel-footer: var(--story-footer-height, 6rem);
+  }
+  :root[data-site='atelier-giulia'] .public-shell--immersive .session-story__visual {
+    top: var(--image-start);
+    bottom: var(--image-end);
+    height: auto;
+    mask-image: linear-gradient(transparent, black 12%, black 65%, transparent 100%);
+  }
+  :root[data-site='atelier-giulia'] .public-shell--immersive .session-story__shade {
+    background: linear-gradient(to bottom, var(--color-story-scrim-readable), transparent calc(var(--story-header-height, 6rem) + 2rem)),
+      linear-gradient(to top, var(--color-story-scrim) var(--image-end), transparent calc(var(--image-end) + 10rem));
+  }
+  :root[data-site='atelier-giulia'] .public-shell--immersive .vertical-story-slider__pagination {
+    align-content: safe end;
+    right: 0.25rem;
+    padding-bottom: var(--space-3);
+  }
+  :root[data-site='atelier-giulia'] .public-shell--immersive .session-story__content { padding-block: 0; }
+  :root[data-site='atelier-giulia'] .public-shell--immersive .session-story__subtitle { margin-top: var(--space-2); }
+  :root[data-site='atelier-giulia'] .session-story h1,
+  :root[data-site='atelier-giulia'] .session-story h2 { text-wrap: balance; }
+}
+:root[data-site='atelier-giulia'] .session-story--preview .session-story__panel { background: var(--color-story-backdrop); }
+:root[data-site='atelier-giulia'] .session-story--preview .session-story__visual {
+  inset-block: 12cqw 25cqw;
+  height: auto;
+  mask-image: linear-gradient(transparent, black 12%, black 65%, transparent);
+}
+:root[data-site='atelier-giulia'] .session-story--preview .session-story__shade {
+  background: linear-gradient(to top, var(--color-story-scrim) 12%, transparent 35%);
+}
+
+@media (max-height: 40rem) and (orientation: portrait) {
+  :root[data-site='atelier-giulia'] .public-shell--immersive .public-footer__signature { flex-wrap: nowrap; }
+  :root[data-site='atelier-giulia'] .public-shell--immersive .public-footer__signature > p { min-width: 0; overflow-wrap: anywhere; }
+  :root[data-site='atelier-giulia'] .public-shell--immersive .session-story__panel:last-child {
+    padding-bottom: calc(var(--panel-footer) + var(--story-privacy-height, 0px) + 0.75rem);
+  }
+  :root[data-site='atelier-giulia'] .public-shell--immersive .vertical-story-slider__pagination { padding-bottom: 0; }
+  :root[data-site='atelier-giulia'] .contact-page { gap: var(--space-3); }
+  :root[data-site='atelier-giulia'] .contact-page h1 { font-size: clamp(2rem, 8vw, 2.5rem); }
+}

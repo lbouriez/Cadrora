@@ -124,9 +124,9 @@ export function DefaultContactPage() {
         <PublicPageIntro eyebrow={t('gallery.contactEyebrow')}
           lead={reachable ? contactCopy?.introduction || t('gallery.contactBody') : t('gallery.contactUnavailable')}
           title={reachable ? t('gallery.contactTitle') : settings.data?.siteName ?? siteProfile.siteName} />
-        {session && reachable ? <p className="contact-page__session">{t('gallery.servicesPage.contactContext', { session: subject })}</p> : null}
         {reachable && contactCopy?.emailAction && emailHref
           ? <a className="button button--primary contact-page__action" href={emailHref}>{contactCopy.emailAction}</a> : null}
+        {session && reachable ? <p className="contact-page__session">{t('gallery.servicesPage.contactContext', { session: subject })}</p> : null}
         <div className={settings.isPending ? 'public-data-region--pending' : undefined}>
         {contactItems.length > 0 ? (
           <dl className="contact-list">
