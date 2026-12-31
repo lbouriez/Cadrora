@@ -77,7 +77,13 @@ test('enlarged header preserves owner branding and every control', async ({ page
     await page.goto('/en/contact');
     await expect(page.locator('.public-brand__name')).toHaveText('Studio de photographie et portraits');
     await page.locator('.privacy-consent button').first().click();
-    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    await expect(page.locator('.privacy-consent')).toHaveCount(0);
+    // The notice is now in the footer. Clicking it scrolls the page away
+    // from the header, so return there before checking each hit target.
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
     const bounds = await page.locator('.public-header').evaluate(element => {
       const brand = element.querySelector('.public-brand')!.getBoundingClientRect();
       const controls = element.querySelector('.public-header__controls')!.getBoundingClientRect();
