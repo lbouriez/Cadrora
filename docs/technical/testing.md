@@ -42,6 +42,6 @@ Use Node and dependencies from the release, then install Chromium with `npm run 
 | `npm run test:backup` | Independent photo and public settings saves with both introduction translations still unsaved, portfolio draft and photo, session booking link restored and removed, portable archive, separate restart, new grants, media equality, excluded data, corruption detection |
 | `npm run pilot:local -- --slot A --lang fr --check` | Headless readiness check for a supervised workspace, with one owner, two guest sessions and five decodable test images |
 | `npm run test:pilot` | Offline worksheet and the [five technical rehearsals](../pilot.md) |
-| `npm run test:volume` | 50, 200 and 2,000 generated 640 × 480 images, periodic reads, completion, publication, sampled page JS heap and final SQL cost |
+| `npm run test:volume` | 50, 200 and 2,000 generated 640 × 480 images, reads bounded by declaration count, zero idle polling, completion, publication, sampled page JS heap and final SQL cost |
 
 Only use `-- --built` after building this exact Studio revision with the integration profile. The optional `--largest-only` switch repeats just the 2,000-image rehearsal. These checks exercise the local implementation. They do not represent measurements of human comprehension, real visitor conversion, phone memory or Cloudflare throughput. The page heap excludes image, GPU, Worker and Node process memory.

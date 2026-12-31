@@ -329,7 +329,9 @@ describe('ImportPipeline chunk journal and resume', () => {
     const api = new RecordingImportApi();
     const encodedFiles: string[] = [];
     const snapshots: ImportPipelineSnapshot[] = [];
+    const declarations: number[] = [];
     const pipeline = new ImportPipeline({
+      onChunkDeclared: (number) => declarations.push(number),
       api,
       createEncoder: () => createEncoder(encodedFiles),
       journal,
@@ -338,6 +340,7 @@ describe('ImportPipeline chunk journal and resume', () => {
     });
 
     await pipeline.start('event-200', makeFiles(200));
+    expect(declarations).toEqual([0, 1, 2, 3]);
 
     expect(api.declared.map(({ chunkNumber, photos }) => ({ chunkNumber, size: photos.length }))).toEqual([
       { chunkNumber: 0, size: 50 },

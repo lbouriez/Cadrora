@@ -1,8 +1,8 @@
 import { ApiErrorSchema, PublicationSummarySchema } from '../../shared/schemas';
 import type { PublicationState, PublicationSummary, UpdatePublicationInput } from '../../shared/schemas';
 
-export async function getPublicationSummary(eventId: string): Promise<PublicationSummary> {
-  const response = await fetch(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}/publication`, { credentials: 'same-origin' });
+export async function getPublicationSummary(eventId: string, signal?: AbortSignal): Promise<PublicationSummary> {
+  const response = await fetch(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}/publication`, { credentials: 'same-origin', ...(signal ? { signal } : {}) });
   if (!response.ok) throw new Error(`Publication summary returned ${response.status}`);
   return PublicationSummarySchema.parse(await response.json());
 }

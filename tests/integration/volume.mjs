@@ -1,6 +1,7 @@
 // Explicit, offline load rehearsal on a disposable studio. No user photos or provider credentials.
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
+import { IMPORT_CHUNK_SIZE } from '../../src/shared/constants/index.ts';
 import { PUBLICATION_SUMMARY_SQL } from '../../src/server/repositories/publicationSummarySql.ts';
 import { buildStudio, createGallery, importBatch, journalCounts, openStudio, publish } from './studio.mjs';
 
@@ -42,6 +43,7 @@ async function exercise(studio, owner, count) {
       .bind(gallery.id).first();
     assert.deepEqual(done, { state: 'completed', total_photos: count, completed_photos: count });
     const activeRequests = polls;
+    assert.ok(activeRequests <= Math.ceil(count / IMPORT_CHUNK_SIZE) + 2, 'Reads bounded by declared chunks, start and settlement');
     await delay(6800);
     assert.equal(polls, activeRequests, 'No periodic summary fetch during two idle periods');
     console.log(JSON.stringify({ count, readyMs: Math.round(ready - started),

@@ -22,6 +22,7 @@ import { replaceFavoritePhoto } from './adminEventsApi';
 export interface ImportPageProps {
   eventId: string;
   onActivityChange?: (active: boolean) => void;
+  onChunkDeclared?: () => void;
   galleryTitle: string;
   keepOriginals: boolean;
   faceSearchEnabled?: boolean;
@@ -37,7 +38,7 @@ const INITIAL_SNAPSHOT: ImportPipelineSnapshot = {
 };
 
 /** Admin import screen; mount from the PA admin route at `/admin/galleries/:eventId/import`. */
-export function ImportPage({ eventId, onActivityChange, galleryTitle, keepOriginals, faceSearchEnabled = false, timezone, replacementPhotoId }: ImportPageProps) {
+export function ImportPage({ eventId, onActivityChange, onChunkDeclared, galleryTitle, keepOriginals, faceSearchEnabled = false, timezone, replacementPhotoId }: ImportPageProps) {
   const { t } = useTranslation();
   const pipeline = useRef<ImportPipeline | undefined>(undefined);
   const [localJournal, setLocalJournal] = useState<IndexedDbImportJournal>();
@@ -81,6 +82,7 @@ export function ImportPage({ eventId, onActivityChange, galleryTitle, keepOrigin
           api: importApi,
           journal,
           onChange: (state) => { if (mounted) setSnapshot(state); },
+          onChunkDeclared: () => { if (mounted) onChunkDeclared?.(); },
         });
         const resumable = await journal.getResumable(eventId, replacementPhotoId);
         if (mounted) {
@@ -98,7 +100,7 @@ export function ImportPage({ eventId, onActivityChange, galleryTitle, keepOrigin
     return () => {
       mounted = false;
     };
-  }, [eventId, replacementPhotoId]);
+  }, [eventId, onChunkDeclared, replacementPhotoId]);
 
   const finishReplacement = useCallback((id: string) => {
     if (!replacementPhotoId) return;

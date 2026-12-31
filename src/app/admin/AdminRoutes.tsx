@@ -136,20 +136,23 @@ export function AdminLoginRoute() {
 function AdminImportContent({ eventId, replacementPhotoId }: { eventId: string; replacementPhotoId?: string }) {
   const { readOnly } = useAdminAccess();
   const queryClient = useQueryClient();
-  const [active, setActive] = useState(false);
+  // Only a declaration or a state transition changes the gallery totals. Individual progress stays local.
+  const refreshSummary = useCallback(() => {
+    const filters = { queryKey: ['publication-summary', eventId] };
+    // Even a late, initial zero-photo response must not replace the completed batch.
+    void queryClient.cancelQueries(filters).then(() => queryClient.invalidateQueries(filters));
+  }, [eventId, queryClient]);
   const wasActive = useRef(false);
   const onActivityChange = useCallback((inProgress: boolean) => {
     if (wasActive.current && !inProgress) {
-      void queryClient.invalidateQueries({ queryKey: ['publication-summary', eventId] });
+      refreshSummary();
       void queryClient.invalidateQueries({ queryKey: ['admin-event', eventId] });
     }
     wasActive.current = inProgress;
-    setActive(inProgress);
-  }, [eventId, queryClient]);
+  }, [eventId, queryClient, refreshSummary]);
   const summary = useQuery({
-    queryFn: () => getPublicationSummary(eventId),
+    queryFn: ({ signal }) => getPublicationSummary(eventId, signal),
     queryKey: ['publication-summary', eventId],
-    refetchInterval: active && !readOnly ? 3_000 : false,
   });
   const event = useQuery({ queryFn: () => getAdminEvent(eventId), queryKey: ['admin-event', eventId] });
   if (event.isPending) return <Spinner label={i18n.t('admin.events.loading')} />;
@@ -166,7 +169,8 @@ function AdminImportContent({ eventId, replacementPhotoId }: { eventId: string; 
   }
   return (
     <div className="admin-workspace">
-      <ImportPage onActivityChange={onActivityChange} eventId={eventId} galleryTitle={gallery.title} keepOriginals={gallery.keepOriginals} faceSearchEnabled={gallery.faceSearchEnabled} timezone={gallery.timezone} {...(replacementPhotoId ? { replacementPhotoId } : {})} />
+      <ImportPage onActivityChange={onActivityChange} onChunkDeclared={refreshSummary}
+        eventId={eventId} galleryTitle={gallery.title} keepOriginals={gallery.keepOriginals} faceSearchEnabled={gallery.faceSearchEnabled} timezone={gallery.timezone} {...(replacementPhotoId ? { replacementPhotoId } : {})} />
       {summary.data ? (
         <PublishPanel
           gallery={gallery}

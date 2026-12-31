@@ -45,6 +45,7 @@ export interface ImportPipelineOptions {
   journal: ImportJournal;
   now?: () => Date;
   onChange?: (snapshot: ImportPipelineSnapshot) => void;
+  onChunkDeclared?: (chunkNumber: number) => void;
 }
 
 /**
@@ -344,6 +345,8 @@ export class ImportPipeline {
           { chunkNumber: chunk.number, photos: chunk.photos.map(declarationFromJournal) },
           signal,
         );
+        signal.throwIfAborted();
+        this.options.onChunkDeclared?.(chunk.number);
         const files = await this.options.journal.getFiles(
           importId,
           chunk.photos.filter((photo) => photo.state !== 'finalized').map((photo) => photo.sourceIndex),
