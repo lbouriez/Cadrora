@@ -74,7 +74,10 @@ export function validateProfileCopy(site, resources) {
       if (!own.has(key)) errors.push(`${language} override ${key}`);
     }
     for (const key of required) {
-      const value = own.has(key) ? own.get(key) : shared.get(key);
+      // A nested object can shadow a shared leaf, including an empty object
+      // that contributes no keys to the flattened override list.
+      const override = own.has(key) ? own.get(key) : key.split('.').reduce((group, part) => group?.[part], site.copy[language]);
+      const value = override === undefined ? shared.get(key) : override;
       const optional = ['gallery.heroArtCaption', 'gallery.heroEmphasis', 'gallery.heroImageAlt', 'gallery.aboutPage.imageAlt'].includes(key);
       if (typeof value !== 'string' || (!optional && !value.trim()) || value.trim() === key) {
         errors.push(language + ' ' + key);
