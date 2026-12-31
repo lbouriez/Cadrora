@@ -6,6 +6,7 @@ import { SlugSchema } from '../../shared/schemas/primitives';
 import type { AppEnv } from '../types';
 import { optionalRead } from '../http/optionalRead';
 import { previewIdentity } from '../http/previewIdentity';
+import { publicIdentityFromRow } from '../http/publicIdentity';
 import { unavailableDocument } from '../http/unavailableDocument';
 
 interface PortfolioSeoRow {
@@ -100,7 +101,9 @@ export function registerPortfolioSeoRoutes(app: Hono<AppEnv>): void {
         app.get(path, async (context) => {
           const row = await siteSeoRow(context.env);
           const enabled = page === 'services' ? row?.sessions_page_enabled : row?.about_enabled;
-          if (enabled !== 1) return unavailableDocument(context, enabled === 0 ? 404 : 503);
+          if (enabled !== 1) {
+            return unavailableDocument(context, enabled === 0 ? 404 : 503, publicIdentityFromRow(row, context.env));
+          }
           if (!prefix) {
             context.header('Cache-Control', 'no-store, no-transform');
             const language = defaultLanguage(row, context.env.SITE_DEFAULT_LANG);
