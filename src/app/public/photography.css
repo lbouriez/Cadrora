@@ -67,16 +67,6 @@
 .site-hero--split .site-hero__proof { gap: .2rem .5rem; margin-top: 1.3rem; line-height: 1.55; }
 .site-hero--split .site-hero__proof span { color: var(--color-text-muted); font-size: .84rem; }
 .site-hero--split .site-hero__proof span:last-child { flex-basis: 100%; }
-.site-hero--split .site-hero__proof span:first-child::after {
-  content: '';
-  display: inline-block;
-  width: .22rem;
-  height: .22rem;
-  background: currentColor;
-  border-radius: 50%;
-  vertical-align: middle;
-  margin-left: .5rem;
-}
 .site-hero--split .site-hero__art {
   position: relative;
   inset: auto;
@@ -264,7 +254,6 @@
   .site-hero--split .site-actions .button { min-height: var(--control-min-size); font-size: .94rem; }
   .site-hero--split .site-hero__proof { margin-top: .85rem; line-height: 1.4; }
   .site-hero--split .site-hero__proof span { font-size: .8rem; }
-  .site-hero--split .site-hero__proof span:first-child::after { display: none; }
   .public-shell--editorial .featured-sites__grid { grid-template-columns: 1fr; }
   .public-shell--editorial .site-section { padding-block: 2.7rem; }
   .public-shell--editorial .service-card__copy .button { width: 100%; }

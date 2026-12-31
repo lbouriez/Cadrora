@@ -3,6 +3,17 @@ import { prepareFirstLook } from '../../scripts/pilot/firstLook.mjs';
 import { openShowcase } from './demoSite.mjs';
 import { buildShowcase, request } from './studio.mjs';
 
+async function checkHostingLine(page, language) {
+  const lines = page.locator('.site-hero__proof span');
+  const [hosting, software, usage] = await lines.allTextContents();
+  assert.equal(hosting, language === 'fr' ? 'Hébergement sur votre compte Cloudflare.' : 'Hosted in your Cloudflare account.');
+  assert.equal(software, language === 'fr' ? 'Aucun abonnement à Cadrora.' : 'No Cadrora subscription required.');
+  assert.match(usage, language === 'fr' ? /domaine.*quota.*payants\.$/u : /domain.*plan limits.*extra\.$/u);
+  const box = await lines.first().boundingBox();
+  assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= page.viewportSize().width && box.y + box.height <= page.viewportSize().height,
+    'The hosting account must be visible during the first five seconds');
+}
+
 async function recall(page, language) {
   const title = await page.title();
   await prepareFirstLook(page, language);
@@ -44,6 +55,7 @@ async function discover(site, lang, width, height) {
     if (response.status() >= 400 && path !== '/api/v1/admin/session') rejected.push([response.status(), path]);
     if (path.startsWith('/api/v1/admin/') && response.request().method() !== 'GET') writes.push(path);
   });
+  await checkHostingLine(page, lang);
   await recall(page, lang);
   await page.locator('.site-hero .site-actions .button--primary').click();
   await page.waitForURL('**/e/lumiere-et-promesses');
@@ -88,6 +100,8 @@ try {
   await discover(site, 'fr', 390, 844);
   await discover(site, 'en', 1366, 768);
   const small = await site.firstVisit('fr', 320, 568);
+  await checkHostingLine(small, 'fr');
+  console.log('Hosting and subscription terms separated, account visible from 320x568');
   await prepareFirstLook(small, 'fr');
   await small.getByRole('button', { name: 'Commencer', exact: true }).click();
   await small.locator('dialog[data-phase="view"]').waitFor();
