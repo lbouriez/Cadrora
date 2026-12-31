@@ -3,11 +3,16 @@ import { DatabaseSync } from 'node:sqlite';
 import type { SQLInputValue } from 'node:sqlite';
 
 /** Real migrated SQLite for gallery route tests, including D1's bound-parameter limit. */
-export function galleryDatabase() {
-  const sqlite = new DatabaseSync(':memory:');
+export function migrateGallery(sqlite: DatabaseSync, after = 0, through = Infinity) {
   for (const name of readdirSync('migrations').filter((file) => file.endsWith('.sql')).sort()) {
-    sqlite.exec(readFileSync(`migrations/${name}`, 'utf8'));
+    const version = Number.parseInt(name, 10);
+    if (version > after && version <= through) sqlite.exec(readFileSync(`migrations/${name}`, 'utf8'));
   }
+}
+
+export function galleryDatabase(through = Infinity) {
+  const sqlite = new DatabaseSync(':memory:');
+  migrateGallery(sqlite, 0, through);
   const bindingCounts: number[] = [];
   function prepare(sql: string) {
     let values: SQLInputValue[] = [];

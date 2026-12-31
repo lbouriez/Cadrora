@@ -59,3 +59,7 @@ The admin gallery list also reports `storageBytes` per gallery. Each value sums 
 - Call `registerMediaRoutes(app)` and `registerPublicationRoutes(app)` after global middleware registration.
 - Invoke `runMaintenance(env)` from the scheduled handler added during release integration.
 - Merge `publicationResources` into both i18next languages and mount `PublishPanel` in the admin event flow.
+
+## Earlier partial deliveries
+
+A studio on schema 049 could publish a complete chunk before declaring the last chunk, then cancel the remainder. Its published ordinary photos still count toward the delivery. The owner may remove them individually or include them in an explicitly enabled portrait index. The batch stays cancelled, with its original expected count. Declaring the next chunk, uploading variants and finalizing files remain closed. Published photos retain their original media and shared choices until the owner acts.

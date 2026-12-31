@@ -1,4 +1,4 @@
-import { ORDINARY_IMPORT, PUBLICATION_SUMMARY_SQL, READY_PHOTO } from './publicationSummarySql';
+import { MANAGEABLE_PHOTO, ORDINARY_IMPORT, PUBLICATION_SUMMARY_SQL, READY_PHOTO } from './publicationSummarySql';
 import type { PublicationState, PublicationSummary, UpdatePublicationInput, UsageSnapshot } from '../../shared/schemas';
 import { galleryCachePurgeStatement } from '../services/galleryCachePurge';
 import { galleryDeadline } from '../../shared/galleryLifecycle';
@@ -57,14 +57,13 @@ export class D1PublicationRepository implements PublicationRepository {
     const results = await this.database.batch([
       this.database
         .prepare(
-          `UPDATE photos
+          `UPDATE photos AS p
               SET state = 'deleting', face_state = 'deleting', updated_at = ?2
             WHERE id = ?1
-              AND state IN ('variants_ready', 'published')
-              AND EXISTS (SELECT 1 FROM events e WHERE e.id = photos.event_id AND e.deleting_at IS NULL)
-              AND EXISTS (SELECT 1 FROM imports i WHERE i.id = photos.import_id AND i.event_id = photos.event_id
-                AND i.state = 'completed' AND i.replacement_photo_id IS NULL)
-              AND NOT EXISTS (SELECT 1 FROM imports i WHERE i.replacement_photo_id = photos.id
+              AND EXISTS (SELECT 1 FROM events e WHERE e.id = p.event_id AND e.deleting_at IS NULL)
+              AND EXISTS (SELECT 1 FROM imports i WHERE i.id = p.import_id AND i.event_id = p.event_id
+                AND ${MANAGEABLE_PHOTO})
+              AND NOT EXISTS (SELECT 1 FROM imports i WHERE i.replacement_photo_id = p.id
                 AND i.state NOT IN ('cancelled', 'failed') AND i.replacement_applied_at IS NULL)
               AND (face_state <> 'indexing' OR updated_at <= ?3)`,
         )

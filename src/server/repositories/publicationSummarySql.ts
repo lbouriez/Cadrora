@@ -1,6 +1,13 @@
 export const ORDINARY_IMPORT = `JOIN imports i ON i.id = p.import_id AND i.event_id = p.event_id AND i.replacement_photo_id IS NULL`;
 export const READY_PHOTO = `p.state = 'published' OR (p.state = 'variants_ready' AND i.state = 'completed')`;
 
+// Older releases let owners publish a ready chunk and cancel only the rest.
+// A cancelled transfer stays closed. Only its already delivered photos qualify.
+export const MANAGEABLE_PHOTO = `i.replacement_photo_id IS NULL AND (
+  (i.state = 'completed' AND p.state IN ('variants_ready', 'published'))
+  OR (i.state = 'cancelled' AND p.state = 'published')
+)`;
+
 // Used by the Worker and the local D1 cost rehearsal.
 export const PUBLICATION_SUMMARY_SQL = `SELECT COUNT(*) AS total_photos,
                 COALESCE(SUM(CASE WHEN ${READY_PHOTO} THEN 1 ELSE 0 END), 0) AS ready_photos,

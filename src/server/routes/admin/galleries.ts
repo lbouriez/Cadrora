@@ -278,7 +278,7 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
          FROM photos p JOIN imports i ON i.id = p.import_id AND i.event_id = p.event_id
          LEFT JOIN maintenance_jobs j ON j.idempotency_key = 'delete-photo:' || p.id
         WHERE p.event_id = ?1 AND p.state IN ('deleting', 'deleted')
-          AND i.replacement_photo_id IS NULL AND i.state = 'completed'`,
+          AND i.replacement_photo_id IS NULL AND i.state IN ('completed', 'cancelled')`,
     ).bind(event.id).first<{ pending: number; failed: number; completed: number }>() : null;
     return context.json(AdminCoverPhotosSchema.parse({
       photos,
