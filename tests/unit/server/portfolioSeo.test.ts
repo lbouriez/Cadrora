@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import { registerPortfolioSeoRoutes } from '../../../src/server/routes/portfolioSeo';
 import type { AppEnv } from '../../../src/server/types';
+import { registerSearchIndexRoutes } from '../../../src/server/routes/searchIndex';
+import { galleryDatabase } from './galleryD1';
 
 const template = `<!doctype html><html lang="fr"><head>
 <title>Portfolio | Cadrora</title><meta
@@ -21,6 +23,7 @@ const template = `<!doctype html><html lang="fr"><head>
 function app() {
   const server = new Hono<AppEnv>();
   registerPortfolioSeoRoutes(server);
+  registerSearchIndexRoutes(server);
   return server;
 }
 
@@ -51,9 +54,12 @@ describe('localized portfolio documents', () => {
     expect(contact.headers.get('Location')).toBe('/fr/contact/?session=family');
   });
 
-  it.each(['/services', '/services/', '/fr/services', '/fr/services/', '/en/services', '/en/services/'])('returns an unindexable 404 for disabled sessions at %s', async (path) => {
+  const optionalPaths = ['services', 'about'].flatMap(page =>
+    ['', '/fr', '/en'].flatMap(prefix => [`${prefix}/${page}`, `${prefix}/${page}/`]));
+
+  it.each(optionalPaths)('returns an unindexable 404 for a disabled page at %s', async (path) => {
     const env = bindings();
-    env.DB = { prepare: () => ({ first: () => Promise.resolve({ sessions_page_enabled: 0, default_language: 'fr' }) }) } as unknown as D1Database;
+    env.DB = { prepare: () => ({ first: () => Promise.resolve({ sessions_page_enabled: 0, about_enabled: 0, default_language: 'fr' }) }) } as unknown as D1Database;
     const response = await app().request(`https://cadrora.com${path}`, undefined, env);
     expect(response.status).toBe(404);
     expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
@@ -65,22 +71,42 @@ describe('localized portfolio documents', () => {
     expect(html).not.toContain('<script');
   });
 
-  it('serves static localized sessions when enabled and preserves legacy redirects', async () => {
-    const env = bindings();
-    env.DB = { prepare: () => ({ first: () => Promise.resolve({ sessions_page_enabled: 1, default_language: 'en' }) }) } as unknown as D1Database;
-    const response = await app().request('https://cadrora.com/en/services/', undefined, env);
-    expect(response.status).toBe(200);
-    const legacy = await app().request('https://cadrora.com/services?session=family', undefined, env);
-    expect(legacy.headers.get('Location')).toBe('/en/services/?session=family');
+  it('applies the independent owner switches to aliases and both indexes without rebuilding', async () => {
+    const { db, sqlite } = galleryDatabase();
+    const env = { ...bindings(), DB: db };
+    const server = app();
+    try {
+      for (const enabled of ['about', 'services']) {
+        sqlite.prepare("UPDATE site_settings SET default_language='en', about_enabled = ?, sessions_page_enabled = ?")
+          .run(Number(enabled === 'about'), Number(enabled === 'services'));
+        for (const path of optionalPaths) {
+          const legacy = path.startsWith('/' + enabled);
+          const response = await server.request(path + '?key=one', undefined, env);
+          expect(response.headers.get('Cache-Control')).toContain('no-store');
+          if (!path.includes(enabled)) expect(response.status).toBe(404);
+          else if (legacy) expect(response.headers.get('Location')).toBe(`/en/${enabled}/?key=one`);
+          else expect(response.status).toBe(200);
+        }
+        for (const index of ['/sitemap.xml', '/llms.txt']) {
+          const body = await (await server.request(index, undefined, env)).text();
+          expect(body).toContain(`/en/${enabled}/`);
+          expect(body).not.toContain(enabled === 'about' ? '/services/' : '/about/');
+        }
+      }
+    } finally { sqlite.close(); }
   });
 
-  it('returns 503 rather than exposing sessions when D1 is unavailable', async () => {
-    const env = bindings();
-    env.DB = { prepare: () => { throw new Error('Unavailable'); } } as unknown as D1Database;
-    const response = await app().request('https://cadrora.com/fr/services/', undefined, env);
-    expect(response.status).toBe(503);
-    expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
-    expect(await response.text()).toContain('<h1>Le chargement a été interrompu.</h1>');
+  it.each(['services', 'about'])('keeps %s unavailable when the flag cannot be read', async (page) => {
+    for (const first of [() => Promise.resolve(null), () => Promise.resolve({}), () => Promise.reject(new Error('Unavailable'))]) {
+      const env = bindings();
+      env.DB = { prepare: () => ({ first }) } as unknown as D1Database;
+      const response = await app().request(`/fr/${page}/`, undefined, env);
+      expect(response.status).toBe(503);
+      expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+      expect(await response.text()).toContain('<h1>Le chargement a été interrompu.</h1>');
+      const contact = await app().request('/contact', undefined, env);
+      expect(contact.headers.get('Location')).toBe('/fr/contact/');
+    }
   });
 
   it('serves bilingual collection metadata, reciprocal alternates, and its cover', async () => {

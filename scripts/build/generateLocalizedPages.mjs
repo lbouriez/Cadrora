@@ -53,8 +53,8 @@ function documentFor(language, page, path) {
       '@context': 'https://schema.org', '@type': 'Organization',
       name: site.name, url: origin, image: shareImage,
     }).replaceAll('<', '\\u003c')}</script>` : '';
-  // Static Studio documents cannot know which optional destinations have content yet.
-  const navigation = pages.filter(([key]) => hasExplicitPages || key === 'home' || key === 'privacy').map(([key, suffix]) =>
+  // These documents have no runtime page switches or list of published collections.
+  const navigation = pages.filter(([key]) => key === 'home' || key === 'privacy' || (key === 'contact' && hasExplicitPages)).map(([key, suffix]) =>
     `<a href="/${language}/${suffix ? `${suffix}/` : ''}">${escapeHtml(site.document.pages?.[key]?.[language]?.title ?? key)}</a>`).join(' ');
   // This paints before the application module runs. The native disclosure also
   // keeps the localized content and links available without JavaScript.

@@ -5,6 +5,7 @@ import { Link, Navigate } from 'react-router-dom';
 
 import { Button, InfiniteLoadMore, MotionReveal, Spinner } from '../components';
 import { getPublicSiteSettings } from './api';
+import { NotFoundPage } from './NotFoundPage';
 import { PublicEventCards } from './PublicEventCards';
 import { PublicLayout } from './PublicLayout';
 import { PublicPageIntro } from './PublicPageIntro';
@@ -18,13 +19,10 @@ import { localizedMarketingPath } from './localizedMarketingPath';
 import { SessionDetailsModal } from './SessionDetailsModal';
 
 export function ServicesPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, retryOnMount: false, staleTime: 60_000 });
   if (settings.isPending) return <PublicLayout><Spinner label={t('gallery.servicesLoading')} /></PublicLayout>;
-  if (settings.data?.sessionsPageEnabled === false) return <PublicLayout pageTitle={t('gallery.pageNotFound')}>
-    <PublicPageIntro eyebrow="404" title={t('gallery.pageNotFound')} lead={t('gallery.pageNotFoundLead')} />
-    <Link className="button button--secondary" to={`${localizedMarketingPath('/', i18n.language)}#services`}>{t('gallery.home')}</Link>
-  </PublicLayout>;
+  if (settings.data?.sessionsPageEnabled === false) return <NotFoundPage />;
   const Override = siteProfile.pages?.services;
   return Override ? <Override /> : <DefaultServicesPage />;
 }

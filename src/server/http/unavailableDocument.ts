@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 import startupCopy from '../../shared/i18n/publicStartup.json';
-import { SiteSettingsSchema } from '../../shared/schemas/site';
+import { publicIdentity } from './publicIdentity';
 import type { AppEnv } from '../types';
 import { optionalRead } from './optionalRead';
 
@@ -12,19 +12,16 @@ function escapeHtml(value: string): string {
 /** A useful static error, including when optional owner settings or assets fail. */
 export async function unavailableDocument(context: Context<AppEnv>, status: 404 | 503): Promise<Response> {
   const [identity, template] = await Promise.all([
-    optionalRead(() => context.env.DB.prepare('SELECT site_name, default_language FROM site_settings WHERE id = 1')
-      .first<{ site_name: unknown; default_language: unknown }>()),
+    publicIdentity(context.env),
     optionalRead(async () => {
       const asset = await context.env.ASSETS.fetch(new Request(new URL('/', context.req.url)));
       return asset.ok && asset.headers.get('Content-Type')?.includes('text/html') ? asset.text() : null;
     }),
   ]);
-  const name = SiteSettingsSchema.shape.siteName.safeParse(identity?.site_name);
-  const locale = SiteSettingsSchema.shape.defaultLanguage.safeParse(identity?.default_language);
   const prefix = /^\/(fr|en)(?:\/|$)/u.exec(new URL(context.req.url).pathname)?.[1];
-  const language = (prefix ?? (locale.success ? locale.data : context.env.SITE_DEFAULT_LANG)) === 'en' ? 'en' : 'fr';
+  const language = (prefix ?? identity.language) === 'en' ? 'en' : 'fr';
   const copy = startupCopy[language];
-  const siteName = escapeHtml(name.success ? name.data : context.env.SITE_NAME);
+  const siteName = escapeHtml(identity.siteName ?? context.env.SITE_NAME);
   const title = status === 404 ? copy.notFound : copy.unavailable;
   const lead = status === 404 ? copy.notFoundLead : copy.unavailableLead;
   // Only trusted build-time styling is retained; never execute the application on an error.

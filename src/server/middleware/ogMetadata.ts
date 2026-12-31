@@ -1,5 +1,7 @@
 import { createMiddleware } from 'hono/factory';
 
+import startupCopy from '../../shared/i18n/publicStartup.json';
+import { publicIdentity } from '../http/publicIdentity';
 import { findEvent, isEventAvailable } from '../routes/public/data';
 import type { AppEnv } from '../types';
 import { optionalRead } from '../http/optionalRead';
@@ -27,8 +29,11 @@ export const ogMetadata = createMiddleware<AppEnv>(async (context, next) => {
   }
 
   const crawler = CRAWLER_USER_AGENT.test(userAgent);
-  const event = await optionalRead(() => findEvent(context.env.DB, decodeURIComponent(match[1] ?? '')));
-  if (!crawler) {
+  const [event, identity] = await Promise.all([
+    optionalRead(() => findEvent(context.env.DB, decodeURIComponent(match[1] ?? ''))),
+    crawler ? publicIdentity(context.env) : null,
+  ]);
+  if (!identity) {
     // The generic SPA shell contains no gallery data. Its authenticated API reads
     // remain mandatory even when this optional early rejection cannot resolve.
     if (event && !isEventAvailable(event)) {
@@ -39,20 +44,26 @@ export const ogMetadata = createMiddleware<AppEnv>(async (context, next) => {
     await next();
     return;
   }
-  if (!event || !isEventAvailable(event)) {
+  const { language, siteName } = identity;
+  context.header('X-Robots-Tag', 'noindex, nofollow');
+  context.header('Content-Language', language);
+  const available = event && isEventAvailable(event);
+  if (!available || event.visibility !== 'published' || event.access !== 'public') {
+    // Even a canonical URL or slug can identify a client.
+    const name = escapeHtml(siteName ?? startupCopy[language].galleries);
     applyCachePolicy(context, 'event-protected');
-    context.header('X-Robots-Tag', 'noindex, nofollow');
-    context.res = context.html('<!doctype html><html lang="fr"><head><meta name="robots" content="noindex,nofollow"><title>Cadrora</title></head><body></body></html>', 404);
+    context.res = context.html(`<!doctype html><html lang="${language}"><head><meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow"><title>${name}</title>
+<meta property="og:title" content="${name}"></head><body></body></html>`, available ? 200 : 404);
     return;
   }
 
-  const publicPreview = event.visibility === 'published' && event.access === 'public';
-  const title = publicPreview ? event.title : 'Cadrora';
-  const description = publicPreview ? (event.description ?? '') : '';
-  const robots = 'noindex,nofollow';
+  const copy = event.localizedCopy?.[language] ?? event;
+  const title = copy.title;
+  const description = copy.description ?? '';
   const publicOrigin = context.env.SITE_ORIGIN || new URL(context.req.url).origin;
   const canonical = new URL(`/e/${encodeURIComponent(event.slug)}`, publicOrigin).toString();
-  const cover = publicPreview && event.coverPhotoId
+  const cover = event.coverPhotoId
     ? await context.env.DB.prepare(
         "SELECT revision FROM photos WHERE id = ?1 AND event_id = ?2 AND state = 'published' LIMIT 1",
       ).bind(event.coverPhotoId, event.id).first<{ revision: number }>()
@@ -63,13 +74,12 @@ export const ogMetadata = createMiddleware<AppEnv>(async (context, next) => {
         publicOrigin,
       ).toString()
     : null;
-  applyCachePolicy(context, publicPreview ? galleryCachePolicy(event) : 'event-protected');
-  if (publicPreview && event.retentionDays === null) context.header('Cache-Control', 'public, max-age=60, no-transform');
-  context.header('X-Robots-Tag', 'noindex, nofollow');
+  applyCachePolicy(context, galleryCachePolicy(event));
+  if (event.retentionDays === null) context.header('Cache-Control', 'public, max-age=60, no-transform');
   context.res = context.html(`<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}">
-<meta name="robots" content="${robots}"><link rel="canonical" href="${escapeHtml(canonical)}">
+<meta name="robots" content="noindex,nofollow"><link rel="canonical" href="${escapeHtml(canonical)}">
 <meta property="og:type" content="website"><meta property="og:title" content="${escapeHtml(title)}">
 <meta property="og:description" content="${escapeHtml(description)}"><meta property="og:url" content="${escapeHtml(canonical)}">
 ${image ? `<meta property="og:image" content="${escapeHtml(image)}">` : ''}

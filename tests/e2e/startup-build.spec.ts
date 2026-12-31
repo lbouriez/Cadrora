@@ -509,6 +509,7 @@ for (const language of ['fr', 'en']) {
       await expect(page.locator('.site-startup h1')).toBeVisible();
       await assertNoHorizontalOverflow(page);
       await page.screenshot({ path: testInfo.outputPath('without-javascript.png'), fullPage: true });
+      await expect(page.locator('.site-startup nav a[href*="/services/"], .site-startup nav a[href*="/about/"], .site-startup nav a[href*="/portfolio/"]')).toHaveCount(0);
       await page.locator(`.site-startup a[href="/${language}/contact/"]`).click();
       await expect(page).toHaveURL(new RegExp(`/${language}/contact/?$`, 'u'));
       await page.locator('.site-startup summary').click();
