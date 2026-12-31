@@ -50,17 +50,19 @@ describe('demo read-only API boundary', () => {
   });
 
   it.each([
-    ['POST', 'categories'], ['PATCH', 'collections/collection-1'], ['DELETE', 'collections/collection-1'],
-    ['PUT', 'photo-1/image/small'], ['GET', 'categories/export'], ['GET', 'collections/collection-1/export'],
-    ['GET', 'photo-1/image/original'],
-  ])('keeps %s /portfolio/%s inaccessible', async (method, path) => {
+    ['POST', '/categories'], ['POST', '/collections'], ['PATCH', '/collections/collection-1'],
+    ['DELETE', '/collections/collection-1'], ['POST', ''], ['PATCH', '/photo-1'],
+    ['PUT', '/photo-1/image/small'], ['POST', '/photo-1/publish'], ['DELETE', '/photo-1'],
+    ['GET', ''], ['GET', '/categories/export'], ['GET', '/collections/collection-1/export'],
+    ['GET', '/photo-1/image/original'],
+  ])('keeps %s /portfolio%s inaccessible', async (method, path) => {
     const app = demoApp();
     const handle = vi.fn();
-    app.all('/api/v1/admin/portfolio/*', (context) => {
+    app.all('/api/v1/admin/*', (context) => {
       handle();
       return context.json({ ok: true });
     });
-    const response = await app.request('/api/v1/admin/portfolio/' + path, { method });
+    const response = await app.request('/api/v1/admin/portfolio' + path, { method });
     expect(response.status).toBe(403);
     expect(handle).not.toHaveBeenCalled();
     await expect(response.json()).resolves.toMatchObject({ code: 'DEMO_READ_ONLY' });

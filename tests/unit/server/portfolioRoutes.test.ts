@@ -4,9 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { errorBoundary } from '../../../src/server/middleware/errorBoundary';
 import { requestId } from '../../../src/server/middleware/requestId';
 import { registerPortfolioRoutes } from '../../../src/server/routes/portfolio';
+import { registerPortfolioSeoRoutes } from '../../../src/server/routes/portfolioSeo';
+import { registerSearchIndexRoutes } from '../../../src/server/routes/searchIndex';
 import type { AppEnv } from '../../../src/server/types';
 import { ApiErrorSchema } from '../../../src/shared/schemas';
-import { PortfolioCollectionDetailSchema, PortfolioCollectionsSchema } from '../../../src/shared/schemas/portfolio';
+import { PortfolioCategoriesSchema, PortfolioCollectionDetailSchema, PortfolioCollectionsSchema } from '../../../src/shared/schemas/portfolio';
+import { galleryDatabase } from './galleryD1';
 
 function portfolioApp() {
   const app = new Hono<AppEnv>();
@@ -24,6 +27,85 @@ function portfolioApp() {
 }
 
 describe('portfolio publication and media', () => {
+  it('keeps the category list and both categories and collections slugs accessible', async () => {
+    const { db, sqlite } = galleryDatabase();
+    try {
+      for (const slug of ['categories', 'collections']) {
+        const copy = { fr: { title: slug, description: '' }, en: { title: slug, description: '' } };
+        sqlite.prepare(`INSERT INTO portfolio_collections (id,slug,category_id,copy_json,sort_order,published,created_at,updated_at)
+          VALUES (?, ?, 'family', ?, 0, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`).run(slug, slug, JSON.stringify(copy));
+        sqlite.prepare(`INSERT INTO portfolio_photos (id,collection_id,alt_json,sort_order,state,created_at,updated_at)
+          VALUES (?, ?, '{"en":"Photo","fr":"Photo"}', 0, 'published', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`).run(slug + '-photo', slug);
+      }
+      const app = portfolioApp();
+      const read = async (path: string) => (await app.request('/api/v1/portfolio/' + path, undefined, { DB: db })).json();
+      expect(PortfolioCategoriesSchema.parse(await read('categories')).map(category => category.id)).toContain('family');
+      expect(PortfolioCollectionDetailSchema.parse(await read('collections/categories')))
+        .toMatchObject({ slug: 'categories', photos: [{ id: 'categories-photo' }] });
+      expect(PortfolioCollectionDetailSchema.parse(await read('collections')))
+        .toEqual(PortfolioCollectionDetailSchema.parse(await read('collections/collections')));
+    } finally { sqlite.close(); }
+  });
+
+  it.each(['last photo deleted', 'legacy empty collection'])('requires explicit republication after %s', async scenario => {
+    const { db, sqlite } = galleryDatabase();
+    try {
+      const app = portfolioApp();
+      registerPortfolioSeoRoutes(app);
+      registerSearchIndexRoutes(app);
+      const env = { DB: db, SITE_DEFAULT_LANG: 'fr', SITE_NAME: 'Studio',
+        ASSETS: { fetch: () => Promise.resolve(new Response('<html><head></head><body></body></html>',
+          { headers: { 'Content-Type': 'text/html' } })) },
+        MEDIA_BUCKET: { head: () => Promise.resolve({ size: 100, customMetadata: { checksumSha256: 'sha' } }) },
+      };
+      const request = (path: string, method = 'GET', body?: unknown) => app.request(path,
+        { method, ...(body ? { body: JSON.stringify(body) } : {}) }, env);
+      const copy = { fr: { title: 'Familles', description: 'Portraits.' }, en: { title: 'Families', description: 'Portraits.' } };
+      for (const id of ['other', 'family']) {
+        sqlite.prepare(`INSERT INTO portfolio_collections (id,slug,category_id,copy_json,sort_order,published,created_at,updated_at)
+          VALUES (?, ?, 'family', ?, 0, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`).run(id, id, JSON.stringify(copy));
+      }
+      const add = sqlite.prepare(`INSERT INTO portfolio_photos (id,collection_id,alt_json,sort_order,state,created_at,updated_at)
+        VALUES (?, ?, '{"en":"Photo","fr":"Photo"}', 0, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`);
+      add.run('other-photo', 'other', 'published');
+      add.run('replacement', 'family', 'pending');
+      const admin = '/api/v1/admin/portfolio';
+      const read = async () => PortfolioCollectionDetailSchema.parse(await (await request(admin + '/collections/family')).json());
+      const list = async () => PortfolioCollectionsSchema.parse(await (await request('/api/v1/portfolio')).json()).map(card => card.id);
+      if (scenario === 'last photo deleted') {
+        add.run('a', 'family', 'published');
+        add.run('b', 'family', 'published');
+        sqlite.exec("UPDATE portfolio_collections SET cover_photo_id = 'a' WHERE id = 'family'");
+        expect((await request(admin + '/a', 'DELETE')).status).toBe(200);
+        expect(await read()).toMatchObject({ published: true, coverPhotoId: null });
+        expect((await request(admin + '/b', 'DELETE')).status).toBe(200);
+        expect(sqlite.prepare("SELECT published FROM portfolio_collections WHERE id = 'family'").get()?.published).toBe(0);
+      }
+      expect(await read()).toMatchObject({ published: false, photoCount: 1 });
+      expect(await list()).toEqual(['other']);
+      expect((await request('/api/v1/portfolio/family')).status).toBe(404);
+      expect((await request('/api/v1/portfolio/collections/family')).status).toBe(404);
+      expect((await request('/fr/portfolio/family/')).status).toBe(404);
+      const sitemap = await (await request('/sitemap.xml')).text();
+      expect(sitemap).not.toContain('/portfolio/family/');
+      expect(sitemap).toContain('/portfolio/other/');
+      for (const variant of ['preview', 'small', 'medium', 'large']) {
+        sqlite.prepare(`INSERT INTO portfolio_variants (photo_id,variant,storage_key,content_type,byte_size,width,height,checksum_sha256,created_at)
+          VALUES ('replacement', ?, ?, 'image/webp', 100, 640, 427, 'sha', CURRENT_TIMESTAMP)`).run(variant, 'test/' + variant);
+      }
+      expect((await request(admin + '/replacement/publish', 'POST')).status).toBe(200);
+      expect((await read()).published).toBe(false);
+      expect(await list()).toEqual(['other']);
+      expect((await request('/portfolio-media/replacement/small')).status).toBe(404);
+      const saved = await request(admin + '/collections/family', 'PATCH',
+        { slug: 'family', categoryId: 'family', copy, sortOrder: 0, published: true, coverPhotoId: null });
+      expect(saved.status).toBe(200);
+      expect(await list()).toEqual(['family', 'other']);
+      expect((await request('/api/v1/portfolio/family')).status).toBe(200);
+      expect((await request('/en/portfolio/family/')).status).toBe(200);
+    } finally { sqlite.close(); }
+  });
+
   it('serves a collection card and its photos through separate public routes', async () => {
     const collection = {
       id: 'collection-1', slug: 'mariages', category_id: 'wedding',

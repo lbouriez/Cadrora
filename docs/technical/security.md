@@ -35,3 +35,4 @@ Facial embeddings are biometric data even though they are not images. Keep them 
 - Confirm source-derived images contain none of the stripped EXIF fields.
 - Confirm sensitive routes return JSON 429 after a deliberate test limit and that normal gallery browsing and imports remain unaffected.
 - Sign in with the published demo identity and verify create, update, publish, import, upload, delete, and unknown admin routes all return `DEMO_READ_ONLY` without changing D1 or R2.
+- The local [demo middleware tests](../../tests/unit/server/demoReadOnly.test.ts) exercise four portfolio reads, all nine portfolio write routes and additional GET requests outside the allowlist. The tests check for rejection before the route handler runs.

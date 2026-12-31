@@ -64,6 +64,7 @@ The Home image endpoint accepts `source=hero` (default) or `source=first-session
 | `GET /api/v1/portfolio` | public | — | [PortfolioCollectionsSchema](../../src/shared/schemas/portfolio.ts) | [portfolio](../../src/server/routes/portfolio.ts) |
 | `GET /api/v1/portfolio/categories` | public | — | [PortfolioCategoriesSchema](../../src/shared/schemas/portfolio.ts) | [portfolio](../../src/server/routes/portfolio.ts) |
 | `GET /api/v1/portfolio/:slug` | public | [SlugSchema](../../src/shared/schemas/primitives.ts) | [PortfolioCollectionDetailSchema](../../src/shared/schemas/portfolio.ts) | [portfolio](../../src/server/routes/portfolio.ts) |
+| `GET /api/v1/portfolio/collections/:slug` | public | [SlugSchema](../../src/shared/schemas/primitives.ts) | [PortfolioCollectionDetailSchema](../../src/shared/schemas/portfolio.ts) | [portfolio](../../src/server/routes/portfolio.ts) |
 | `GET /portfolio-media/:id/:variant` | public | [IdSchema](../../src/shared/schemas/primitives.ts), [PortfolioVariantSchema](../../src/shared/schemas/portfolio.ts) | image | [portfolio](../../src/server/routes/portfolio.ts) |
 | `GET /models/:version/:filename` | public | allowlist | binary | [faceModels](../../src/server/routes/faceModels.ts) |
 | `GET /media/:eventId/:photoId/:revision/:variant` | gallery | [MediaParamsSchema](../../src/shared/schemas/media.ts) | image | [media](../../src/server/routes/media.ts) |

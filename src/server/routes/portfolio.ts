@@ -119,7 +119,7 @@ function collection(row: CollectionRow, photoCount: number, cover: PhotoRow | un
   return {
     id: row.id, slug: row.slug, categoryId: row.category_id,
     copy: PortfolioCollectionTextSchema.parse(JSON.parse(row.copy_json) as unknown),
-    sortOrder: row.sort_order, published: row.published === 1, coverPhotoId: row.cover_photo_id,
+    sortOrder: row.sort_order, published: row.published === 1 && Boolean(cover), coverPhotoId: row.cover_photo_id,
     coverSources: cover ? imageSources(cover.id, variants.get(cover.id) ?? []) : [], photoCount,
   };
 }
@@ -141,8 +141,9 @@ async function listCollections(db: D1Database, admin: boolean): Promise<Portfoli
   }
   const covers = rows.results.map((row) => coverPhoto(row, grouped.get(row.id) ?? []));
   const variants = await variantsForPhotos(db, covers.filter((cover): cover is PhotoRow => cover !== undefined).map((cover) => cover.id));
-  return PortfolioCollectionsSchema.parse(rows.results.map((row, index) =>
-    collection(row, grouped.get(row.id)?.length ?? 0, covers[index], variants)));
+  const cards = rows.results.map((row, index) =>
+    collection(row, grouped.get(row.id)?.length ?? 0, covers[index], variants));
+  return PortfolioCollectionsSchema.parse(admin ? cards : cards.filter(card => card.published));
 }
 
 async function collectionDetail(db: D1Database, identifier: string, admin: boolean) {
@@ -153,6 +154,7 @@ async function collectionDetail(db: D1Database, identifier: string, admin: boole
   const photoRows = await db.prepare(`SELECT id, collection_id, alt_json, sort_order, state FROM portfolio_photos
     WHERE collection_id = ? ${admin ? '' : "AND state = 'published'"} ORDER BY sort_order, id LIMIT 200`)
     .bind(row.id).all<PhotoRow>();
+  if (!admin && !photoRows.results.length) return null;
   const variants = await variantsForPhotos(db, photoRows.results.map((photo) => photo.id));
   const photos = portfolioItems(photoRows.results, variants);
   return PortfolioCollectionDetailSchema.parse({
@@ -169,6 +171,15 @@ async function requireCategory(db: D1Database, id: string): Promise<void> {
 async function listCategories(db: D1Database) {
   const rows = await db.prepare('SELECT id, copy_json FROM portfolio_categories ORDER BY id LIMIT 100').all<CategoryRow>();
   return PortfolioCategoriesSchema.parse(rows.results.map((row) => ({ id: row.id, copy: JSON.parse(row.copy_json) as unknown })));
+}
+
+// Older installations can have published collections without a published photo.
+// Clear that flag before the first replacement becomes ready, as well as after deletion.
+function unpublishIfEmpty(db: D1Database, collectionId: string, now: string): D1PreparedStatement {
+  return db.prepare(`UPDATE portfolio_collections SET published = 0, cover_photo_id = NULL, updated_at = ?
+    WHERE id = ? AND published = 1 AND NOT EXISTS (
+      SELECT 1 FROM portfolio_photos WHERE collection_id = portfolio_collections.id AND state = 'published')`)
+    .bind(now, collectionId);
 }
 
 function deletionJob(db: D1Database, photoId: string, keys: string[], now: string): D1PreparedStatement {
@@ -190,14 +201,16 @@ export function registerPortfolioRoutes(app: Hono<AppEnv>): void {
     return context.json(PortfolioCollectionsSchema.parse(await listCollections(context.env.DB, false)));
   });
 
-  app.get('/api/v1/portfolio/:slug', async (context) => {
-    const slug = SlugSchema.safeParse(context.req.param('slug'));
-    if (!slug.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
-    const collection = await collectionDetail(context.env.DB, slug.data, false);
-    if (!collection) throw new ApiException('PORTFOLIO_NOT_FOUND', 'errors.routeNotFound', 404);
-    applyCachePolicy(context, 'event-public');
-    return context.json(PortfolioCollectionDetailSchema.parse(collection));
-  });
+  for (const path of ['/api/v1/portfolio/:slug', '/api/v1/portfolio/collections/:slug']) {
+    app.get(path, async (context) => {
+      const slug = SlugSchema.safeParse(context.req.param('slug'));
+      if (!slug.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
+      const collection = await collectionDetail(context.env.DB, slug.data, false);
+      if (!collection) throw new ApiException('PORTFOLIO_NOT_FOUND', 'errors.routeNotFound', 404);
+      applyCachePolicy(context, 'event-public');
+      return context.json(PortfolioCollectionDetailSchema.parse(collection));
+    });
+  }
 
   app.get('/api/v1/admin/portfolio/collections', async (context) => {
     requireAdmin(context); applyCachePolicy(context, 'admin');
@@ -407,8 +420,12 @@ export function registerPortfolioRoutes(app: Hono<AppEnv>): void {
       object.customMetadata?.checksumSha256 !== ordered[index]?.checksum_sha256)) {
       throw new ApiException('VARIANTS_INCOMPLETE', 'errors.variantsIncomplete', 409);
     }
-    await context.env.DB.prepare("UPDATE portfolio_photos SET state = 'published', updated_at = ? WHERE id = ? AND state = 'pending'")
-      .bind(new Date().toISOString(), id.data).run();
+    const now = new Date().toISOString();
+    await context.env.DB.batch([
+      unpublishIfEmpty(context.env.DB, photo.collection_id, now),
+      context.env.DB.prepare("UPDATE portfolio_photos SET state = 'published', updated_at = ? WHERE id = ? AND state = 'pending'")
+        .bind(now, id.data),
+    ]);
     const updated = await item(context.env.DB, id.data);
     if (!updated) throw new ApiException('PORTFOLIO_ITEM_NOT_FOUND', 'errors.routeNotFound', 500);
     return context.json(PortfolioItemSchema.parse(updated));
@@ -429,6 +446,7 @@ export function registerPortfolioRoutes(app: Hono<AppEnv>): void {
       variants.results.map((variant) => variant.storage_key), now));
     statements.push(context.env.DB.prepare('UPDATE portfolio_collections SET cover_photo_id = NULL WHERE cover_photo_id = ?').bind(id.data));
     statements.push(context.env.DB.prepare('DELETE FROM portfolio_photos WHERE id = ?').bind(id.data));
+    statements.push(unpublishIfEmpty(context.env.DB, photo.collection_id, now));
     await context.env.DB.batch(statements);
     return context.json(DeletePortfolioItemResponseSchema.parse({ deleted: true }));
   });

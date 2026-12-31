@@ -130,8 +130,10 @@ export function registerPortfolioSeoRoutes(app: Hono<AppEnv>): void {
         const template = await asset.text();
         let row: PortfolioSeoRow | null;
         try {
-          row = await context.env.DB.prepare(`SELECT id, copy_json, cover_photo_id FROM portfolio_collections
-            WHERE slug = ? AND published = 1`).bind(slug.data).first<PortfolioSeoRow>();
+          row = await context.env.DB.prepare(`SELECT id, copy_json, cover_photo_id FROM portfolio_collections c
+            WHERE slug = ? AND published = 1 AND EXISTS (
+              SELECT 1 FROM portfolio_photos WHERE collection_id = c.id AND state = 'published')`)
+            .bind(slug.data).first<PortfolioSeoRow>();
         } catch {
           return unavailableDocument(context, 503);
         }
