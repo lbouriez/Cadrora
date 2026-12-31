@@ -58,5 +58,8 @@ export function useAdminDraft<T>(key: string, initial: T, enabled = true) {
   // Editors with a revisioned server record can preserve local changes while
   // moving the draft base to the latest confirmed version.
   const rebase = (saved: T, value: T) => update({ saved, value });
-  return { value: draft.value, saved: draft.saved, setValue, markSaved, rebase, dirty };
+  // Never retry an old request under a new login or replace a reopened editor's newer draft.
+  const isCurrent = () => editorGeneration.current === generation && latest.current === draft &&
+    (!dirty ? !drafts.has(key) : drafts.get(key) === draft);
+  return { value: draft.value, saved: draft.saved, setValue, markSaved, rebase, dirty, isCurrent };
 }

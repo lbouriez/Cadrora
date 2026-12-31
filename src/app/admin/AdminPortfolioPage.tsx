@@ -1,28 +1,22 @@
-import { apiFetch } from '../apiFetch';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import {
-  DeletePortfolioItemResponseSchema, PortfolioCollectionDetailSchema, PortfolioCollectionsSchema,
-  PortfolioCategoriesSchema, PortfolioCategorySchema, PortfolioItemSchema,
+  DeletePortfolioItemResponseSchema, AdminPortfolioCollectionDetailSchema, AdminPortfolioCollectionsSchema,
+  PortfolioCategoriesSchema, PortfolioCategorySchema, PortfolioItemSchema, UpdatePortfolioCollectionSchema,
 } from '../../shared/schemas';
-import type { PortfolioCategory, PortfolioCollectionDetail, PortfolioItem } from '../../shared/schemas';
+import type { PortfolioCategory, AdminPortfolioCollectionDetail, PortfolioItem } from '../../shared/schemas';
 import { BackLink, Button, ConfirmDialog, Dropzone, Input, Select, Spinner, Textarea } from '../components';
-import { useAdminDraft } from './useAdminDraft';
+import { catalogChanges, catalogJson as apiJson, useCatalogDraft } from './useCatalogDraft';
+import { CatalogDraftConflict, CatalogReadError } from './CatalogDraftConflict';
 import { useAdminAccess } from './AdminAccessContext';
 import { AdminCoverPhotoPicker } from './AdminCoverPhotoPicker';
 import { uploadMarketingPhoto } from './uploadMarketingPhoto';
 import { PhotoCompressionField } from './PhotoCompressionField';
 import type { MarketingPhotoCompression } from '../../browser/images/marketingCompression';
-
-async function apiJson<T>(url: string, schema: { parse(value: unknown): T }, init?: RequestInit): Promise<T> {
-  const response = await apiFetch(url, { credentials: 'same-origin', ...init });
-  if (!response.ok) throw new Error(`Portfolio request returned ${response.status}`);
-  return schema.parse(await response.json());
-}
 
 function slugify(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLowerCase()
@@ -148,7 +142,7 @@ function CollectionList({ categories }: { categories: PortfolioCategory[] }) {
   const navigate = useNavigate();
   const client = useQueryClient();
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
-  const collections = useQuery({ queryFn: () => apiJson('/api/v1/admin/portfolio/collections', PortfolioCollectionsSchema),
+  const collections = useQuery({ queryFn: () => apiJson('/api/v1/admin/portfolio/collections', AdminPortfolioCollectionsSchema),
     queryKey: ['admin-portfolio-collections'] });
   const [titleFr, setTitleFr] = useState(''); const [titleEn, setTitleEn] = useState('');
   const [descriptionFr, setDescriptionFr] = useState(''); const [descriptionEn, setDescriptionEn] = useState('');
@@ -159,7 +153,7 @@ function CollectionList({ categories }: { categories: PortfolioCategory[] }) {
     event.preventDefault(); if (busy || readOnly) return;
     setBusy(true); setError(false);
     try {
-      const created = await apiJson('/api/v1/admin/portfolio/collections', PortfolioCollectionDetailSchema, {
+      const created = await apiJson('/api/v1/admin/portfolio/collections', AdminPortfolioCollectionDetailSchema, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ slug, categoryId, copy: {
           fr: { title: titleFr.trim(), description: descriptionFr.trim() },
@@ -176,7 +170,8 @@ function CollectionList({ categories }: { categories: PortfolioCategory[] }) {
       <p className="admin-card__description">{t('admin.portfolio.description')}</p>
       <h2 className="admin-card__title admin-portfolio-collections__title">{t('admin.portfolio.collections')}</h2>
       {collections.isPending ? <Spinner label={t('admin.portfolio.loading')} /> : null}
-      {collections.isError ? <p role="alert">{t('admin.portfolio.error')}</p> : null}
+      {collections.isError ? <CatalogReadError error={collections.error} message={t('admin.portfolio.error')}
+        retry={() => { void collections.refetch(); }} /> : null}
       {collections.data?.length === 0 ? <p>{t('admin.portfolio.empty')}</p> : null}
       <div className="admin-event-list">{collections.data?.map((collection) => <article className="admin-event-row" key={collection.id}>
         {collection.coverSources[0] ? <img alt="" className="admin-portfolio-collection__cover"
@@ -216,7 +211,7 @@ function CollectionEditor({ id, categories }: { id: string; categories: Portfoli
   const { readOnly } = useAdminAccess();
   const navigate = useNavigate(); const client = useQueryClient();
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
-  const detail = useQuery({ queryFn: () => apiJson(`/api/v1/admin/portfolio/collections/${id}`, PortfolioCollectionDetailSchema),
+  const detail = useQuery({ queryFn: () => apiJson(`/api/v1/admin/portfolio/collections/${id}`, AdminPortfolioCollectionDetailSchema),
     queryKey: ['admin-portfolio-collection', id] });
   const [busy, setBusy] = useState(false); const [error, setError] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -227,17 +222,20 @@ function CollectionEditor({ id, categories }: { id: string; categories: Portfoli
     client.invalidateQueries({ queryKey: ['public-portfolio'] }),
   ]); };
   if (detail.isPending) return <Spinner label={t('admin.portfolio.loading')} />;
-  if (detail.isError || !detail.data) return <p role="alert">{t('admin.portfolio.error')}</p>;
+  if (detail.isError || !detail.data) return <CatalogReadError error={detail.error}
+    message={t('admin.portfolio.error')} retry={() => { void detail.refetch(); }} />;
   return <CollectionFields collection={detail.data} error={error} busy={busy} progress={progress}
     key={id}
     categories={categories} language={language} readOnly={readOnly} confirmDelete={confirmDelete}
-    onConfirmDelete={setConfirmDelete} onSave={async (updated) => {
+    onConfirmDelete={setConfirmDelete} read={async () => {
+      const result = await detail.refetch({ throwOnError: true });
+      return AdminPortfolioCollectionDetailSchema.parse(result.data);
+    }} onSave={async (write) => {
+      if (busy || readOnly) return;
       setBusy(true); setError(false);
       try {
-        await apiJson(`/api/v1/admin/portfolio/collections/${id}`, PortfolioCollectionDetailSchema, {
-          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated),
-        }); await refresh(); return true;
-      } catch { setError(true); return false; } finally { setBusy(false); }
+        if (await write()) await refresh();
+      } catch { setError(true); } finally { setBusy(false); }
     }} onUpload={async (files, compression) => {
       if (!files.length || busy || readOnly) return;
       setBusy(true); setError(false); setProgress({ done: 0, total: files.length });
@@ -262,52 +260,70 @@ function CollectionEditor({ id, categories }: { id: string; categories: Portfoli
     }} refresh={refresh} />;
 }
 
+function collectionFields({ copy, slug, categoryId, sortOrder, published, coverPhotoId }: AdminPortfolioCollectionDetail) {
+  return { copy, slug, categoryId, sortOrder, published, coverPhotoId };
+}
+
+type CollectionFields = ReturnType<typeof collectionFields>;
+
+function availableChoices(fields: CollectionFields, collection: AdminPortfolioCollectionDetail) {
+  const available = collection.photos.filter(photo => photo.state === 'published');
+  if (!available.length) return { ...fields, published: false, coverPhotoId: null };
+  if (fields.coverPhotoId && !available.some(photo => photo.id === fields.coverPhotoId)) {
+    return { ...fields, coverPhotoId: collection.coverPhotoId };
+  }
+  return fields;
+}
+
+function saveCollection(row: AdminPortfolioCollectionDetail, fields: CollectionFields) {
+  const changes = catalogChanges(collectionFields(row), fields);
+  if (!Object.keys(changes).length) return Promise.resolve(row);
+  const patch = UpdatePortfolioCollectionSchema.parse({ expectedRevision: row.revision, ...changes });
+  return apiJson(`/api/v1/admin/portfolio/collections/${row.id}`, AdminPortfolioCollectionDetailSchema, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+  });
+}
+
 function CollectionFields({ collection, categories, language, readOnly, busy, error, progress, confirmDelete,
-  onConfirmDelete, onSave, onUpload, onDelete, refresh }: {
-  collection: PortfolioCollectionDetail; categories: PortfolioCategory[]; language: 'fr' | 'en'; readOnly: boolean;
+  onConfirmDelete, onSave, onUpload, onDelete, refresh, read }: {
+  collection: AdminPortfolioCollectionDetail; categories: PortfolioCategory[]; language: 'fr' | 'en'; readOnly: boolean;
   busy: boolean; error: boolean; progress: { done: number; total: number } | null; confirmDelete: boolean;
   onConfirmDelete: (open: boolean) => void;
-  onSave: (value: { slug: string; categoryId: string; copy: PortfolioCollectionDetail['copy']; sortOrder: number;
-    published: boolean; coverPhotoId: string | null }) => Promise<boolean>;
+  onSave: (write: () => Promise<boolean>) => Promise<void>;
+  read: () => Promise<AdminPortfolioCollectionDetail>;
   onUpload: (files: File[], compression: MarketingPhotoCompression) => Promise<void>; onDelete: () => Promise<boolean>;
   refresh: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const { value: draft, saved, setValue, markSaved, rebase } = useAdminDraft('portfolio-collection-' + collection.id, {
-    titleFr: collection.copy.fr.title, titleEn: collection.copy.en.title,
-    descriptionFr: collection.copy.fr.description, descriptionEn: collection.copy.en.description,
-    slug: collection.slug, categoryId: collection.categoryId, sortOrder: collection.sortOrder,
-    published: collection.published, coverPhotoId: collection.coverPhotoId ?? '',
-  }, !readOnly);
-  const { titleFr, titleEn, descriptionFr, descriptionEn, slug, categoryId, sortOrder } = draft;
+  const editor = useCatalogDraft('portfolio-collection-' + collection.id, collection, collectionFields,
+    readOnly, busy, availableChoices);
+  const { change, fields: { copy, slug, categoryId, sortOrder, published, coverPhotoId } } = editor;
+  const changeCopy = (locale: 'fr' | 'en', patch: Partial<typeof copy.fr>) =>
+    change({ copy: { ...copy, [locale]: { ...copy[locale], ...patch } } });
+  const labels: Record<string, string> = {
+    'copy.fr.title': 'titleFr', 'copy.en.title': 'titleEn', 'copy.fr.description': 'descriptionFr',
+    'copy.en.description': 'descriptionEn', slug: 'slug', categoryId: 'category', sortOrder: 'collectionOrder',
+    published: 'visible', coverPhotoId: 'cover',
+  };
   const available = collection.photos.filter((photo) => photo.state === 'published');
-  // Deleting the last photo retires the publication choice, even in an unsaved text draft.
-  useEffect(() => {
-    if (!available.length && (saved.published || draft.published || saved.coverPhotoId || draft.coverPhotoId)) {
-      const hidden = { published: false, coverPhotoId: '' };
-      rebase({ ...saved, ...hidden }, { ...draft, ...hidden });
-    }
-  }, [available.length, draft, saved, rebase]);
-  const coverPhotoId = available.some((photo) => photo.id === draft.coverPhotoId) ? draft.coverPhotoId : '';
-  const published = available.length > 0 && draft.published;
-  const change = (patch: Partial<typeof draft>) => setValue((previous) => ({ ...previous, ...patch }));
   const [compression, setCompression] = useState<MarketingPhotoCompression>('balanced');
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void onSave({ slug, categoryId, sortOrder, published, coverPhotoId: coverPhotoId || null,
-      copy: { fr: { title: titleFr.trim(), description: descriptionFr.trim() },
-        en: { title: titleEn.trim(), description: descriptionEn.trim() } } }).then((saved) => { if (saved) markSaved(draft); });
+    if (!editor.conflict && editor.dirty) void onSave(() => editor.save(saveCollection, read));
   };
   return <div className="admin-workspace admin-portfolio-workspace">
     <BackLink to="/admin/portfolio">{t('admin.portfolio.back')}</BackLink>
     <section className="admin-card">
       <h1 className="admin-card__title">{collection.copy[language].title}</h1>
       <form className="admin-event-form" onSubmit={save}>
-        <Input label={t('admin.portfolio.titleFr')} maxLength={160} onChange={(event) => change({ titleFr: event.target.value })} required value={titleFr} />
-        <Input label={t('admin.portfolio.titleEn')} maxLength={160} onChange={(event) => change({ titleEn: event.target.value })} required value={titleEn} />
+        <CatalogDraftConflict busy={busy} labels={editor.conflicts.map(path => t(`admin.portfolio.${labels[path]}`))}
+          resolve={editor.resolve} />
+        <fieldset className="admin-event-form__fields" disabled={busy || readOnly || editor.conflict}>
+        <Input label={t('admin.portfolio.titleFr')} maxLength={160} onChange={(event) => changeCopy('fr', { title: event.target.value })} required value={copy.fr.title} />
+        <Input label={t('admin.portfolio.titleEn')} maxLength={160} onChange={(event) => changeCopy('en', { title: event.target.value })} required value={copy.en.title} />
         <Input label={t('admin.portfolio.slug')} maxLength={80} onChange={(event) => change({ slug: slugify(event.target.value) })} required value={slug} />
-        <Textarea label={t('admin.portfolio.descriptionFr')} maxLength={2000} onChange={(event) => change({ descriptionFr: event.target.value })} value={descriptionFr} />
-        <Textarea label={t('admin.portfolio.descriptionEn')} maxLength={2000} onChange={(event) => change({ descriptionEn: event.target.value })} value={descriptionEn} />
+        <Textarea label={t('admin.portfolio.descriptionFr')} maxLength={2000} onChange={(event) => changeCopy('fr', { description: event.target.value })} value={copy.fr.description} />
+        <Textarea label={t('admin.portfolio.descriptionEn')} maxLength={2000} onChange={(event) => changeCopy('en', { description: event.target.value })} value={copy.en.description} />
         <PortfolioCategoryField categories={categories} disabled={busy || readOnly} language={language} onChange={(id) => change({ categoryId: id })} value={categoryId} />
         <Input label={t('admin.portfolio.collectionOrder')} min="0" onChange={(event) => change({ sortOrder: Number(event.target.value) })} required type="number" value={sortOrder} />
         <div className="admin-cover">
@@ -321,14 +337,15 @@ function CollectionFields({ collection, categories, language, readOnly, busy, er
               choose: (filename) => t('admin.portfolio.coverChoose', { filename }),
               clear: t('admin.portfolio.firstPhoto'), current: t('admin.portfolio.coverCurrent'),
               empty: t('admin.portfolio.coverEmpty'),
-            }} onSelect={(id) => change({ coverPhotoId: id ?? '' })} selectedId={coverPhotoId || null} />
+            }} onSelect={(id) => change({ coverPhotoId: id })} selectedId={coverPhotoId} />
         </div>
         <label className="admin-portfolio-visibility"><input checked={published}
           disabled={busy || readOnly || !collection.photos.some((photo) => photo.state === 'published')}
           onChange={(event) => change({ published: event.target.checked })} type="checkbox" /> {t('admin.portfolio.visible')}</label>
         {!collection.photos.some((photo) => photo.state === 'published') ? <p className="field__hint">{t('admin.portfolio.publishHint')}</p> : null}
+        </fieldset>
         <div className="admin-portfolio-item__actions">
-          <Button disabled={busy || readOnly || !categoryId} type="submit">{t('admin.portfolio.save')}</Button>
+          <Button disabled={busy || readOnly || editor.conflict || !editor.dirty || !categoryId} type="submit">{t('admin.portfolio.save')}</Button>
           <Button disabled={busy || readOnly} onClick={() => onConfirmDelete(true)} type="button" variant="danger">{t('admin.portfolio.deleteCollection')}</Button>
         </div>
         {error ? <p role="alert">{t('admin.portfolio.error')}</p> : null}
@@ -346,7 +363,7 @@ function CollectionFields({ collection, categories, language, readOnly, busy, er
     </section>
     <ConfirmDialog cancelLabel={t('admin.portfolio.cancel')} closeLabel={t('admin.portfolio.cancel')}
       confirmLabel={t('admin.portfolio.deleteCollection')} isConfirming={busy} onCancel={() => onConfirmDelete(false)}
-      onConfirm={() => { void onDelete().then((deleted) => { if (deleted) markSaved(draft); }); }} open={confirmDelete} title={t('admin.portfolio.deleteCollectionTitle')}>
+      onConfirm={() => { void onDelete().then((deleted) => { if (deleted && editor.isCurrent()) editor.clear(); }); }} open={confirmDelete} title={t('admin.portfolio.deleteCollectionTitle')}>
       <p>{t('admin.portfolio.deleteCollectionBody')}</p>
     </ConfirmDialog>
   </div>;

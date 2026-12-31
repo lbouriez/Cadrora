@@ -89,7 +89,7 @@ test('la demo admin laisse explorer les reglages sans autoriser les ecritures', 
     }
     if (path.endsWith('/services')) {
       await route.fulfill({ body: JSON.stringify([{
-        id: 'wedding', isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
+        id: 'wedding', revision: 1, isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
         copy: null, imageRevision: null, imageSources: [],
       }]), contentType: 'application/json' });
       return;

@@ -24,7 +24,7 @@ const session = {
 test('owner edits package pricing and practical information on desktop and phone', async ({ page }, testInfo) => {
   const language = testInfo.project.name === 'mobile-chromium' ? 'en' : 'fr';
   await page.addInitScript(locale => localStorage.setItem('cadrora-language', locale), language);
-  let card = structuredClone(session);
+  let card = { ...structuredClone(session), revision: 1 };
   let saves = 0;
   const settings = { siteName: 'Example Studio', defaultLanguage: language, enabledLanguages: ['fr', 'en'],
     contactEmail: null, contactPhone: null, contactAddress: null, serviceArea: null,
@@ -42,7 +42,12 @@ test('owner edits package pricing and practical information on desktop and phone
       quotas: { faceLimit: 10000, storageLimitBytes: 2000000000 }, usage: { faces: 0, storageBytes: 0 } };
     if (path.endsWith('/services')) body = [card];
     if (path.endsWith('/services/family') && route.request().method() === 'PATCH') {
-      card = { ...card, ...route.request().postDataJSON() as typeof session };
+      const { expectedRevision, copy } = route.request().postDataJSON() as { expectedRevision: number; copy: typeof session.copy };
+      expect(expectedRevision).toBe(card.revision);
+      expect(Object.keys(copy)).toEqual([language]);
+      card = { ...card, revision: card.revision + 1, copy: {
+        ...card.copy, [language]: { ...card.copy[language], ...copy[language] },
+      } };
       saves += 1;
       body = card;
     }
@@ -66,7 +71,7 @@ test('owner edits package pricing and practical information on desktop and phone
   await expect.poll(() => saves).toBe(1);
   expect(card.copy[language].tariffs[1]?.price).toBe('475 CAD');
   expect(card.copy[language].goodToKnow).toBe('Travel included.');
-  expect(card.copy[language === 'fr' ? 'en' : 'fr']).toEqual({ ...session.copy[language === 'fr' ? 'en' : 'fr'], duration: '', details: '' });
+  expect(card.copy[language === 'fr' ? 'en' : 'fr']).toEqual(session.copy[language === 'fr' ? 'en' : 'fr']);
 });
 
 for (const language of ['fr', 'en'] as const) {

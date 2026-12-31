@@ -9,9 +9,10 @@ import { adminResourceFragment } from '../../../src/app/admin/resources';
 import { serviceEditorResources } from '../../../src/app/admin/serviceEditorResources';
 import { ServiceCatalogEditor } from '../../../src/app/admin/ServiceCatalogEditor';
 import { clearAdminDrafts } from '../../../src/app/admin/useAdminDraft';
+import { servicePatch } from './servicePatch';
 import { i18n } from '../../../src/app/i18n';
 import { installPublicResources } from '../../../src/app/public/i18n';
-import { ServiceCardSchema, ServiceCreateSchema } from '../../../src/shared/schemas';
+import { AdminServiceCardSchema, ServiceCreateSchema } from '../../../src/shared/schemas';
 
 vi.mock('../../../src/app/admin/uploadMarketingPhoto', () => ({ uploadMarketingPhoto: vi.fn().mockResolvedValue(undefined) }));
 
@@ -79,12 +80,12 @@ describe('admin copy drafts and photo success messages', () => {
 
   it('does not claim a session draft was saved by uploading its photo', async () => {
     await i18n.changeLanguage('en');
-    let card = ServiceCardSchema.parse({ id: 'family', isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
+    let card = AdminServiceCardSchema.parse({ revision: 1, id: 'family', isBuiltin: true, sortOrder: 0, enabled: true, showOnHome: true,
       copy: { fr: { title: 'Familles', shortDescription: 'Court', description: 'Long', points: [] },
         en: { title: 'Families', shortDescription: 'Short', description: 'Long', points: [] } }, imageRevision: null, imageSources: [] });
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       if (init?.method === 'PATCH' && typeof init.body === 'string') {
-        card = ServiceCardSchema.parse({ ...card, ...JSON.parse(init.body) as Record<string, unknown> });
+        card = servicePatch(card, JSON.parse(init.body) as unknown);
         return Promise.resolve(Response.json(card));
       }
       if (url === '/api/v1/admin/services') return Promise.resolve(Response.json([card]));
@@ -112,11 +113,11 @@ describe('admin copy drafts and photo success messages', () => {
 
   it('clears the new-session draft before successful creation unmounts its editor', async () => {
     await i18n.changeLanguage('en');
-    const cards: ReturnType<typeof ServiceCardSchema.parse>[] = [];
+    const cards: ReturnType<typeof AdminServiceCardSchema.parse>[] = [];
     vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
       if (init?.method === 'POST' && typeof init.body === 'string') {
         const { bookingUrl, ...copy } = ServiceCreateSchema.parse(JSON.parse(init.body) as unknown);
-        const created = ServiceCardSchema.parse({ id: 'new-session', isBuiltin: false, sortOrder: 0,
+        const created = AdminServiceCardSchema.parse({ revision: 1, id: 'new-session', isBuiltin: false, sortOrder: 0,
           enabled: false, showOnHome: false, imageRevision: null, imageSources: [], bookingUrl, copy });
         cards.push(created);
         return Promise.resolve(Response.json(created));

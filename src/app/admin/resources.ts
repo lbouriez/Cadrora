@@ -5,6 +5,9 @@
 export const adminResourceFragment = {
   en: {
     admin: {
+      catalog: {
+        revisionUnavailable: 'The server did not provide an edit version. Saving is disabled. Keep this tab open and try again after the server is updated.',
+      },
       session: {
         unavailable: 'We couldn’t check your session',
         explanation: 'The studio isn’t responding. Check your connection and try again.',
@@ -346,6 +349,9 @@ export const adminResourceFragment = {
   },
   fr: {
     admin: {
+      catalog: {
+        revisionUnavailable: 'Le serveur n’a pas fourni de numéro de version. L’enregistrement est bloqué. Gardez cet onglet ouvert et réessayez après la mise à jour du serveur.',
+      },
       session: {
         unavailable: 'Impossible de vérifier votre session',
         explanation: 'Le studio ne répond pas. Vérifiez votre connexion et réessayez.',
