@@ -737,19 +737,35 @@
     height: 100dvh;
     max-height: 100dvh;
     border-radius: 0;
-    padding-bottom: max(var(--space-5), env(safe-area-inset-bottom));
+    /* The header occupies real space above the scrollport, even when the
+       title wraps. Very long titles can scroll with the outer dialog. */
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(45dvh, 1fr);
+    padding: 0;
   }
   .service-details-modal .modal__header {
-    position: sticky;
-    z-index: 1;
-    top: calc(-1 * var(--space-5));
-    padding-block: var(--space-3);
-    background: var(--color-surface);
+    padding: var(--space-3) min(5vw, var(--space-5));
+  }
+  .service-details-modal .modal__header h2 {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .service-details-modal__body {
+    overflow-y: auto;
+    align-content: start;
+    padding: var(--space-2) min(5vw, var(--space-5)) max(var(--space-5), env(safe-area-inset-bottom));
+  }
+  .service-details-modal__body .button {
+    padding-inline: min(4vw, var(--space-5));
+    text-align: center;
   }
 }
 
 .service-details-modal__body {
   display: grid;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -785,7 +801,14 @@
 .service-details-modal__tariffs > li { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-raised); }
 .service-details-modal__tariffs h4 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
 .service-details-modal__price { font-size: 1.5rem; font-weight: 600; }
-.service-details-modal__tariffs .button { margin-top: auto; font-size: 0.85rem; }
+.service-details-modal__tariffs .button {
+  margin-top: auto;
+  /* Keep the corners clear of wrapped text when the font is enlarged. */
+  border-radius: calc(var(--control-min-size) / 2);
+  font-size: 0.85rem;
+}
+.service-details-modal__tariffs > li,
+.service-details-modal__body :is(.button, summary) { scroll-margin-block: var(--space-2); }
 .contact-list__copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--text-sm); }
 .contact-list__copy .button { font-size: var(--text-sm); }
 .service-details-modal__story { border-top: 1px solid var(--color-border); padding-top: var(--space-3); }
@@ -2227,6 +2250,7 @@
   .session-home__stage { transition: none; }
   .session-home__stage--media .session-story__visual,
   .session-home__stage--media .about-page__image { transition: none; }
+  .session-story .vertical-story-slider__page span,
   .session-story__cta { transition: none; }
 }
 

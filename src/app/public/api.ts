@@ -16,6 +16,7 @@ import {
 } from '../../shared/schemas/gallery';
 import type { PublicEvent, PublicPhoto } from '../../shared/schemas/gallery';
 import type { SiteSettings } from '../../shared/schemas/site';
+import { identifyLegacyTariffs } from './sessionTariffs';
 import { takeInitialPublicRequest } from './initialPublicRequests';
 
 export class GalleryApiError extends Error {
@@ -79,7 +80,9 @@ export async function getPublicCollections() {
 }
 
 export async function getPublicServices() {
-  return validatedFetch('/api/v1/services', ServiceCardsSchema);
+  const cards = await validatedFetch('/api/v1/services', ServiceCardsSchema);
+  await Promise.all(cards.map(identifyLegacyTariffs));
+  return cards;
 }
 
 export async function getPublicEvent(locator: string): Promise<PublicEvent> {

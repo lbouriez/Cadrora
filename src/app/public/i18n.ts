@@ -315,12 +315,12 @@ export const publicResources = {
       servicesPage: {
         moreInfo: 'Explore this session', closeDetails: 'Close session details',
         viewAll: 'View all sessions', contactAction: 'Let’s talk about your session',
+        confirmTariff: 'We couldn’t confirm the package from this link. Please tell us which package you have in mind when you contact us.',
         contactContext: 'Interested in: {{session}}',
         priceLabel: 'Price:', durationLabel: 'Duration:', includedLabel: 'What is included',
         tariffsLabel: 'Packages', goodToKnowLabel: 'Good to know',
         booking: 'Book this session', bookingSite: 'External site · {{host}}',
         descriptionLabel: 'More about this session', tariffContact: 'Ask about this package',
-        tariffContactName: 'Ask about the {{tariff}} package',
         exampleNotice: 'These are examples. We confirm the duration and price for your project before booking.',
         brand: {
           durationExample: 'Example: 1–2 hours', priceExample: 'Example: $450–$900',
@@ -751,12 +751,12 @@ export const publicResources = {
       servicesPage: {
         moreInfo: 'Découvrir cette séance', closeDetails: 'Fermer les détails de la séance',
         viewAll: 'Voir toutes les séances', contactAction: 'Parlons de votre séance',
+        confirmTariff: 'Ce lien ne permet pas de confirmer votre forfait. Précisez le forfait qui vous intéresse dans votre message.',
         contactContext: 'Séance qui vous intéresse : {{session}}',
         priceLabel: 'Tarif :', durationLabel: 'Durée :', includedLabel: 'Ce qui est inclus',
         tariffsLabel: 'Forfaits', goodToKnowLabel: 'Bon à savoir',
         booking: 'Réserver cette séance', bookingSite: 'Site externe · {{host}}',
         descriptionLabel: 'En savoir plus sur cette séance', tariffContact: 'Parlons de ce forfait',
-        tariffContactName: 'Parlons du forfait {{tariff}}',
         exampleNotice: 'Ces durées et tarifs sont des exemples. Nous confirmons la durée et le tarif de votre projet avant la réservation.',
         brand: {
           durationExample: 'Exemple : 1 à 2 heures', priceExample: 'Exemple : 450 $ à 900 $',

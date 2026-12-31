@@ -87,7 +87,9 @@ describe('service catalog editor', () => {
     mount();
     fireEvent.click(await screen.findByText('Portraits', { selector: 'summary' }));
     expect(screen.getByLabelText<HTMLInputElement>(`${label('tariffName', 2)} · ${suffix}`).value).toBe(`${language} Name 2`);
-    fireEvent.click(screen.getByText(label('removeTariff', 1), { selector: 'button' }));
+    fireEvent.click(screen.getByText(label('moveTariffUp', 2), { selector: 'button' }));
+    expect(screen.getByLabelText<HTMLInputElement>(`${label('tariffName', 1)} · ${suffix}`).value).toBe(`${language} Name 2`);
+    fireEvent.click(screen.getByText(label('removeTariff', 2), { selector: 'button' }));
     fireEvent.click(screen.getByText(label('save'), { selector: 'button' }));
     await waitFor(() => expect(saves).toBe(2));
     await screen.findByText(label('saved'));
@@ -101,6 +103,33 @@ describe('service catalog editor', () => {
     expect(card.copy?.fr.tariffs).toEqual([]);
     expect(card.copy?.en.tariffs).toEqual([]);
     expect(card.copy?.[language].goodToKnow).toBe('');
+  }, editorJourneyTimeout);
+
+  it('retains the ID when completing a missing translation from a previous catalog', async () => {
+    await i18n.changeLanguage('en');
+    const id = 'b'.repeat(32);
+    const text = { title: 'Portraits', shortDescription: 'Short', description: 'Long', points: [] };
+    let card = AdminServiceCardSchema.parse({ revision: 1, id: 'portrait', isBuiltin: true, sortOrder: 0,
+      enabled: true, showOnHome: true, imageRevision: null, imageSources: [], copy: {
+        fr: { ...text, tariffs: [{ id, name: 'Mini', price: '200', summary: 'Bref' }] }, en: text,
+      },
+    });
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH' && typeof init.body === 'string') {
+        card = servicePatch(card, JSON.parse(init.body) as unknown);
+        return Promise.resolve(Response.json(card));
+      }
+      return Promise.resolve(Response.json([card]));
+    }));
+    render(<QueryClientProvider client={new QueryClient()}><ServiceCatalogEditor
+      enabledLanguages={['fr', 'en']} primaryLanguage="en" readOnly={false} /></QueryClientProvider>);
+    fireEvent.click(await screen.findByText('Portraits', { selector: 'summary' }));
+    for (const field of ['Name', 'Price', 'Summary']) {
+      const label = i18n.t(`admin.serviceEditor.tariff${field}`, { number: 1 });
+      fireEvent.change(screen.getByLabelText(label + ' · English'), { target: { value: field } });
+    }
+    fireEvent.click(screen.getByText(i18n.t('admin.serviceEditor.save'), { selector: 'button' }));
+    await waitFor(() => expect(card.copy?.en.tariffs?.[0]?.id).toBe(id));
   }, editorJourneyTimeout);
 
   it('accepts the expanded copy limits and rejects content beyond them', () => {

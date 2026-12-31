@@ -5,9 +5,10 @@ import { errorBoundary } from '../../../src/server/middleware/errorBoundary';
 import { requestId } from '../../../src/server/middleware/requestId';
 import { registerServiceRoutes } from '../../../src/server/routes/services';
 import type { AppEnv } from '../../../src/server/types';
-import { ServiceCardsSchema, ServiceCardUpdateSchema, ServiceImageUploadHeadersSchema } from '../../../src/shared/schemas/services';
+import { PreviousCard } from '../../../src/shared/schemas/previous';
+import { AdminServiceCardSchema, ServiceCardsSchema, ServiceCardUpdateSchema, ServiceCopySchema, ServiceImageUploadHeadersSchema } from '../../../src/shared/schemas/services';
 
-import { galleryDatabase } from './galleryD1';
+import { galleryDatabase, migrateGallery } from './galleryD1';
 
 const headers = { 'Content-Type': 'application/json', 'X-Cadrora-Format': '2' };
 
@@ -263,5 +264,103 @@ describe('service catalog routes', () => {
     }, { DB: { prepare } as unknown as D1Database });
     expect(response.status).toBe(403);
     expect(prepare).not.toHaveBeenCalled();
+  });
+});
+
+describe('package identities', () => {
+  const current = { ...headers, 'X-Cadrora-Tariff-Ids': '1' };
+  const copy = {
+    fr: { title: 'Familles', shortDescription: 'Court', description: 'Long', points: [],
+      tariffs: [{ name: 'Mini', price: '250', summary: 'Court' }, { name: 'Signature', price: '475', summary: 'Long' }] },
+    en: { title: 'Family', shortDescription: 'Short', description: 'Long', points: [],
+      tariffs: [{ name: 'Small', price: '250', summary: 'Short' }, { name: 'Original', price: '475', summary: 'Long' }] },
+  };
+
+  it('migrates existing packages, negotiates only compatible responses and keeps historical writes safe', async () => {
+    const { db, sqlite } = galleryDatabase(66);
+    const app = testApp(false, true);
+    const read = (path: string, reader: HeadersInit) => app.request('/api/v1/' + path, { headers: reader }, { DB: db });
+    const stored = () => sqlite.prepare("SELECT copy_json, edit_revision, tariff_ids FROM site_services WHERE id='family'").get();
+    try {
+      sqlite.prepare("UPDATE site_services SET copy_json=?, show_on_home=1 WHERE id='family'").run(JSON.stringify(copy));
+      migrateGallery(sqlite, 66);
+      expect(stored()?.copy_json).toEqual(JSON.stringify(copy));
+      expect(stored()?.edit_revision).toBe(2);
+      const original = stored()?.tariff_ids;
+      for (const path of ['services', 'admin/services']) {
+        const readFamily = async (reader: HeadersInit) => {
+          const response = await read(path, reader);
+          expect(response.headers.get('Vary')).toContain('X-Cadrora-Tariff-Ids');
+          expect(response.headers.get('Vary')).toContain('X-Cadrora-Format');
+          return (await response.json<{ id: string; copy: unknown }[]>()).find(item => item.id === 'family');
+        };
+        const withIds = await readFamily(current);
+        const value = PreviousCard.parse(withIds);
+        expect(value.copy).toEqual(copy);
+        expect(value).not.toHaveProperty('revision');
+        expect(value).not.toHaveProperty('bookingUrl');
+        expect(value).not.toHaveProperty('mobilePhotoFocus');
+        expect(withIds).toHaveProperty('copy.fr.tariffs.1.id');
+        for (const older of [{}, headers, { 'X-Cadrora-Tariff-Ids': '1' }]) {
+          const previous = await readFamily(older);
+          expect(ServiceCopySchema.parse(previous?.copy)).toEqual(copy);
+          if (!('X-Cadrora-Format' in older)) expect(previous).toEqual(value);
+        }
+      }
+      // Simulate a post-rollback Worker with no knowledge of the added column.
+      sqlite.exec("UPDATE site_services SET copy_json=json_set(copy_json, '$.fr.title', 'Nouveau') WHERE id='family'");
+      expect(stored()?.tariff_ids).toBe(original);
+      sqlite.exec("UPDATE site_services SET copy_json=json_set(copy_json, '$.fr.tariffs[1].name', 'Renommé') WHERE id='family'");
+      expect(stored()?.tariff_ids).not.toBe(original);
+      expect(stored()?.tariff_ids).not.toBeNull();
+      sqlite.exec("UPDATE site_services SET copy_json=NULL WHERE id='family'");
+      expect(stored()?.tariff_ids).toBeNull();
+    } finally { sqlite.close(); }
+  });
+
+  it('keeps both translations attached through edits and reorder, then retires removed IDs', async () => {
+    const { db, sqlite } = galleryDatabase();
+    const app = testApp(false, true);
+    const request = (path: string, body: unknown, method = 'PATCH') => app.request('/api/v1/admin/services' + path, {
+      method, headers: current, body: JSON.stringify(body),
+    }, { DB: db });
+    try {
+      const created = AdminServiceCardSchema.parse(await (await request('', copy, 'POST')).json());
+      const patch = (expectedRevision: number, changes: unknown) => request('/' + created.id, { expectedRevision, copy: changes });
+      const fr = created.copy!.fr.tariffs!;
+      const en = created.copy!.en.tariffs!;
+      const ids = fr.map(row => row.id);
+      expect(ids).toHaveLength(2);
+      expect(ids[0]).toMatch(/^[0-9a-f]{32}$/u);
+      expect(ids[1]).not.toEqual(ids[0]);
+      expect(en.map(row => row.id)).toEqual(ids);
+      const reordered = { fr: { tariffs: [...fr].reverse() }, en: { tariffs: [...en].reverse() } };
+      expect((await patch(1, { fr: reordered.fr })).status).toBe(400);
+      expect((await patch(1, { fr: { tariffs: [fr[0], fr[0]] }, en: { tariffs: [en[0], en[0]] } })).status).toBe(400);
+      const moved = AdminServiceCardSchema.parse(await (await patch(1, reordered)).json());
+      expect(moved.copy?.fr.tariffs?.map(row => row.id)).toEqual([...ids].reverse());
+      expect((await patch(1, reordered)).status).toBe(409);
+      const renamed = AdminServiceCardSchema.parse(await (await patch(2, {
+        en: { tariffs: [{ ...en[1], name: 'Editorial', price: '550' }, en[0]] },
+      })).json());
+      expect(renamed.copy?.en.tariffs?.[0]).toMatchObject({ id: ids[1], name: 'Editorial', price: '550' });
+      expect(renamed.copy?.fr.tariffs?.[0]).toEqual(fr[1]);
+      const raw = sqlite.prepare('SELECT copy_json FROM site_services WHERE id=?').get(created.id)?.copy_json;
+      expect(ServiceCopySchema.parse(JSON.parse(String(raw)) as unknown).en.tariffs?.[0]?.name).toEqual('Editorial');
+      const removed = AdminServiceCardSchema.parse(await (await patch(3, {
+        fr: { tariffs: [fr[0]] }, en: { tariffs: [en[0]] },
+      })).json());
+      expect(removed.copy?.fr.tariffs).toEqual([fr[0]]);
+      expect((await patch(4, reordered)).status).toBe(400);
+      const recreated = AdminServiceCardSchema.parse(await (await patch(4, {
+        fr: { tariffs: [fr[0], copy.fr.tariffs[1]] }, en: { tariffs: [en[0], copy.en.tariffs[1]] },
+      })).json());
+      expect(recreated.copy?.en.tariffs?.[1]?.id).not.toBe(ids[1]);
+      expect(recreated.copy?.en.tariffs?.[0]?.id).toBe(ids[0]);
+      const legacy = AdminServiceCardSchema.parse(await (await patch(5, {
+        en: { tariffs: copy.en.tariffs },
+      })).json());
+      expect(legacy.copy?.en.tariffs?.[0]?.id).not.toBe(ids[0]);
+    } finally { sqlite.close(); }
   });
 });

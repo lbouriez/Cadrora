@@ -15,6 +15,7 @@ interface CatalogColumns {
   slug?: string | undefined;
   category_id?: string | undefined;
   copy_json?: string | null | undefined;
+  tariff_ids?: string | null | undefined;
   sort_order?: number | undefined;
   published?: boolean | undefined;
   cover_photo_id?: string | null | undefined;

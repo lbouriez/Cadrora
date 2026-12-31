@@ -120,19 +120,26 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
   };
 
   const tariffCount = Math.max(copy.fr.tariffs?.length ?? 0, copy.en.tariffs?.length ?? 0);
+  // Earlier catalogs could have a shorter list in one language. Completing a
+  // missing translation must retain the package ID from the other language.
+  const tariffsFor = (language: Language) => Array.from({ length: tariffCount }, (_, index) =>
+    copy[language].tariffs?.[index] ?? {
+      id: copy[language === 'fr' ? 'en' : 'fr'].tariffs?.[index]?.id, name: '', price: '', summary: '',
+    });
   const updateTariff = (language: Language, index: number, field: 'name' | 'price' | 'summary', value: string) => {
-    const tariffs = Array.from({ length: tariffCount }, (_, position) =>
-      copy[language].tariffs?.[position] ?? { name: '', price: '', summary: '' });
+    const tariffs = tariffsFor(language);
     tariffs[index] = { ...(tariffs[index] ?? { name: '', price: '', summary: '' }), [field]: value };
     setField('copy', { ...copy, [language]: { ...copy[language], tariffs } });
   };
-  const resizeTariffs = (removeIndex?: number) => {
+  const resizeTariffs = (removeIndex?: number, moveTo?: number) => {
     if (removeIndex === undefined && tariffCount >= MAX_SERVICE_TARIFFS) return;
     const updateLanguage = (language: Language) => {
-      const tariffs = Array.from({ length: tariffCount }, (_, index) =>
-        copy[language].tariffs?.[index] ?? { name: '', price: '', summary: '' });
+      const tariffs = tariffsFor(language);
       if (removeIndex === undefined) tariffs.push({ name: '', price: '', summary: '' });
-      else tariffs.splice(removeIndex, 1);
+      else {
+        const [removed] = tariffs.splice(removeIndex, 1);
+        if (removed && moveTo !== undefined) tariffs.splice(moveTo, 0, removed);
+      }
       return { ...copy[language], tariffs };
     };
     setField('copy', { fr: updateLanguage('fr'), en: updateLanguage('en') });
@@ -247,6 +254,12 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
             maxLength={field === 'name' ? 120 : field === 'price' ? 160 : 600} multiline={field === 'summary'}
             onChange={(language, value) => updateTariff(language, index, field, value)} primaryLanguage={primaryLanguage}
             values={{ fr: copy.fr.tariffs?.[index]?.[field] ?? '', en: copy.en.tariffs?.[index]?.[field] ?? '' }} />)}
+          <Button variant="secondary" disabled={index === 0} onClick={() => resizeTariffs(index, index - 1)}>
+            {t('admin.serviceEditor.moveTariffUp', { number: index + 1 })}
+          </Button>
+          <Button variant="secondary" disabled={index === tariffCount - 1} onClick={() => resizeTariffs(index, index + 1)}>
+            {t('admin.serviceEditor.moveTariffDown', { number: index + 1 })}
+          </Button>
           <Button variant="secondary" onClick={() => resizeTariffs(index)}>{t('admin.serviceEditor.removeTariff', { number: index + 1 })}</Button>
         </fieldset>)}
         <Button variant="secondary" disabled={tariffCount >= MAX_SERVICE_TARIFFS} onClick={() => resizeTariffs()}>{t('admin.serviceEditor.addTariff')}</Button>

@@ -11,9 +11,11 @@ export const ServiceTariffSchema = z.object({
 }).strict();
 
 export const ServiceIdSchema = z.string().regex(/^(?:[a-z][a-z0-9-]{0,63}|[0-9a-f]{8}-[0-9a-f-]{27,})$/u);
-/** Optional enquiry context is resolved against the current owner-managed tariff array. */
-export const ServiceTariffIndexSchema = z.string().regex(/^\d+$/u).transform(Number)
-  .pipe(z.number().int().min(0).max(MAX_SERVICE_TARIFFS - 1));
+export const ServiceTariffIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
+export const ServiceTariffIdsSchema = z.object({
+  ids: z.array(ServiceTariffIdSchema).max(MAX_SERVICE_TARIFFS).refine(ids => new Set(ids).size === ids.length),
+  write: z.string().optional(),
+}).strict();
 export const ServiceVariantSchema = z.enum(['preview', 'small', 'medium', 'large']);
 export const HomeHeroImageSourceSchema = z.enum(['hero', 'first-session']).default('hero');
 export const ServicePhotoFocusSchema = z.object({
@@ -35,6 +37,13 @@ export const ServiceCopyLanguageSchema = z.object({
   goodToKnow: z.string().max(1000).optional(),
 }).strict();
 export const ServiceCopySchema = z.object({ fr: ServiceCopyLanguageSchema, en: ServiceCopyLanguageSchema }).strict();
+// IDs travel with each translated row only for readers that opt in. The
+// stored copy and the create payload retain the original strict contract.
+const catalogLanguage = ServiceCopyLanguageSchema.extend({
+  tariffs: z.array(ServiceTariffSchema.extend({ id: ServiceTariffIdSchema.optional() })).max(MAX_SERVICE_TARIFFS).optional(),
+});
+export const CatalogCopySchema = z.object({ fr: catalogLanguage, en: catalogLanguage }).strict();
+
 /** Only a user-initiated link. The Worker never fetches the destination. */
 export const ServiceBookingUrlSchema = z.string().trim().max(2048).refine(value => {
   if (!/^https:\/\/[a-z0-9]/iu.test(value) || /[\s\\]/u.test(value)) return false;
@@ -54,7 +63,7 @@ export const ServiceCardSchema = z.object({
   sortOrder: z.number().int().nonnegative(),
   enabled: z.boolean(),
   showOnHome: z.boolean(),
-  copy: ServiceCopySchema.nullable(),
+  copy: CatalogCopySchema.nullable(),
   imageRevision: z.number().int().positive().nullable(),
   imageSources: z.array(ServiceImageSourceSchema),
   photoAlignment: ServicePhotoAlignmentSchema.default('center'),
@@ -67,7 +76,7 @@ export const AdminServiceCardSchema = ServiceCardSchema.extend({ revision });
 export const AdminServiceCardsSchema = z.array(AdminServiceCardSchema).max(MAX_SITE_SERVICES);
 export type AdminServiceCard = z.infer<typeof AdminServiceCardSchema>;
 
-const copyChanges = ServiceCopyLanguageSchema.partial().refine(value => Object.keys(value).length > 0);
+const copyChanges = catalogLanguage.partial().refine(value => Object.keys(value).length > 0);
 export const ServiceResetSchema = z.object({ expectedRevision: revision }).strict();
 export const ServiceCardUpdateSchema = ServiceResetSchema.extend({
   bookingUrl,
@@ -93,5 +102,5 @@ export const ServiceImageRevisionSchema = z.object({ revision: z.number().int().
 export const ServiceImageUploadResponseSchema = z.object({ variant: ServiceVariantSchema }).strict();
 export type ServiceCard = z.infer<typeof ServiceCardSchema>;
 export type ServicePhotoAlignment = z.infer<typeof ServicePhotoAlignmentSchema>;
-export type ServiceCopy = z.infer<typeof ServiceCopySchema>;
+export type ServiceCopy = z.infer<typeof CatalogCopySchema>;
 export type ServiceVariant = z.infer<typeof ServiceVariantSchema>;

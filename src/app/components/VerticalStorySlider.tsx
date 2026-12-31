@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Mousewheel, Parallax } from 'swiper/modules';
 import { Swiper, SwiperSlide } from 'swiper/react';
@@ -22,6 +22,7 @@ export interface VerticalStorySliderProps {
   onActiveIndexChange?: (index: number) => void;
   showPagination?: boolean;
   interactionDisabled?: boolean;
+  selectedIndex?: number;
   onReady?: () => void;
 }
 
@@ -42,14 +43,21 @@ function canScrollContent(element: HTMLElement, direction: number) {
 export function VerticalStorySlider({ label, slides, className, slideClassName,
   direction = 'vertical',
   motionPreference = 'system', allowDocumentScrollAtEdges = true, onActiveIndexChange, showPagination = false,
-  interactionDisabled = false, onReady }: VerticalStorySliderProps) {
+  interactionDisabled = false, selectedIndex = -1, onReady }: VerticalStorySliderProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const swiperRef = useRef<SwiperInstance | null>(null);
   const paginationRef = useRef<HTMLElement | null>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(Math.max(0, selectedIndex));
   const [reducedMotion, setReducedMotion] = useState(() => typeof window !== 'undefined'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const animate = motionPreference === 'always' || !reducedMotion;
+
+  useLayoutEffect(() => {
+    const swiper = swiperRef.current;
+    if (!swiper || swiper.destroyed || selectedIndex < 0 || selectedIndex === swiper.activeIndex) return;
+    // Browser Forward can target a different slide while the dialog locks input.
+    swiper.slideTo(selectedIndex, 0, true, true);
+  }, [selectedIndex]);
 
   useEffect(() => {
     const pagination = paginationRef.current;
@@ -106,9 +114,31 @@ export function VerticalStorySlider({ label, slides, className, slideClassName,
     else swiper.enable();
   }, [interactionDisabled]);
 
+  useLayoutEffect(() => {
+    const swiper = swiperRef.current;
+    if (!swiper || swiper.destroyed) return;
+    // Swiper updates speed on prop changes but initializes parallax only once.
+    // Settle a running transition before turning its transforms off. Otherwise
+    // the wrapper can stay locked waiting for a cancelled transition's end.
+    if (!animate) {
+      swiper.setTransition(0);
+      if (swiper.animating) swiper.wrapperEl.dispatchEvent(new Event('transitionend'));
+      swiper.el.querySelectorAll<HTMLElement>('[data-swiper-parallax], [data-swiper-parallax-scale]').forEach(element => {
+        element.style.removeProperty('transform');
+        element.style.removeProperty('opacity');
+      });
+    }
+    swiper.params.parallax = { enabled: animate };
+    if (animate) {
+      swiper.updateSlidesProgress();
+      swiper.setTranslate(swiper.translate);
+    }
+  }, [animate]);
+
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => setReducedMotion(media.matches);
+    update();
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
@@ -195,6 +225,7 @@ export function VerticalStorySlider({ label, slides, className, slideClassName,
       direction={direction}
       enabled={!interactionDisabled}
       followFinger={false}
+      initialSlide={Math.max(0, selectedIndex)}
       // Swiper treats a drag over 300 ms as a long swipe. Keep deliberate
       // slow gestures usable while ignoring a small drift during a press.
       longSwipesRatio={0.1}
@@ -217,6 +248,7 @@ export function VerticalStorySlider({ label, slides, className, slideClassName,
         onReady?.();
       }}
       parallax={animate}
+      watchSlidesProgress
       preventInteractionOnTransition
       speed={animate ? 1200 : 0}
       tabIndex={0}

@@ -28,7 +28,7 @@ export function SessionStoryContent({ card, heading = 'h2', immediate = false, o
           {introduction && !preview ? <p className="session-story__introduction">{t('gallery.heroLead')}</p> : null}
         </div>
         {preview ? <span className="session-story__cta">{t('gallery.servicesPage.moreInfo')}</span>
-          : <button aria-haspopup="dialog" className="session-story__cta" onClick={() => onExplore?.(card.id)} type="button">{t('gallery.servicesPage.moreInfo')}</button>}
+          : <button aria-haspopup="dialog" data-session-trigger={card.id} className="session-story__cta" onClick={() => onExplore?.(card.id)} type="button">{t('gallery.servicesPage.moreInfo')}</button>}
       </div>
     </div>
   </>;

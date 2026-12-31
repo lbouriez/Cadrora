@@ -177,6 +177,8 @@ To exchange session positions, send only `expectedRevision` and `swapWith`, an o
 
 HTTP 409 `CATALOG_REVISION_REQUIRED` means an old editor must be updated. Copy pending changes before reloading the page. For HTTP 409 `CATALOG_REVISION_CONFLICT`, read the current row and compare edits before retrying. The owner editor carries independent changes forward once. Choose which overlapping fields to keep and review the result before saving. See [ADR-074](decisions/ADR-074-catalog-edit-revisions.md).
 
+For package links, send `X-Cadrora-Tariff-Ids: 1` together with `X-Cadrora-Format: 2` on service requests. Each existing package has the same `id` in both languages. Return these IDs with the edited tariff arrays. Move both translations in the same PATCH. Omit the ID when adding a package. Unknown IDs, repeated IDs or mismatched translations return 400. A list submitted without IDs retires its previous links. Contact uses the new `tariff` ID and asks visitors to confirm any earlier numeric reference. See [ADR-086](decisions/ADR-086-session-links.md).
+
 ### Publishing a session, Home or About image
 
 Start with `POST /admin/services/:id/image-revision` to obtain `{ revision }`. Upload all four prepared sizes with that revision, then call `POST /admin/services/:id/image/:revision/publish` with no body. A session returns its updated service card. For the Home introduction (`home-hero`) and About (`about-hero`), publication returns `{ revision }` only. An incomplete set returns 409.

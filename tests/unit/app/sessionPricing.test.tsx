@@ -14,8 +14,8 @@ afterEach(async () => { cleanup(); await i18n.changeLanguage('fr'); });
 
 const legacy = { title: 'Session', shortDescription: 'Short', description: 'Session description', points: [], priceRange: '$250–$650 CAD' };
 const tariffs = [
-  { name: 'Mini', price: '$250 CAD', summary: 'One hour and 40 photos.' },
-  { name: 'Signature', price: '$450 CAD', summary: 'Two hours and 100 photos.' },
+  { id: '1'.repeat(32), name: 'Mini', price: '$250 CAD', summary: 'One hour and 40 photos.' },
+  { id: '2'.repeat(32), name: 'Signature', price: '$450 CAD', summary: 'Two hours and 100 photos.' },
 ];
 
 function show(copy: ServiceCopy['en'], bookingUrl?: string) {
@@ -26,13 +26,15 @@ function show(copy: ServiceCopy['en'], bookingUrl?: string) {
 
 describe('session pricing', () => {
   it('keeps legacy copy valid, validates tariffs and limits practical information', () => {
+    const stored = tariffs.map(({ name, price, summary }) => ({ name, price, summary }));
+    expect(ServiceCopyLanguageSchema.safeParse({ ...legacy, tariffs }).success).toBe(false);
     expect(ServiceCopyLanguageSchema.parse(legacy)).toEqual(legacy);
-    expect(ServiceCopyLanguageSchema.safeParse({ ...legacy, tariffs, goodToKnow: 'x'.repeat(1000) }).success).toBe(true);
+    expect(ServiceCopyLanguageSchema.safeParse({ ...legacy, tariffs: stored, goodToKnow: 'x'.repeat(1000) }).success).toBe(true);
     for (const value of [
-      { ...legacy, tariffs: Array.from({ length: 9 }, () => tariffs[0]) },
-      { ...legacy, tariffs: [{ ...tariffs[0], price: ' ' }] },
-      { ...legacy, tariffs: [{ ...tariffs[0], summary: 'x'.repeat(601) }] },
-      { ...legacy, tariffs: [{ ...tariffs[0], unsupported: true }] },
+      { ...legacy, tariffs: Array.from({ length: 9 }, () => stored[0]) },
+      { ...legacy, tariffs: [{ ...stored[0], price: ' ' }] },
+      { ...legacy, tariffs: [{ ...stored[0], summary: 'x'.repeat(601) }] },
+      { ...legacy, tariffs: [{ ...stored[0], unsupported: true }] },
       { ...legacy, goodToKnow: 'x'.repeat(1001) },
     ]) expect(ServiceCopyLanguageSchema.safeParse(value).success).toBe(false);
   });
@@ -63,7 +65,7 @@ describe('session pricing', () => {
       expect(screen.getByText('One hour and 40 photos.')).toBeTruthy();
       expect(screen.getByText('$250–$650 CAD', { exact: false })).toBeTruthy();
       expect(screen.getAllByRole('listitem')).toHaveLength(1);
-      expect(within(screen.getByRole('listitem')).getByRole('link').getAttribute('href')).toBe(`/${language}/contact?session=family&tariff=0`);
+      expect(within(screen.getByRole('listitem')).getByRole('link').getAttribute('href')).toBe(`/${language}/contact?session=family&tariff=${tariffs[0]?.id}`);
       expect(screen.getAllByRole('link').filter(link => link.getAttribute('href') === `/${language}/contact?session=family`)).toHaveLength(1);
     });
     it(`${language}: shows package cards and practical information before inclusions`, async () => {
@@ -71,6 +73,10 @@ describe('session pricing', () => {
       show({ ...legacy, tariffs, points: ['Private gallery'], goodToKnow: '50% deposit.\nTravel included.' });
       const packages = screen.getByRole('region', { name: language === 'fr' ? 'Forfaits' : 'Packages' });
       expect(within(packages).getAllByRole('listitem')).toHaveLength(2);
+      within(packages).getAllByRole('link').forEach((link, index) => {
+        expect(link.textContent).toBeTruthy();
+        expect(link.getAttribute('aria-label')).toBe(`${link.textContent} — ${tariffs[index]?.name}`);
+      });
       expect(screen.getByText('$250–$650 CAD', { exact: false })).toBeTruthy();
       const practical = screen.getByRole('region', { name: language === 'fr' ? 'Bon à savoir' : 'Good to know' });
       expect(practical.textContent).toContain('50% deposit.');

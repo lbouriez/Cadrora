@@ -76,6 +76,7 @@ test('owner edits package pricing and practical information on desktop and phone
 
 for (const language of ['fr', 'en'] as const) {
   test(`${language}: package cards and practical information fit the shared dialog and remain keyboard accessible`, async ({ page }, testInfo) => {
+    test.slow(); // Four widths and font-size combinations, with keyboard traversal in each direction.
     await page.route('**/api/v1/site', route => route.fulfill({ json: {
       siteName: 'Example Studio', defaultLanguage: language, enabledLanguages: ['fr', 'en'],
       contactEmail: 'hello@example.test', contactPhone: null, contactAddress: null, serviceArea: null,
@@ -96,12 +97,41 @@ for (const language of ['fr', 'en'] as const) {
       await expect(dialog).toContainText(tariff.name);
       await expect(dialog).toContainText(tariff.summary);
     }
+    const links = dialog.locator('.service-details-modal__tariffs a');
+    for (const [index, tariff] of session.copy[language].tariffs.entries()) {
+      const link = links.nth(index);
+      await expect(link).toHaveAccessibleName(`${await link.innerText()} — ${tariff.name}`);
+    }
     const practical = dialog.getByRole('region', { name: language === 'fr' ? 'Bon à savoir' : 'Good to know' });
     await practical.scrollIntoViewIfNeeded();
     await expect(practical).toContainText(session.copy[language].goodToKnow);
     expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await assertNoHorizontalOverflow(page);
     await page.screenshot({ path: testInfo.outputPath('pricing-packages.png') });
+    for (const { width, height, scale } of [
+      { width: 390, height: 844, scale: 100 }, { width: 320, height: 568, scale: 100 },
+      { width: 390, height: 844, scale: 200 }, { width: 320, height: 568, scale: 200 },
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(size => { document.documentElement.style.fontSize = size + '%'; }, scale);
+      await dialog.getByRole('button').focus();
+      await page.keyboard.press('Tab');
+      for (const [key, index] of [['Tab', 0], ['Tab', 1], ['Shift+Tab', 0], ['Tab', 1]] as const) {
+        await page.keyboard.press(key);
+        const link = links.nth(index);
+        await expect(link).toBeFocused();
+        await expect.poll(() => link.evaluate(element => {
+          const header = element.closest('[role="dialog"]')!.querySelector('.modal__header')!.getBoundingClientRect();
+          const box = element.getBoundingClientRect();
+          if (box.top < header.bottom || box.bottom > innerHeight || box.left < 0 || box.right > innerWidth) return false;
+          return [0.1, 0.5, 0.9].every(x => [0.1, 0.5, 0.9].every(y =>
+            element.contains(document.elementFromPoint(box.left + x * box.width, box.top + y * box.height))));
+        })).toBe(true);
+        if (scale === 100) await expect(link.locator('..')).toBeInViewport({ ratio: 1 });
+      }
+      expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    }
+    await page.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
     await dialog.locator('summary').focus();
     await page.keyboard.press('Tab');
     await expect(dialog.getByRole('button')).toBeFocused();

@@ -82,6 +82,18 @@ describe('early public metadata', () => {
       expect(fetch.mock.calls.map((call: unknown[]) => call[0])).toEqual(['/api/v1/site']);
     }
   });
+  it('negotiates package IDs only for a matching new HTML client and only on the catalog', () => {
+    for (const tariffIds of [undefined, '1']) {
+      const fetch = vi.fn().mockResolvedValue(Response.json([]));
+      const document = { currentScript: { dataset: { cadroraFormat: '2', tariffIds } }, getElementById: () => null };
+      runInNewContext(bootstrap, { window: { location: { pathname: '/en/' }, document }, fetch, Map, Response, AbortController, setTimeout, clearTimeout });
+      const common = { 'X-Cadrora-Format': '2' };
+      expect(fetch).toHaveBeenCalledWith('/api/v1/site', expect.objectContaining({ headers: common }));
+      expect(fetch).toHaveBeenCalledWith('/api/v1/services', expect.objectContaining({
+        headers: tariffIds ? { ...common, 'X-Cadrora-Tariff-Ids': '1' } : common,
+      }));
+    }
+  });
   it('requests only optional public metadata and stays absent on admin/private routes', () => {
     for (const pathname of ['/services', '/about', '/admin/login', '/e/private-gallery']) {
       const fetch = vi.fn().mockResolvedValue(new Response('[]'));
