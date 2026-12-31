@@ -28,6 +28,8 @@ export const PhotoVariantNameSchema = z.enum(
   ],
 );
 
+export const PhotoUploadVariantSchema = PhotoVariantNameSchema.or(z.literal('original'));
+
 export const PhotoSchema = z.object({
   id: IdSchema,
   eventId: IdSchema,
@@ -48,7 +50,7 @@ export const PhotoSchema = z.object({
 
 export const PhotoVariantSchema = z.object({
   photoId: IdSchema,
-  variant: PhotoVariantNameSchema.or(z.literal('original')),
+  variant: PhotoUploadVariantSchema,
   storageKey: z.string().min(1).max(1_024),
   contentType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
   byteSize: z.number().int().nonnegative(),

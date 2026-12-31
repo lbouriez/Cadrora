@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
-import { z } from 'zod';
+import type { z } from 'zod';
 
 import {
   FinalizePhotoRequestSchema,
@@ -18,7 +18,7 @@ import {
   PhotoSchema,
   PhotoDuplicateCheckRequestSchema,
   PhotoDuplicateCheckResponseSchema,
-  PhotoVariantNameSchema,
+  PhotoUploadVariantSchema,
   RequiredPhotoVariantNames,
   VariantUploadHeadersSchema,
   VariantUploadResponseSchema,
@@ -331,7 +331,7 @@ adminImportRoutes.post('/imports/:importId/photos', async (context) => {
 /** Binary media ingress: only a small magic-byte prefix is inspected before the body streams to private R2. */
 adminImportRoutes.put('/photos/:photoId/variants/:variant', async (context) => {
   const photoId = parseInput(IdSchema, context.req.param('photoId'));
-  const variant = parseInput(PhotoVariantNameSchema.or(z.literal('original')), context.req.param('variant'));
+  const variant = parseInput(PhotoUploadVariantSchema, context.req.param('variant'));
   const headers = parseInput(VariantUploadHeadersSchema, {
     byteSize: context.req.header('X-Cadrora-Byte-Size'),
     checksumSha256: context.req.header('X-Cadrora-Checksum-Sha256'),

@@ -111,10 +111,10 @@ Owners can recover a batch after losing its local journal. Send `eventId`, `upda
 | `POST /admin/imports/:importId/finish` | Owner | Send the five-field snapshot after confirmation. Only ordinary batches with at least one declared photo and all declarations ready can close early. This keeps the ready photos without publishing them. |
 | `POST /admin/imports/:importId/cancel` | Owner | Send `{ recovery: snapshot }` from the server recovery panel. Local cancellation still accepts an empty body. An unfinished batch is cancelled and its unpublished media queued for cleanup. |
 | `POST /admin/imports/:importId/photos` | Admin | `{ chunkNumber, photos }`, where `photos` contains 1–50 declarations. |
-| `PUT /admin/photos/:photoId/variants/:variant` | Admin | Raw JPEG/WebP bytes plus verified metadata headers; returns `{ variant }`. |
+| `PUT /admin/photos/:photoId/variants/:variant` | Admin | Raw JPEG/WebP for prepared copies. A retained `original` can also be PNG. Send the verified metadata headers. Returns `{ variant }`. |
 | `POST /admin/photos/:photoId/finalize` | Admin | Strict empty JSON object `{}`; returns `{ import, photo }`. |
 
-Variant headers are `Content-Type`, `X-Cadrora-Byte-Size`, `X-Cadrora-Checksum-Sha256`, `X-Cadrora-Width`, and `X-Cadrora-Height`. The Worker accepts JPEG/WebP variants only and verifies byte count, magic bytes, checksum, application caps, and the D1-derived storage key. It never accepts a caller-supplied R2 key.
+Variant headers are `Content-Type`, `X-Cadrora-Byte-Size`, `X-Cadrora-Checksum-Sha256`, `X-Cadrora-Width`, and `X-Cadrora-Height`. The Worker accepts PNG only for an `original` in an import that retains originals. Match the declared source type and dimensions, allowing for an orientation swap. The Worker verifies byte count, magic bytes, checksum, application caps and the D1-derived storage key. It never accepts a caller-supplied R2 key.
 
 ## Publication, deletion, and usage
 
@@ -172,6 +172,10 @@ Read the current `revision` from the admin collection detail or session list. Se
 To exchange session positions, send only `expectedRevision` and `swapWith`, an object containing the other session’s `id` and `expectedRevision`. To restore a built-in example, send `{ "expectedRevision": 7 }` to `POST /api/v1/admin/services/:id/reset` using its actual revision. Reset clears the owner’s text, booking link, framing and uploaded images. It preserves placement.
 
 HTTP 409 `CATALOG_REVISION_REQUIRED` means an old editor must be updated. Copy pending changes before reloading the page. For HTTP 409 `CATALOG_REVISION_CONFLICT`, read the current row and compare edits before retrying. The owner editor carries independent changes forward once. Choose which overlapping fields to keep and review the result before saving. See [ADR-074](decisions/ADR-074-catalog-edit-revisions.md).
+
+### Publishing a session, Home or About image
+
+Start with `POST /admin/services/:id/image-revision` to obtain `{ revision }`. Upload all four prepared sizes with that revision, then call `POST /admin/services/:id/image/:revision/publish` with no body. A session returns its updated service card. For the Home introduction (`home-hero`) and About (`about-hero`), publication returns `{ revision }` only. An incomplete set returns 409.
 
 ### Session booking
 
