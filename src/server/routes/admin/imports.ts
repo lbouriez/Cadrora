@@ -24,7 +24,6 @@ import {
   VariantUploadResponseSchema,
   type Import,
   type Photo,
-  type PhotoDeclaration,
   type PhotoVariant,
   type RecoverablePhoto,
   type VariantUploadHeaders,
@@ -33,7 +32,7 @@ import { ApiException } from '../../../shared/errors/ApiError';
 import { requireAdmin } from '../../middleware';
 import { effectiveQuotaLimits, storedMediaBytes } from '../../services/quotas';
 import { contentTypeWithoutParameters, putVerifiedImage } from '../../services/imageUpload';
-import { cancelImports, finalizeImportPhoto, finishDeclaredBatch, recoverableBatches } from '../../repositories/importLifecycle';
+import { cancelImports, declareImportChunk, finalizeImportPhoto, finishDeclaredBatch, recoverableBatches } from '../../repositories/importLifecycle';
 import type { AppEnv } from '../../types';
 
 interface ImportRow {
@@ -161,8 +160,7 @@ adminImportRoutes.get('/galleries/:eventId/import-recovery', async (context) => 
 adminImportRoutes.post('/galleries/:eventId/imports', async (context) => {
   const eventId = parseInput(IdSchema, context.req.param('eventId'));
   const payload = parseInput(ImportCreateRequestSchema, await readJson(context));
-  const existing = await getImport(context.env.DB, payload.id);
-  if (existing) {
+  const replay = async (existing: Import) => {
     await assertGalleryWritable(context.env.DB, existing.eventId);
     // Another device may have explicitly finished only the already-declared chunks.
     const shortened = existing.state === 'completed' && existing.totalPhotos < payload.totalPhotos
@@ -172,9 +170,10 @@ adminImportRoutes.post('/galleries/:eventId/imports', async (context) => {
       await importReplacementPhotoId(context.env.DB, payload.id) !== (payload.replacementPhotoId ?? null)) {
       throw new ApiException('IMPORT_ID_CONFLICT', 'errors.importIdConflict', 409);
     }
-    if (existing.state !== 'completed' && existing.state !== 'cancelled') await assertStorageAvailable(context.env);
     return context.json(ImportCreateResponseSchema.parse({ import: existing }));
-  }
+  };
+  const existing = await getImport(context.env.DB, payload.id);
+  if (existing) return replay(existing);
 
   const event = await context.env.DB.prepare('SELECT id, keep_originals, access FROM events WHERE id = ? AND deleting_at IS NULL').bind(eventId).first<IdRow & { keep_originals: number; access: string }>();
   if (!event) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
@@ -199,12 +198,20 @@ adminImportRoutes.post('/galleries/:eventId/imports', async (context) => {
   await assertStorageAvailable(context.env);
 
   const now = new Date().toISOString();
-  await context.env.DB.prepare(
-    'INSERT INTO imports (id, event_id, state, total_photos, completed_photos, keep_originals, replacement_photo_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  )
-    .bind(payload.id, eventId, 'pending', payload.totalPhotos, 0, Number(payload.keepOriginals), payload.replacementPhotoId ?? null, now, now)
-    .run();
+  // The gallery may have disabled original delivery and abandoned every
+  // earlier import while this request was waiting for D1.
+  const inserted = await context.env.DB.prepare(
+    `INSERT INTO imports (id, event_id, state, total_photos, completed_photos, keep_originals, replacement_photo_id, created_at, updated_at)
+     SELECT ?1, id, 'pending', ?3, 0, ?4, ?5, ?6, ?6 FROM events
+     WHERE id = ?2 AND deleting_at IS NULL AND (?4 = 0 OR (keep_originals = 1 AND allow_downloads = 1))
+     ON CONFLICT DO NOTHING`,
+  ).bind(payload.id, eventId, payload.totalPhotos, Number(payload.keepOriginals), payload.replacementPhotoId ?? null, now).run();
   const created = await getImport(context.env.DB, payload.id);
+  if (!inserted.meta.changes) {
+    if (created) return replay(created);
+    await assertGalleryWritable(context.env.DB, eventId);
+    throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 409);
+  }
   if (!created) throw new ApiException('IMPORT_CREATE_FAILED', 'errors.importCreateFailed', 500);
   return context.json(ImportCreateResponseSchema.parse({ import: created }));
 });
@@ -262,35 +269,36 @@ adminImportRoutes.post('/imports/:importId/photos', async (context) => {
     throw new ApiException('PHOTO_ID_CONFLICT', 'errors.photoIdConflict', 409);
   }
   const newPhotos = payload.photos.filter((photo) => !existingIds.has(photo.id));
-  if ((await countImportPhotos(context.env.DB, importId)) + newPhotos.length > imported.totalPhotos) {
-    throw new ApiException('IMPORT_TOTAL_EXCEEDED', 'errors.importTotalExceeded', 409);
-  }
   const limit = requiredLimit(context.env.MAX_PHOTOS_PER_EVENT, 'MAX_PHOTOS_PER_EVENT');
-  const replacementPhotoId = await importReplacementPhotoId(context.env.DB, importId);
-  if ((await countEventPhotos(context.env.DB, imported.eventId)) + newPhotos.length > limit + (replacementPhotoId ? 1 : 0)) {
-    throw new ApiException('PHOTO_QUOTA_EXCEEDED', 'errors.photoQuotaExceeded', 413);
-  }
-  await assertStorageAvailable(context.env);
+  if (newPhotos.length) await assertStorageAvailable(context.env);
 
-  const now = new Date().toISOString();
-  const statements: D1PreparedStatement[] = [
-    context.env.DB
-      .prepare(
-        `INSERT INTO import_chunks (import_id, chunk_number, state, photo_ids_json, updated_at)
-         VALUES (?, ?, 'uploading', ?, ?)
-         ON CONFLICT(import_id, chunk_number) DO UPDATE SET
-           state = CASE WHEN import_chunks.state = 'finalized' THEN 'finalized' ELSE 'uploading' END,
-           updated_at = excluded.updated_at`,
-      )
-      .bind(importId, payload.chunkNumber, JSON.stringify(payload.photos.map((photo) => photo.id)), now),
-    context.env.DB
-      .prepare("UPDATE imports SET state = 'processing', updated_at = ? WHERE id = ? AND state IN ('pending', 'paused', 'processing')")
-      .bind(now, importId),
-  ];
-  for (const photo of newPhotos) statements.push(insertPhoto(context.env.DB, imported.eventId, importId, photo, now, Boolean(replacementPhotoId)));
   try {
-    await context.env.DB.batch(statements);
+    const accepted = await declareImportChunk(context.env.DB, imported, payload, limit, new Date().toISOString());
+    if (!accepted) {
+      // Re-read only to classify a refusal. D1 has already made the entire
+      // decision, including whether this was a zero-cost replay.
+      const current = await getImport(context.env.DB, importId);
+      if (!current || current.state === 'cancelled' || current.state === 'completed') {
+        throw new ApiException('IMPORT_NOT_WRITABLE', 'errors.importNotWritable', 409);
+      }
+      await assertGalleryWritable(context.env.DB, imported.eventId);
+      const ids = payload.photos.map(photo => photo.id);
+      const chunk = await context.env.DB.prepare('SELECT photo_ids_json FROM import_chunks WHERE import_id = ? AND chunk_number = ?')
+        .bind(importId, payload.chunkNumber).first<ChunkRow>();
+      if (chunk && !samePhotoIds(chunk.photo_ids_json, ids)) {
+        throw new ApiException('IMPORT_CHUNK_CONFLICT', 'errors.importChunkConflict', 409);
+      }
+      const rows = await getPhotosByIds(context.env.DB, ids);
+      if (rows.some(photo => photo.import_id !== importId || photo.event_id !== imported.eventId)) {
+        throw new ApiException('PHOTO_ID_CONFLICT', 'errors.photoIdConflict', 409);
+      }
+      if ((await countImportPhotos(context.env.DB, importId)) + ids.length - rows.length > current.totalPhotos) {
+        throw new ApiException('IMPORT_TOTAL_EXCEEDED', 'errors.importTotalExceeded', 409);
+      }
+      throw new ApiException('PHOTO_QUOTA_EXCEEDED', 'errors.photoQuotaExceeded', 413);
+    }
   } catch (error) {
+    if (error instanceof ApiException) throw error;
     // Migration 059 rejects a declaration that lost a race with cancellation.
     if ((await getImport(context.env.DB, importId))?.state === 'cancelled') {
       throw new ApiException('IMPORT_NOT_WRITABLE', 'errors.importNotWritable', 409);
@@ -352,10 +360,13 @@ adminImportRoutes.put('/photos/:photoId/variants/:variant', async (context) => {
   }
 
   const existing = await getVariant(context.env.DB, photoId, variant);
-  if (existing) checkVariant(existing, headers);
+  if (existing) {
+    checkVariant(existing, headers);
+    return context.json(VariantUploadResponseSchema.parse({ variant: existing }));
+  }
   const usedBytes = await storedMediaBytes(context.env.DB);
   const limit = (await effectiveQuotaLimits(context.env)).storageLimitBytes;
-  if (usedBytes - (existing?.byteSize ?? 0) + headers.byteSize > limit) {
+  if (usedBytes + headers.byteSize > limit) {
     throw new ApiException('STORAGE_QUOTA_EXCEEDED', 'errors.storageQuotaExceeded', 413);
   }
 
@@ -535,40 +546,6 @@ async function getPhotosByIds(database: D1Database, ids: string[]): Promise<(Pho
     .bind(...ids)
     .all<PhotoRow & { import_id: string }>();
   return result.results;
-}
-
-function insertPhoto(
-  database: D1Database,
-  eventId: string,
-  importId: string,
-  photo: PhotoDeclaration,
-  now: string,
-  replacementStaging: boolean,
-): D1PreparedStatement {
-  return database
-    .prepare(
-      `INSERT INTO photos (
-        id, event_id, import_id, filename, content_type, width, height, captured_at, moment_id, sort_key,
-        revision, state, face_state, source_sha256, created_at, updated_at
-      ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'pending', 'disabled', ?, ?, ?
-      WHERE EXISTS (SELECT 1 FROM imports WHERE id = ? AND state NOT IN ('cancelled', 'completed'))`,
-    )
-    .bind(
-      photo.id,
-      eventId,
-      importId,
-      photo.filename,
-      photo.contentType,
-      photo.width,
-      photo.height,
-      photo.capturedAt ?? null,
-      null,
-      photo.sortKey,
-      replacementStaging ? null : (photo.sourceSha256 ?? null),
-      now,
-      now,
-      importId,
-    );
 }
 
 async function countEventPhotos(database: D1Database, eventId: string): Promise<number> {

@@ -127,7 +127,7 @@ describe('admin import routes', () => {
     expect(put).not.toHaveBeenCalled();
   });
 
-  it('rejects a resumed import and new photo declaration when storage is full without mutating D1', async () => {
+  it('allows import lookup but rejects a new declaration at capacity without mutating D1', async () => {
     const batch = vi.fn();
     const run = vi.fn();
     const importRow = {
@@ -167,8 +167,8 @@ describe('admin import routes', () => {
       headers: { 'Content-Type': 'application/json' }, method: 'POST',
     }, env);
 
-    expect(resumed.status).toBe(413);
-    expect(ApiErrorSchema.parse(await resumed.json()).code).toBe('STORAGE_QUOTA_EXCEEDED');
+    expect(resumed.status).toBe(200);
+    expect(await resumed.json()).toMatchObject({ import: { id: 'import-existing' } });
     expect(declared.status).toBe(413);
     expect(ApiErrorSchema.parse(await declared.json()).code).toBe('STORAGE_QUOTA_EXCEEDED');
     expect(batch).not.toHaveBeenCalled();

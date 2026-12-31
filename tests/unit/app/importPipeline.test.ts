@@ -11,7 +11,7 @@ import type {
 } from '../../../src/browser/jobs/ImportJournal';
 import { ImportJournalWriteError, ImportPipeline, type ImportPipelineSnapshot } from '../../../src/browser/jobs/ImportPipeline';
 import { rejectsFileRecords } from '../../../src/browser/jobs/journalFiles';
-import type { Import, ImportCreateRequest, ImportDeclarePhotosRequest } from '../../../src/shared/schemas';
+import type { Import, ImportCreateRequest, ImportDeclarePhotosRequest, RecoverablePhoto } from '../../../src/shared/schemas';
 
 const TIMESTAMP = '2026-09-20T16:00:00.000Z';
 
@@ -103,7 +103,7 @@ class RecordingImportApi implements ImportApi {
 
   async finalizePhoto(): Promise<void> {}
 
-  getRecoverablePhotos(): Promise<[]> { return Promise.resolve([]); }
+  getRecoverablePhotos(): Promise<RecoverablePhoto[]> { return Promise.resolve([]); }
 
   uploadVariant(_photoId: string, variant: EncodedVariant): Promise<void> { this.uploaded.push(variant); return Promise.resolve(); }
 }
@@ -307,6 +307,32 @@ describe('ImportPipeline chunk journal and resume', () => {
     expect(snapshots.at(-1)).toMatchObject({ completedPhotos: 1, failedPhotos: 0, state: 'completed' });
     expect(api.declared).toHaveLength(1);
     expect(api.uploaded).toHaveLength(1);
+  });
+
+  it('resumes after the last upload without encoding or sending already accepted bytes', async () => {
+    const { journal, api, snapshots, pipeline, encoder } = localImport();
+    const finalize = vi.spyOn(api, 'finalizePhoto').mockRejectedValueOnce(new TypeError('Offline before finalizing'));
+    const encode = vi.spyOn(encoder, 'encode');
+    const { importId } = await pipeline.start('event-1', makeFiles(1));
+    const { id, sourceSha256, filename } = journal.chunks.get(0)!.photos[0]!;
+    vi.spyOn(api, 'getRecoverablePhotos').mockResolvedValueOnce([{
+      id, filename, keepOriginals: false, sourceSha256: sourceSha256!, missingVariants: [],
+    }]);
+    journal.files.clear();
+    await pipeline.resume(importId!);
+    expect(finalize).toHaveBeenCalledTimes(2);
+    expect(encode).toHaveBeenCalledOnce();
+    expect(api.uploaded).toHaveLength(1);
+    expect(snapshots.at(-1)).toMatchObject({ completedPhotos: 1, state: 'completed' });
+  });
+
+  it('resumes a staged replacement without resending it after the last upload', async () => {
+    const { api, snapshots, pipeline } = localImport();
+    vi.spyOn(api, 'finalizePhoto').mockRejectedValueOnce(new TypeError('Offline before finalizing'));
+    const { importId } = await pipeline.start('event-1', makeFiles(1), 'UTC', false, 'target');
+    await pipeline.resume(importId!);
+    expect(api.uploaded).toHaveLength(1);
+    expect(snapshots.at(-1)).toMatchObject({ completedPhotos: 1, state: 'completed' });
   });
 
   it('skips identical files within one selection and hashes only future imports', async () => {

@@ -1,3 +1,4 @@
+import type { RecoverablePhoto } from '../../shared/schemas';
 import { IMPORT_CHUNK_SIZE } from '../../shared/constants';
 import {
   ImageProcessingError,
@@ -340,6 +341,7 @@ export class ImportPipeline {
         const chunk = await this.options.journal.getNextUnfinishedChunk(importId);
         await this.waitForCheckpoint(signal);
         if (!chunk) break;
+        const interrupted = chunk.state === 'uploading' || chunk.state === 'failed';
         this.currentChunk = chunk.number;
         chunk.state = 'uploading';
         chunk.updatedAt = this.now().toISOString();
@@ -354,13 +356,26 @@ export class ImportPipeline {
         );
         signal.throwIfAborted();
         this.options.onChunkDeclared?.(chunk.number);
+        // A previous Worker may already have accepted the last bytes. Only
+        // retry variants D1 still needs, even if the encoder has since changed.
+        const missing = new Map<string, RecoverablePhoto['missingVariants']>();
+        if (interrupted && !job.replacementPhotoId) {
+          const recovery = await this.options.api.getRecoverablePhotos?.(job.eventId);
+          signal.throwIfAborted();
+          for (const row of recovery ?? []) {
+            if (chunk.photos.some(photo => photo.id === row.id && photo.sourceSha256 === row.sourceSha256)) {
+              missing.set(row.id, row.missingVariants);
+            }
+          }
+        }
         // Native File records are lazy. Read byte-backed files only when one
         // of the two encoders is free, never all 50 buffers up front.
         const files = chunk.sourceStorage === 'bytes' ? undefined : await this.options.journal.getFiles(
           importId,
-          chunk.photos.filter((photo) => photo.state !== 'finalized').map((photo) => photo.sourceIndex),
+          chunk.photos.filter((photo) => photo.state !== 'finalized' && missing.get(photo.id)?.length !== 0)
+            .map((photo) => photo.sourceIndex),
         );
-        const result = await this.processChunk(chunk, files, encoder, uploadLimiter, signal, job.keepOriginals === true);
+        const result = await this.processChunk(chunk, files, encoder, uploadLimiter, signal, job, interrupted, missing);
         signal.throwIfAborted();
         if (result.errors > 0) {
           chunk.state = 'failed';
@@ -395,7 +410,9 @@ export class ImportPipeline {
     encoder: ImageEncoder,
     uploadLimiter: ConcurrencyLimiter,
     signal: AbortSignal,
-    keepOriginals: boolean,
+    job: ImportJournalJob,
+    interrupted: boolean,
+    missing: Map<string, RecoverablePhoto['missingVariants']>,
   ): Promise<{ errors: number; blockingError?: ImportRequestError }> {
     const candidates = chunk.photos.filter((photo) => photo.state !== 'finalized');
     let blockingError: ImportRequestError | undefined;
@@ -403,34 +420,48 @@ export class ImportPipeline {
       if (blockingError) return false;
       try {
         await this.waitForCheckpoint(signal);
-        const sources = files ?? await this.options.journal.getFiles(chunk.importId, [photo.sourceIndex]);
-        signal.throwIfAborted();
-        const file = sources.get(photo.sourceIndex);
-        if (!file) throw new ImageProcessingError('CORRUPT_IMAGE', 'The source file is no longer available for resume.');
-        const encoded = await encoder.encode(file);
-        await this.waitForCheckpoint(signal);
-        const originals = keepOriginals ? [await originalVariant(file, photo)] : [];
-        const uploads = await Promise.allSettled(
-          [...encoded.variants, ...originals].map((variant) =>
-            uploadLimiter.run(async () => {
-              await this.waitForCheckpoint(signal);
-              return this.options.api.uploadVariant(photo.id, variant, signal);
-            }),
-          ),
-        );
-        const failures = uploads.filter((result) => result.status === 'rejected');
-        if (failures.length > 0) {
-          const storageFailure = failures.map((failure) => failure.reason as unknown).find((reason) =>
-            reason instanceof ImportRequestError && reason.code === 'STORAGE_QUOTA_EXCEEDED');
-          const resourceFailure = failures.map((failure) => failure.reason as unknown).find((reason) =>
-            reason instanceof ImportRequestError && reason.code === 'WORKER_RESOURCE_LIMIT');
-          const d1QuotaFailure = failures.map((failure) => failure.reason as unknown).find((reason) =>
-            reason instanceof ImportRequestError && reason.code === 'D1_DAILY_QUOTA_EXCEEDED');
-          const firstFailure: unknown = failures[0]?.reason;
-          throw storageFailure ?? d1QuotaFailure ?? resourceFailure ?? firstFailure;
+        const needed = missing.get(photo.id);
+        // Older journals and replacement uploads have no recovery hashes.
+        // Finalization is idempotent, so probe before transferring them again.
+        let finalized = false;
+        if (interrupted && (job.replacementPhotoId || !photo.sourceSha256)) {
+          try {
+            await this.options.api.finalizePhoto(photo.id, signal);
+            finalized = true;
+          } catch (error) {
+            if (!(error instanceof ImportRequestError && error.code === 'VARIANTS_INCOMPLETE')) throw error;
+          }
+        }
+        if (!finalized && needed?.length !== 0) {
+          const sources = files ?? await this.options.journal.getFiles(chunk.importId, [photo.sourceIndex]);
+          signal.throwIfAborted();
+          const file = sources.get(photo.sourceIndex);
+          if (!file) throw new ImageProcessingError('CORRUPT_IMAGE', 'The source file is no longer available for resume.');
+          const encoded = await encoder.encode(file);
+          await this.waitForCheckpoint(signal);
+          const originals = job.keepOriginals && (!needed || needed.includes('original')) ? [await originalVariant(file, photo)] : [];
+          const uploads = await Promise.allSettled(
+            [...encoded.variants, ...originals].filter(variant => !needed || needed.includes(variant.name)).map((variant) =>
+              uploadLimiter.run(async () => {
+                await this.waitForCheckpoint(signal);
+                return this.options.api.uploadVariant(photo.id, variant, signal);
+              }),
+            ),
+          );
+          const failures = uploads.filter((result) => result.status === 'rejected');
+          if (failures.length > 0) {
+            const storageFailure = failures.map((failure) => failure.reason as unknown).find((reason) =>
+              reason instanceof ImportRequestError && reason.code === 'STORAGE_QUOTA_EXCEEDED');
+            const resourceFailure = failures.map((failure) => failure.reason as unknown).find((reason) =>
+              reason instanceof ImportRequestError && reason.code === 'WORKER_RESOURCE_LIMIT');
+            const d1QuotaFailure = failures.map((failure) => failure.reason as unknown).find((reason) =>
+              reason instanceof ImportRequestError && reason.code === 'D1_DAILY_QUOTA_EXCEEDED');
+            const firstFailure: unknown = failures[0]?.reason;
+            throw storageFailure ?? d1QuotaFailure ?? resourceFailure ?? firstFailure;
+          }
         }
         await this.waitForCheckpoint(signal);
-        await this.options.api.finalizePhoto(photo.id, signal);
+        if (!finalized) await this.options.api.finalizePhoto(photo.id, signal);
         signal.throwIfAborted();
         if (photo.state === 'failed') this.failedPhotos = Math.max(0, this.failedPhotos - 1);
         photo.state = 'finalized';
@@ -438,7 +469,7 @@ export class ImportPipeline {
         chunk.updatedAt = this.now().toISOString();
         await this.options.journal.saveChunk(chunk, photo.sourceIndex);
         signal.throwIfAborted();
-        sources.delete(photo.sourceIndex);
+        files?.delete(photo.sourceIndex);
         this.completedPhotos += 1;
         this.emit();
         return true;
