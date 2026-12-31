@@ -44,7 +44,12 @@ try {
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.primary').click()]);
   const raw = await readFile(await download.path());
   assert.deepEqual(JSON.parse(raw.toString()).rows, data);
-  await page.locator('[name=verified]').selectOption('no');
+  await page.locator('[name=privacyStop]').selectOption('yes');
+  assert.equal(await page.locator('[name=verified]').isDisabled(), true);
+  assert.equal(await page.locator('[name=verified]').inputValue(), 'no');
+  await page.getByRole('alert').filter({ hasText: 'Stop this trial' }).waitFor();
+  assert.equal(await page.locator('[data-metric=privacyStops]').textContent(), '1');
+  assert.equal(await page.locator('[data-metric=verified] + span').textContent(), 'Review this step');
   assert.equal(await page.locator('[data-metric=verified]').textContent(), '3');
   const [picker] = await Promise.all([page.waitForEvent('filechooser'), page.getByText('Resume a study').click()]);
   await picker.setFiles({ name: 'synthetic.json', mimeType: 'application/json', buffer: raw });

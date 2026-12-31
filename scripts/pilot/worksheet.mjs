@@ -27,7 +27,7 @@ export function worksheet(model, translations) {
       root.querySelector('[role=status]').textContent = strings.invalid;
       return;
     }
-    const value = { format: 'cadrora-pilot-1', rows };
+    const value = { format: 'cadrora-pilot-2', rows };
     const blob = new Blob([JSON.stringify(value, null, 2) + '\n'], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = create(root, 'a');
@@ -45,8 +45,9 @@ export function worksheet(model, translations) {
     try {
       if (source.size > 32_768) throw new Error();
       const data = JSON.parse(await source.text());
-      if (data?.format !== 'cadrora-pilot-1' || !model.accept(data.rows)) throw new Error();
-      rows = data.rows;
+      const restored = model.restore(data);
+      if (!restored) throw new Error();
+      rows = restored;
       selected = Math.max(0, rows.findIndex((row) => !model.complete(row)));
       render();
       root.querySelector('[role=status]').textContent = strings.loaded;
@@ -87,6 +88,8 @@ export function worksheet(model, translations) {
       return tab;
     });
     const title = create(work, 'h2', t.studio + ' ' + letters[selected]);
+    const warning = create(work, 'p', '', 'review');
+    warning.setAttribute('role', 'alert');
     const summary = create(container, 'aside');
     const update = () => {
       rows.forEach((row, index) => {
@@ -95,6 +98,12 @@ export function worksheet(model, translations) {
         tabs[index].setAttribute('aria-label', t.studio + ' ' + letters[index] + ' · ' + (done ? t.done : t.empty));
       });
       title.textContent = t.studio + ' ' + letters[selected] + (model.complete(rows[selected]) ? ' · ' + t.done : '');
+      const stopped = rows[selected].privacyStop === 'yes';
+      const link = work.querySelector('[name=verified]');
+      link.disabled = stopped;
+      link.value = rows[selected].verified;
+      warning.textContent = stopped ? t.stopMessage : '';
+      warning.hidden = !stopped;
       summary.replaceChildren();
       const value = model.count(rows);
       create(summary, 'h2', t.result);
@@ -106,6 +115,7 @@ export function worksheet(model, translations) {
         const number = value[metric] === null ? '—' : value[metric] + (time ? ' s' : '');
         const display = create(group, 'dd', metric === 'completed' ? number + ' / 5' :
           value.completed === 0 ? '—' : number);
+        if (metric === 'privacyStops' && value.privacyStops) display.textContent = String(value.privacyStops);
         display.dataset.metric = metric;
         if (metric === 'recall' || metric === 'verified') {
           const result = metric === 'recall' ? value.comprehension : value.autonomy;
@@ -139,9 +149,19 @@ export function worksheet(model, translations) {
         input.value = rows[selected][key];
         input.addEventListener('input', () => {
           rows[selected][key] = input.value;
+          if (key === 'privacyStop') {
+            rows[selected].verified = input.value === 'yes' ? 'no' : '';
+            if (input.value === 'yes') {
+              for (const field of ['configured', 'ownerChoices', 'fourth', 'withdrawn']) {
+                const control = work.querySelector('[name=' + field + ']');
+                if (!control.value) control.value = rows[selected][field] = 'unobserved';
+              }
+            }
+          }
           input.setAttribute('aria-invalid', String(numeric && !!input.value && (!input.validity.valid || !/^(0|[1-9]\d*)$/u.test(input.value))));
           root.querySelector('[role=status]').textContent = '';
           update();
+          if (key === 'privacyStop' && input.value === 'yes') warning.scrollIntoView({ block: 'center' });
         });
       }
     }

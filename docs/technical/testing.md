@@ -39,7 +39,7 @@ Use Node and dependencies from the release, then install Chromium with `npm run 
 | `npm run test:owner` | Cover and unsaved title, two real ZIP downloads with 100 and 1 entries, cancellation, replacement retry after a 503 |
 | `npm run test:selection` | Two guests, conflicting writes, 12 choices, notes, versioned submissions and exact downloads |
 | `npm run test:backup` | Independent photo and public settings saves with both introduction translations still unsaved, portfolio draft and photo, portable archive, separate restart, new grants, media equality, excluded data, corruption detection |
-| `npm run pilot:local -- --slot A --lang fr --check` | Headless readiness check for a supervised workspace, with separate logins and two decodable test images |
+| `npm run pilot:local -- --slot A --lang fr --check` | Headless readiness check for a supervised workspace, with one owner, two guest sessions and five decodable test images |
 | `npm run test:pilot` | Offline worksheet and the [five technical rehearsals](../pilot.md) |
 | `npm run test:volume` | 50, 200 and 2,000 generated 640 × 480 images, periodic reads, completion, publication, sampled page JS heap and final SQL cost |
 
