@@ -32,7 +32,10 @@ function mount(selected: number, board = open) {
   const writes: unknown[] = [];
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     if (url.endsWith('/selection')) {
-      if (init?.method === 'PUT') writes.push(JSON.parse(String(init.body)) as unknown);
+      if (init?.method === 'PUT') {
+        if (typeof init.body !== 'string') throw new Error('Expected a JSON request body');
+        writes.push(JSON.parse(init.body) as unknown);
+      }
       return Promise.resolve(Response.json(board));
     }
     if (url.endsWith('/galleries/test')) return Promise.resolve(Response.json({ ...gallery, retouchSelectionCount: selected }));
