@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,6 +8,7 @@ import { readDeployments, validateDeployment, workflowFile } from './deploymentC
 import { validateSavedCredentials } from './instancePreflight.mjs';
 import { assertSiteTarget } from '../instances/instanceConfig.mjs';
 import { listSiteProfiles, loadSiteProfile } from '../sites/loadProfile.mjs';
+import { planSecrets, writeSecrets } from './githubSecrets.mjs';
 import { gitReview, publicationScope } from './gitPublication.mjs';
 import { githubFailure } from './githubDiagnostics.mjs';
 
@@ -37,6 +38,20 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
   const statePath = join(directory, 'github-state.json');
   const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')) : {};
   const save = () => writePublicJson(statePath, state);
+  function complete(step) {
+    state.completed ??= [];
+    if (!state.completed.includes(step)) state.completed.push(step);
+    save();
+  }
+  function inventory(path, key) {
+    const result = api(path + '/' + key + '?per_page=100');
+    const items = result?.[key];
+    if (!Array.isArray(items) || (result.total_count !== undefined && result.total_count !== items.length)
+      || items.some((item) => typeof item?.name !== 'string') || new Set(items.map((item) => item.name)).size !== items.length) {
+      throw new Error('githubSettingsUnverified');
+    }
+    return items;
+  }
   function command(executable, args, input, failure = 'githubCommandFailed') {
     const result = run(executable, args, { root, input });
     if (result.code !== 0) {
@@ -122,8 +137,11 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
   function settings(config) {
     config = validateDeployment(config);
     if (state.identity !== JSON.stringify(config)) throw new Error('githubTargetChanged');
-    const { signature } = credentialSettings(config);
-    return { changed: signature !== state.secretSignature || Boolean(state.refreshRequired) };
+    const credentials = credentialSettings(config);
+    const path = 'repos/' + config.repository + '/environments/' + config.environment;
+    const plan = planSecrets(state, credentials, inventory(path, 'secrets'));
+    if (state.fingerprints) save();
+    return { changed: credentials.signature !== state.secretSignature || Boolean(state.refreshRequired), keys: plan.changed };
   }
   function checkPolicy(base, environmentPath, config, policy) {
     if (policy === null) return; // GitHub explicitly allows all branches.
@@ -146,8 +164,9 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     const environmentPath = `${base}/environments/${config.environment}`;
     const existing = api(environmentPath, 'GET', undefined, true);
     if (existing) checkPolicy(base, environmentPath, config, existing.deployment_branch_policy);
-    const variables = existing ? api(`${environmentPath}/variables?per_page=100`).variables : [];
-    const secretList = existing ? api(`${environmentPath}/secrets?per_page=100`).secrets : [];
+    const variables = existing ? inventory(environmentPath, 'variables') : [];
+    const read = () => inventory(environmentPath, 'secrets');
+    const secretList = existing ? read() : [];
     const oldVariables = Object.fromEntries(variables.map((item) => [item.name, item.value]));
     const desired = desiredVariables(config);
     for (const key of ['CADRORA_SITE', 'CADRORA_INSTANCE', 'CADRORA_HOSTNAME', 'CLOUDFLARE_ACCOUNT_ID']) {
@@ -159,38 +178,46 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
       if (secretList.some((item) => ['ADMIN_SECRET_HASH', 'AUTH_PEPPER'].includes(item.name))) throw new Error('githubCredentialsMissing');
       command(process.execPath, ['scripts/setup/adminCredentials.mjs', '--output', credentialsPath]);
     }
-    const { secrets, signature } = credentialSettings(config);
-    // Read-only secret metadata is all GitHub exposes. Never fetch or print values.
-    const secretDates = Object.fromEntries(secretList.filter((item) => Object.hasOwn(secrets, item.name)).sort((a, b) => a.name.localeCompare(b.name)).map((item) => [item.name, item.updated_at]));
-    if (state.secretSignature === signature && state.configuringSignature !== signature && state.secretDates
-      && JSON.stringify(state.secretDates) !== JSON.stringify(secretDates)) throw new Error('githubSecretsChanged');
+    const credentials = credentialSettings(config);
+    const { signature } = credentials;
+    planSecrets(state, credentials, secretList);
+    const permissions = api(base + '/actions/permissions');
+    if (typeof permissions?.enabled !== 'boolean') throw new Error('githubPermissions');
     if (!existing) {
       const policy = { protected_branches: false, custom_branch_policies: true };
       api(environmentPath, 'PUT', { deployment_branch_policy: policy });
       api(environmentPath + '/deployment-branch-policies', 'POST', { name: config.branch, type: 'branch' });
       checkPolicy(base, environmentPath, config, policy);
+      complete('environment/' + config.environment);
     }
     // Persist intent before the first variable/secret write. A restart after
     // partial configuration still knows that a new publication is required.
     if (state.pushedCommit && state.secretSignature !== signature) state.refreshRequired = true;
     state.configuringSignature = signature; save();
     for (const [name, value] of Object.entries(desired)) {
-      if (oldVariables[name] !== value) gh('variable', 'set', name, '--repo', config.repository, '--env', config.environment, '--body', value);
+      if (oldVariables[name] !== value) {
+        gh('variable', 'set', name, '--repo', config.repository, '--env', config.environment, '--body', value);
+        complete('variable/' + name);
+      }
     }
-    if (state.secretSignature !== signature || Object.keys(secrets).some((name) => !secretDates[name])) {
-      for (const [name, value] of Object.entries(secrets)) command(ghPath, ['secret', 'set', name, '--repo', config.repository, '--env', config.environment], value);
+    writeSecrets({ state, credentials, list: secretList, read, save, complete,
+      write: (name, value) => command(ghPath, ['secret', 'set', name, '--repo', config.repository, '--env', config.environment], value) });
+    const checkedVariables = inventory(environmentPath, 'variables');
+    if (Object.entries(desired).some(([name, value]) => !checkedVariables.some((item) => item.name === name && item.value === value))) {
+      throw new Error('githubSettingsUnverified');
     }
-    const checkedVariables = api(`${environmentPath}/variables?per_page=100`).variables;
-    const checkedSecrets = api(`${environmentPath}/secrets?per_page=100`).secrets;
-    if (Object.entries(desired).some(([name, value]) => !checkedVariables.some((item) => item.name === name && item.value === value))
-      || Object.keys(secrets).some((name) => !checkedSecrets.some((item) => item.name === name))) throw new Error('githubSettingsUnverified');
     state.secretSignature = signature;
-    state.secretDates = Object.fromEntries(checkedSecrets.filter((item) => Object.hasOwn(secrets, item.name)).sort((a, b) => a.name.localeCompare(b.name)).map((item) => [item.name, item.updated_at]));
     delete state.configuringSignature;
     save();
-    const permissions = api(`${base}/actions/permissions`);
-    if (!permissions.enabled) api(`${base}/actions/permissions`, 'PUT', { enabled: true });
-    gh('variable', 'set', 'CADRORA_DEPLOY_ENABLED', '--repo', config.repository, '--body', 'true');
+    if (!permissions.enabled) {
+      api(base + '/actions/permissions', 'PUT', { enabled: true });
+      complete('actions');
+    }
+    if (!state.deployEnabled) {
+      gh('variable', 'set', 'CADRORA_DEPLOY_ENABLED', '--repo', config.repository, '--body', 'true');
+      state.deployEnabled = true;
+      complete('variable/CADRORA_DEPLOY_ENABLED');
+    }
     return { configured: true };
   }
   function remoteHead(config) {
@@ -254,44 +281,94 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     state.pushedCommit = state.commit; save();
     return status(config, !state.pushExpected);
   }
-  function status(config, dispatch = false) {
+  function dispatch(config, head) {
+    if (remoteHead(config) !== head) throw new Error('githubRemoteChanged');
+    // Persist the request before POST. If the response is lost, reconcile
+    // this exact request on later reads instead of submitting a second run.
+    clearRerun();
+    delete state.runId;
+    state.commit = head;
+    state.pushedCommit = head;
+    state.dispatchId = randomUUID();
+    state.dispatchRequested = true;
+    state.dispatchAt = now();
+    state.dispatchSignature = state.secretSignature;
+    save();
+    try {
+      api('repos/' + config.repository + '/actions/workflows/' + workflowFile + '/dispatches', 'POST',
+        { ref: config.branch, inputs: { environment: config.environment, request_id: state.dispatchId } });
+    } catch (error) {
+      if (error.requestRejected) {
+        state.dispatchRequested = false;
+        state.dispatchAt = 0;
+        save();
+      }
+      throw error;
+    }
+  }
+  function status(config, submit = false) {
     config = validateDeployment(config);
     if (state.identity !== JSON.stringify(config)) throw new Error('githubTargetChanged');
     if (!state.commit) throw new Error('githubCommitMissing');
-    const base = `repos/${config.repository}/actions`;
-    if (!state.runId) {
-      const runs = api(`${base}/workflows/${workflowFile}/runs?head_sha=${state.commit}&branch=${encodeURIComponent(config.branch)}&per_page=100`).workflow_runs;
-      const matching = runs.filter((item) => item.head_sha === state.commit && item.head_branch === config.branch && ['push', 'workflow_dispatch'].includes(item.event));
-      const selected = matching.find((item) => item.status !== 'completed') || matching.find((item) => item.conclusion === 'success') || matching[0];
-      if (selected) { state.runId = selected.id; save(); }
-      else if (dispatch && !state.dispatchRequested) {
-        // Save before sending: a timeout must not automatically submit twice.
-        state.dispatchRequested = true; save();
-        api(`${base}/workflows/${workflowFile}/dispatches`, 'POST', { ref: config.branch, inputs: { environment: config.environment } });
+    const base = 'repos/' + config.repository + '/actions';
+    const actions = 'https://github.com/' + config.repository + '/actions';
+    const details = (run) => {
+      if (!run || run.head_sha !== state.commit || run.head_branch !== config.branch || !Number.isSafeInteger(run.id)) return;
+      if (state.dispatchId) {
+        if (run.event !== 'workflow_dispatch' || run.display_title !== 'Cadrora / ' + config.environment + ' / ' + state.dispatchId) return;
+      } else if (run.event !== 'push' && !(state.dispatchRequested && run.event === 'workflow_dispatch')) return;
+      const jobs = api(base + '/runs/' + run.id + '/jobs?per_page=100').jobs;
+      const publications = jobs.filter((job) => /(?:^|\/ )Publication \/ /u.test(job.name));
+      const selected = publications.find((job) => job.name.endsWith('Publication / ' + config.environment));
+      if (!selected && (publications.length || (run.event === 'workflow_dispatch' && !state.dispatchId))) return;
+      if (!selected && run.status === 'completed' && run.conclusion === 'success') return;
+      return { run, selected };
+    };
+    if (submit && !state.runId && !state.dispatchRequested) dispatch(config, state.commit);
+    let match;
+    if (state.runId) {
+      if (!Number.isSafeInteger(state.runId)) throw new Error('githubRunInvalid');
+      const result = api(base + '/runs/' + state.runId, 'GET', undefined, true);
+      if (!result) return { status: 'completed', conclusion: 'expired', commit: state.commit, url: actions };
+      if (result.id === state.runId) match = details(result);
+      if (!match) { delete state.runId; clearRerun(); save(); }
+    }
+    if (!match) {
+      const query = new URLSearchParams({ head_sha: state.commit, branch: config.branch, per_page: '100' });
+      const runs = api(base + '/workflows/' + workflowFile + '/runs?' + query).workflow_runs;
+      for (const run of runs) {
+        match = details(run);
+        if (match) break;
+      }
+      if (match) {
+        state.runId = match.run.id;
+        if (state.dispatchId && state.dispatchSignature === state.secretSignature) state.refreshRequired = false;
+        save();
       }
     }
-    if (!state.runId) return { status: 'queued', commit: state.commit, url: `https://github.com/${config.repository}/actions` };
-    if (!Number.isSafeInteger(state.runId)) throw new Error('githubRunInvalid');
-    const result = api(`${base}/runs/${state.runId}`);
-    if (result.head_sha !== state.commit || result.head_branch !== config.branch) throw new Error('githubRunInvalid');
+    if (!match) {
+      const expired = state.dispatchId && (!state.dispatchRequested || now() - state.dispatchAt > 120_000);
+      return { status: expired ? 'completed' : 'queued', conclusion: expired ? 'rerun-unconfirmed' : '',
+        commit: state.commit, url: actions };
+    }
+    const { run: result, selected } = match;
     if (state.expectedRunAttempt && result.run_attempt < state.expectedRunAttempt) {
       const waiting = now() - (state.rerunRequestedAt ?? 0) < 120_000 || result.status !== 'completed';
       return { status: waiting ? 'queued' : 'completed', conclusion: waiting ? '' : 'rerun-unconfirmed',
         runAttempt: result.run_attempt, commit: state.commit, runId: state.runId,
-        url: `https://github.com/${config.repository}/actions/runs/${state.runId}` };
+        url: actions + '/runs/' + state.runId };
     }
     if (state.expectedRunAttempt && result.run_attempt >= state.expectedRunAttempt) {
       if (state.rerunSignature === state.secretSignature) state.refreshRequired = false;
       clearRerun(); save();
     }
-    if (result.status === 'completed' && result.conclusion === 'success') {
-      const jobs = api(`${base}/runs/${state.runId}/jobs?per_page=100`).jobs;
-      if (!jobs.some((job) => job.name.endsWith(`/ ${config.environment}`) && job.conclusion === 'success'
-        && job.steps.some((step) => step.name === 'Publish the selected site' && step.conclusion === 'success'))) throw new Error('githubRunInvalid');
+    if (result.status === 'completed' && result.conclusion === 'success'
+      && (selected?.conclusion !== 'success' || !selected.steps?.some((step) => step.name === 'Publish the selected site' && step.conclusion === 'success'))) {
+      throw new Error('githubRunInvalid');
     }
     return { status: result.status, conclusion: result.conclusion ?? '', runId: state.runId, commit: state.commit,
-      runAttempt: result.run_attempt,
-      url: `https://github.com/${config.repository}/actions/runs/${state.runId}` };
+      runAttempt: result.run_attempt, createdAt: result.created_at,
+      url: actions + '/runs/' + state.runId };
   }
   function clearRerun() {
     for (const key of ['expectedRunAttempt', 'rerunRequestedAt', 'rerunSignature', 'rerunKind']) delete state[key];
@@ -315,16 +392,23 @@ export function createGitHubSetup({ root, directory, run = nativeRunner, env = p
     config = validateDeployment(config);
     const current = status(config);
     if (current.status !== 'completed') return current;
-    if (remoteHead(config) !== state.commit) throw new Error('githubRemoteChanged');
+    const plan = review(config, bind(config));
     configure(config);
-    return requestRerun(config, current, 'all');
+    dispatch(config, plan.head);
+    return status(config);
   }
   function retry(config) {
+    config = validateDeployment(config);
     const current = status(config);
-    if (current.status === 'completed' && current.conclusion !== 'success') {
-      return requestRerun(config, current, state.refreshRequired || state.rerunKind === 'all' ? 'all' : 'failed');
+    if (current.status === 'completed' && current.conclusion === 'success') return current;
+    if (current.status !== 'completed' && (state.runId || state.dispatchRequested)) return current;
+    const plan = review(config, bind(config));
+    if (!current.runId || current.commit !== plan.head || state.refreshRequired
+      || now() - Date.parse(current.createdAt) >= 30 * 86400_000) {
+      dispatch(config, plan.head);
+      return status(config);
     }
-    if (!state.runId) { state.dispatchRequested = false; save(); return status(config, true); }
+    if (current.status === 'completed') return requestRerun(config, current, 'failed');
     return current;
   }
   return { inspect, prepare, configure, publish, status, retry, settings, refresh };

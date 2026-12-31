@@ -198,6 +198,10 @@ function Invoke-SetupGitHubPublication {
         if (-not $run) {
             $prepared = Invoke-SetupGitHubHelper $Root $Node 'prepare' $config
             Write-SetupBlock ((Get-SetupText 'githubSummary') -f $config.repository, $config.branch, $config.profile, $Hostname, $config.environment)
+            if ($prepared.ContainsKey('completed') -and @($prepared.completed).Count -gt 0) {
+                Write-SetupText (Get-SetupText 'githubCompleted')
+                foreach ($step in $prepared.completed) { Write-SetupText $step }
+            }
             foreach ($file in $prepared.files) { Write-SetupText $file }
             $approval = Read-SetupPrompt (Get-SetupText 'githubConfirm') -Default 'PUBLISH' -DefaultLabel (Get-SetupText 'githubPublishDefault')
             if ($approval -ne 'PUBLISH') { Write-SetupText (Get-SetupText 'paused'); return $false }

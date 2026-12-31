@@ -140,11 +140,19 @@ a backup; ambiguous replacement failures
 stop without overwriting the saved document. The checkout-wide setup lock prevents
 two assistants from sharing build/dependency files simultaneously.
 
-Replacing a saved Cloudflare or Turnstile key after the first push is detected on
-resume. Once the current run has finished, the assistant asks before synchronizing
-the keys and republishing the recorded commit; Enter approves and STOP postpones.
-The administrator password is preserved. A branch that has advanced is refused
-before refreshing the keys. Interrupted configuration retains its pending state.
+For a Cloudflare token replacement, synchronize the checked-out branch with
+GitHub, then run the wizard with `-ReplaceToken`. On a legacy installation,
+run once with the original settings first to record per-key fingerprints.
+After the current run finishes, the assistant checks each local key separately
+against its saved fingerprint and each GitHub timestamp against its receipt.
+A token change sends only that token. A concurrent change, missing secret,
+unconfirmed write or administrator credential change needs an owner review.
+
+Each successful write gets its own checkpoint. An approved update starts a
+fresh workflow for the selected environment at the current synchronized
+commit. This also works after the original run expires. Keep the branch still
+during publication. Every request has a unique identifier so two studios
+publishing the same commit can be tracked independently.
 
 A refused GitHub rerun remains retryable. After an ambiguous network/server failure,
 the assistant checks for the next run attempt for up to two minutes before offering

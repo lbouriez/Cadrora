@@ -48,3 +48,18 @@ original credentials allow reuse before the Worker exists. An unidentifiable
 partial deployment requires manual investigation. Never automatically adopt
 or delete residues. The inspection command rebuilds a local backup config
 from verified attached instances and never generates credentials.
+
+## GitHub authorization and recovery
+
+Review the branch tip, exact added, modified and deleted paths and the
+approval fingerprint before any GitHub mutation. Review the committed tree
+before pushing. Never add a branch to an existing environment. Compare
+individual local secret fingerprints with GitHub update timestamps and
+checkpoint each confirmed write. GitHub exposes metadata only. A concurrent
+change within the same timestamp resolution cannot be distinguished and a
+lost write receipt requires review whenever the timestamp changes.
+
+Use a fresh dispatch for an approved key update on the current synchronized
+commit. Persist a unique request ID before posting. Correlate the run,
+environment and matching publication job instead of assuming a SHA identifies
+one site. The workflow still refuses obsolete commits at publication time.

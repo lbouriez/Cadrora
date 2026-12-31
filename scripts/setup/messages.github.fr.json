@@ -44,7 +44,7 @@
   "githubPublishDefault": "Publier le site",
   "githubToolStatus": "{0} : {1}",
   "githubDeploymentChanged": "La version publiée sur Cloudflare a changé depuis cette installation. Vérifiez la dernière publication dans GitHub Actions avant de reprendre. Aucun nouveau déploiement ne sera lancé automatiquement.",
-  "githubKeysChanged": "METTRE À JOUR LES CLÉS DE PUBLICATION\nLes clés actuelles ne sont pas encore associées à une publication confirmée. Je vais les synchroniser avec GitHub puis republier le commit enregistré. Votre mot de passe administrateur reste le même. Si une publication est encore en cours, j'attendrai sa fin.",
+  "githubKeysChanged": "METTRE À JOUR LES CLÉS DE PUBLICATION\nSeules les clés de publication modifiées seront envoyées. Je vérifierai les dates de chaque clé, puis publierai la version actuelle de cette branche pour ce site. Le mot de passe administrateur reste inchangé.",
   "githubKeysConfirm": "Mettre à jour les clés et republier ? Entrée pour continuer, STOP pour reprendre plus tard.",
   "githubRerunUnconfirmed": "GitHub n'a pas confirmé le démarrage de la relance. Vous pouvez vérifier à nouveau, ouvrir GitHub ou choisir explicitement Relancer. Aucun nouvel essai ne démarre tout seul.",
   "githubAuthentication": "GitHub ne reconnaît plus votre connexion. Reconnectez GitHub CLI avec gh auth login, puis reprenez avec le même nom.",
@@ -53,5 +53,8 @@
   "githubProviderUnavailable": "GitHub rencontre un problème temporaire. Patientez puis reprenez ; ne recréez pas vos clés pour cette erreur.",
   "githubGitConflict": "La branche contient un conflit ou GitHub a avancé. Synchronisez votre copie sans perdre vos modifications, puis reprenez. Aucun push forcé n'a été effectué.",
   "githubRequestInvalid": "GitHub a refusé les paramètres de cette opération. Consultez le journal indiqué et vérifiez les règles de votre dépôt avant de reprendre.",
-  "githubToolMissing": "Un outil nécessaire est introuvable. Relancez l'assistant pour vérifier Git, GitHub CLI et Node.js."
+  "githubToolMissing": "Un outil nécessaire est introuvable. Relancez l'assistant pour vérifier Git, GitHub CLI et Node.js.",
+  "githubLegacyKeys": "Ancien fichier de suivi. Relancez l’assistant une fois avec les valeurs d’origine pour enregistrer les empreintes de chaque clé, puis remplacez le jeton. Si ces valeurs manquent, faites contrôler les clés GitHub séparément.",
+  "githubAdminChanged": "Les identifiants d’administration locaux ont changé. Restaurez le fichier d’origine. La rotation des clés de publication ne remplace jamais le mot de passe ni la clé de vérification.",
+  "githubCompleted": "Opérations déjà enregistrées dans GitHub"
 }
