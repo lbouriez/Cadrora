@@ -48,6 +48,7 @@ describe.skipIf(process.platform !== 'linux')('Ubuntu workflow shell commands', 
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout.trim().split('\n')).toEqual([
       'playwright', 'test', 'performance-site-profile', 'request-policy-site-profile', 'service-loading-site-profile', 'contact-site-profile',
+      'masthead-site-profile',
       ...(site === 'studio' ? ['selected-site-profile', 'editorial-site-profile', 'studio-site-profile',
         'service-photo-site-profile', 'session-pricing-site-profile', 'session-details-site-profile']
         : ['public-website', 'public-quality', 'editorial-site-profile', 'showcase-copy-site-profile', 'import-journal-storage']),

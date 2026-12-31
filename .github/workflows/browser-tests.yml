@@ -34,7 +34,7 @@ jobs:
       - name: Check public documents, consent and owner settings on desktop and mobile
         shell: bash
         run: |
-          specs=(performance-site-profile request-policy-site-profile service-loading-site-profile contact-site-profile)
+          specs=(performance-site-profile request-policy-site-profile service-loading-site-profile contact-site-profile masthead-site-profile)
           if [ "$CADRORA_SITE" = "cadrora" ]; then
             specs+=(public-website public-quality editorial-site-profile showcase-copy-site-profile import-journal-storage)
           else
