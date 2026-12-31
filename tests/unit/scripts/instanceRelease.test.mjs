@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { renderSite } from '../../fixtures/instances/renderedSite.mjs';
+import { copyStudio, renderSite } from '../../fixtures/instances/renderedSite.mjs';
 import { createStudioProfile } from '../../../scripts/setup/siteProfile.mjs';
 
 const folders = [];
@@ -14,7 +14,8 @@ function publish(scenario, change) {
   folders.push(root);
   for (const path of ['scripts/instances', 'scripts/config', 'scripts/release', 'scripts/models/manifest.json',
     'scripts/sites', 'scripts/setup/instancePreflight.mjs', 'src/shared/i18n/studioMetadata.json',
-    'sites/studio', 'wrangler.jsonc']) cpSync(path, join(root, path), { recursive: true });
+    'src/shared/brand-photo-dimensions.json', 'wrangler.jsonc']) cpSync(path, join(root, path), { recursive: true });
+  copyStudio(root);
   for (const path of ['dist/client', 'dist/cadrora', 'node_modules/wrangler/bin']) mkdirSync(join(root, path), { recursive: true });
   const write = (path, value) => writeFileSync(join(root, path), value);
   if (scenario === 'missing-seed') rmSync(join(root, 'sites/studio/initial-settings.sql'));
@@ -27,6 +28,7 @@ function publish(scenario, change) {
 
   write('dist/cadrora/index.js', 'export default {}');
   const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
+  config.vars.SITE_HERO_IMAGE_URL = JSON.parse(readFileSync(join(root, 'sites/studio/profile.json'), 'utf8')).heroImageUrl;
   write('dist/cadrora/wrangler.json', JSON.stringify({ ...config, main: 'index.js', no_bundle: true,
     assets: { ...config.assets, directory: '../client' } }));
   const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: tmpdir(), TMP: tmpdir(),

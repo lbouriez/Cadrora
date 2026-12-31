@@ -464,7 +464,8 @@ if (import.meta.main) {
         : ['prepare', 'configure', 'publish', 'status', 'retry', 'settings', 'refresh'].includes(action) ? service[action](request) : (() => { throw new Error('githubConfigInvalid'); })();
     writePublicJson(resultPath, { ok: true, value });
   } catch (error) {
-    const key = /^(?:github|profile)[A-Za-z]+$/u.test(error.message ?? '') ? error.message : 'githubCommandFailed';
+    const key = /^(?:github|profile)[A-Za-z]+$/u.test(error.message ?? '') ? error.message
+      : error.message?.includes('site profile') ? 'profileMetadataInvalid' : 'githubCommandFailed';
     writePublicJson(resultPath, { ok: false, error: key, ...(error.logPath ? { logPath: error.logPath } : {}) });
     process.exitCode = 1;
   }

@@ -1,9 +1,10 @@
 import { createHmac } from 'node:crypto';
-import { cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pendingIdentity, readInitialSettings } from '../../../scripts/instances/instanceConfig.mjs';
+import { copyStudio } from '../../fixtures/instances/renderedSite.mjs';
 import { createStudioProfile } from '../../../scripts/setup/siteProfile.mjs';
 import { checkInstallation, validateSavedCredentials } from '../../../scripts/setup/instancePreflight.mjs';
 
@@ -59,7 +60,7 @@ describe('guided installation preflight', () => {
   });
   it.each(['profile', 'credentials'])('rejects a changed pending %s before the wizard contacts Cloudflare', async (change) => {
     const folder = workspace();
-    cpSync('sites/studio', join(folder, 'sites/studio'), { recursive: true });
+    copyStudio(folder);
     const site = createStudioProfile(folder, { id: 'nova', language: 'en', name: 'Nova Studio' });
     const directory = join(folder, '.artifacts/instances/example');
     const resourceId = 'a'.repeat(64);

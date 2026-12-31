@@ -10,7 +10,17 @@ export function assertSiteDocument(html, release, language = release.language, s
     const matches = [...head.matchAll(pattern)];
     return matches.length === 1 && matches[0][1] === value;
   };
-  if (root?.[1] !== language || root?.[2] !== release.profile
+  const shareImage = 'https://' + release.hostname + release.shareImage;
+  if (!single(/<meta name="theme-color" content="([^"]+)"/gu, release.themeColor)
+    || (release.icon ? !single(/<link rel="icon" href="([^"]+)"/gu, release.icon) : head.includes('<link rel="icon"'))
+    || !single(/<meta property="og:image" content="([^"]+)"/gu, shareImage)
+    || !single(/<meta name="twitter:image" content="([^"]+)"/gu, shareImage)) {
+    throw new Error('Release HTML changed or does not match the profile theme, icon and share image.');
+  }
+  const organization = /<script id="site-organization" type="application\/ld\+json">([^<]+)<\/script>/u.exec(head);
+  const brand = organization && JSON.parse(organization[1]);
+  if (brand?.name !== release.siteName || brand?.url !== 'https://' + release.hostname || brand?.image !== shareImage
+    || root?.[1] !== language || root?.[2] !== release.profile
     || !single(/<link rel="canonical" href="([^"]+)"/gu, expected)
     || !single(/<meta property="og:url" content="([^"]+)"/gu, expected)) {
     throw new Error('Release HTML changed or does not match the selected profile, language and origin.');

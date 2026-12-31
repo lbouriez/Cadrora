@@ -172,7 +172,7 @@ try {
     // A marker copied to another directory cannot redirect publication.
     // Check the actual config immediately before each Wrangler invocation.
     if (!lstatSync(configPath).isFile() || readFileSync(configPath, 'utf8') !== serializeConfig()
-      || realpathSync(resolve(realpathSync(instanceDirectory), config.assets.directory)) !== realpathSync(join(workspace, 'dist/client'))) {
+      || realpathSync(resolve(realpathSync(instanceDirectory), config.assets.directory)) !== join(realpathSync(workspace), 'dist/client')) {
       throw new Error('The verified Wrangler configuration or static assets directory changed.');
     }
     wrangler([...args, '--config', configPath, '--env=']);

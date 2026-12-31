@@ -4,7 +4,8 @@ import { appendFile, lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/
 import { join } from 'node:path';
 import { buildEnvironment } from '../release/buildEnvironment.mjs';
 import { featureFlagVars } from '../config/featureFlags.mjs';
-import { loadSiteProfile, profileWorkerVars } from '../sites/loadProfile.mjs';
+import { checkCompiledAssets } from '../sites/profileAssets.mjs';
+import { buildMetadata, loadSiteProfile, profileWorkerVars } from '../sites/loadProfile.mjs';
 import { assertSiteDocument, siteDocuments } from './siteDocument.mjs';
 import { parseInstanceArguments } from './instanceConfig.mjs';
 
@@ -69,9 +70,12 @@ function buildId(root, environment) {
 
 async function describe(root, target, site, faces, environment) {
   if (target.profile !== undefined && target.profile !== site.id) throw new Error('Wrong release profile for this target.');
+  checkCompiledAssets(site, join(root, 'dist/client'));
   const release = {
     schemaVersion: 2, hostname: target.hostname, instance: target.instance, profile: site.id,
-    language: site.defaultLanguage ?? 'fr', faces, ...buildId(root, environment),
+    siteName: site.name, language: site.defaultLanguage ?? 'fr', heroImageUrl: site.heroImageUrl, icon: site.document.icon ?? null,
+    themeColor: site.document.themeColor, shareImage: buildMetadata(site, target.hostname).shareImage,
+    faces, ...buildId(root, environment),
   };
   release.digest = await treeDigest(root, release);
   return { ...release, id: hash(JSON.stringify(release)).slice(0, 32) };
@@ -87,6 +91,10 @@ export async function prepareArtifact(root, target, site, faces, environment = p
   const config = JSON.parse(await readFile(path, 'utf8'));
   if (config.main !== 'index.js' || config.no_bundle !== true || config.assets?.directory !== '../client') {
     throw new Error('The Vite Worker output format changed. Review the deployment configuration.');
+  }
+  if (config.vars?.SITE_HERO_IMAGE_URL !== site.heroImageUrl
+    || (config.vars.CADRORA_SITE_ID !== undefined && config.vars.CADRORA_SITE_ID !== site.id)) {
+    throw new Error('The compiled Worker belongs to a different site profile or Home photo.');
   }
   // Vite preview and production must use the same public profile and flags.
   config.vars = featureFlagVars({ ...config.vars, ...profileWorkerVars(site),

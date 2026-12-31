@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 
+import { copyStudio } from '../../fixtures/instances/renderedSite.mjs';
 import { createStudioProfile } from '../../../scripts/setup/siteProfile.mjs';
 import { buildMetadata, loadSiteProfile } from '../../../scripts/sites/loadProfile.mjs';
 
@@ -13,7 +14,7 @@ describe('studio documents before JavaScript', () => {
     const cwd = mkdtempSync(join(tmpdir(), 'studio-build-'));
     try {
       const name = 'Studio $& <Lumen> & Co.';
-      cpSync('sites/studio', join(cwd, 'sites/studio'), { recursive: true });
+      copyStudio(cwd);
       const profile = createStudioProfile(cwd, { id: 'lumen', name, language: 'en' });
       const metadata = buildMetadata(profile, 'photos.example.test');
       const output = join(cwd, 'dist/client');

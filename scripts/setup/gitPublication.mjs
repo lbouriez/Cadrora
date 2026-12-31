@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { staticProfileImages } from '../sites/profileAssets.mjs';
 import { loadSiteProfile } from '../sites/loadProfile.mjs';
 import { profileFiles } from './siteProfile.mjs';
 
@@ -67,6 +68,7 @@ export function publicationTree(root, directory, git, withIndex, scope, config, 
   const profile = loadSiteProfile(config.profile, root);
   const required = [scope[0], ...profileEntries.map((file) => scope[1] + '/' + file),
     ...(profile.document.fonts ?? []).map((url) => url.slice(1))];
+  required.push(...staticProfileImages(profile).map((url) => 'public' + url));
   if (profile.deployment?.initialSettingsSql) required.push(profile.deployment.initialSettingsSql);
 
   let tree;

@@ -1,8 +1,35 @@
 import { expect, test } from '@playwright/test';
-import { loadSiteProfile } from '../../scripts/sites/loadProfile.mjs';
+import { buildMetadata, loadSiteProfile } from '../../scripts/sites/loadProfile.mjs';
 import { assertNoHorizontalOverflow } from './fixtures';
 
 const profile = loadSiteProfile(process.env.CADRORA_SITE || 'cadrora');
+
+test('compiled release serves its first-visit and sharing images', async ({ request, page }) => {
+  test.skip(process.env.CADRORA_E2E_BUILD !== 'true', 'Requires the candidate Worker and static assets.');
+  const { shareImage } = buildMetadata(profile, process.env.CADRORA_HOSTNAME);
+  const sources = new Set([profile.heroImageUrl, shareImage,
+    ...['preview', 'small', 'medium', 'large'].map((size) => '/home-hero-image/' + size)]);
+  if (profile.document.icon) sources.add(profile.document.icon);
+  for (const path of sources) {
+    let response = await request.get(path, { maxRedirects: 0 });
+    if (response.status() === 302) {
+      // A selected first session may already have a published image. Follow
+      // only the same-origin Worker route that supplies the exact variant.
+      expect(path).toBe('/home-hero-image/large?source=first-session');
+      const location = response.headers().location;
+      expect(location).toMatch(/^\/service-media\/[a-z0-9-]+\/[1-9][0-9]*\/large$/u);
+      response = await request.get(location, { maxRedirects: 0 });
+    }
+    expect(response.status(), path).toBe(200);
+    expect(response.headers()['content-type'], path).toMatch(/^image\//u);
+    expect((await response.body()).length, path).toBeGreaterThan(0);
+  }
+  const home = await request.get('/');
+  const html = await home.text();
+  const theme = /<meta name="theme-color" content="([^"]+)"/u.exec(html)?.[1] ?? '';
+  expect(theme).toBe(profile.document.themeColor);
+  expect(await page.evaluate((color) => CSS.supports('color', color), theme)).toBe(true);
+});
 
 for (const language of ['fr', 'en']) {
   test(`${language}: selected profile stays usable without the gallery API`, async ({ page }, testInfo) => {

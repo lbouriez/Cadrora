@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildMetadata, loadSiteProfile } from '../../../scripts/sites/loadProfile.mjs';
+import { copyStudio } from '../../fixtures/instances/renderedSite.mjs';
 import { createStudioProfile } from '../../../scripts/setup/siteProfile.mjs';
 import { createGitHubSetup, githubRepository, writePublicJson } from '../../../scripts/setup/githubSetup.mjs';
 import { deploymentMatrix, setupCommitMessage, validateDeployment, validateWorkflowEnvironment } from '../../../scripts/setup/deploymentConfig.mjs';
@@ -14,7 +15,7 @@ afterEach(() => { for (const root of temporary.splice(0)) rmSync(root, { recursi
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'cadrora-github-'));
   temporary.push(root);
-  cpSync('sites/studio', join(root, 'sites/studio'), { recursive: true });
+  copyStudio(root);
   createStudioProfile(root, { id: 'my-studio', name: "L'Atelier", language: 'en' });
   const directory = join(root, '.artifacts/instances/my-studio');
   mkdirSync(directory, { recursive: true });
@@ -154,6 +155,7 @@ describe('profile and GitHub deployment setup', () => {
   it.each([
     { pages: { home: { fr: { title: 'Accueil' } } } }, { pages: null },
     { shareImage: 'https://external.example.org/image.jpg' }, { locales: { en: 'en_US' } },
+    { shareImage: '/brand/missing.jpg' }, { icon: '/brand/missing.png' }, { icon: [] }, { themeColor: 42 },
   ])('refuses incomplete metadata without a fixed origin before GitHub writes %j', (fields) => {
     const f = fixture();
     const profile = loadSiteProfile(f.config.profile, f.root);
@@ -383,7 +385,7 @@ describe('profile and GitHub deployment setup', () => {
     };
     git('init', '-b', 'main');
     writeFileSync(join(f.root, '.gitignore'), '.artifacts/\n');
-    git('add', '.gitignore', 'sites/studio'); git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-m', 'Base');
+    git('add', '.gitignore', 'sites/studio', 'public/brand'); git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-m', 'Base');
     git('remote', 'add', 'origin', 'https://github.com/photographer/Cadrora.git');
     f.remote.head = git('rev-parse', 'HEAD');
     const mixedRunner = (executable, args, options) => {
@@ -402,6 +404,17 @@ describe('profile and GitHub deployment setup', () => {
       expect(() => service.prepare(f.config)).toThrow('githubIncompleteProfile');
       expect(git('write-tree')).toBe(index);
     }
+    const manifest = join(f.root, 'sites/my-studio/profile.json');
+    const original = readFileSync(manifest, 'utf8');
+    const profile = JSON.parse(original);
+    const extraIcon = join(f.root, 'public/brand/new-mark.svg');
+    writeFileSync(extraIcon, readFileSync(join(f.root, 'public/brand/studio-icon.svg')));
+    profile.document.icon = '/brand/new-mark.svg';
+    writePublicJson(manifest, profile);
+    writeFileSync(exclude, 'public/brand/new-mark.svg\n');
+    expect(() => service.prepare(f.config)).toThrow('githubIncompleteProfile');
+    writeFileSync(manifest, original);
+    rmSync(extraIcon);
     writeFileSync(exclude, '');
     service.prepare(f.config);
     writeFileSync(exclude, 'sites/my-studio/theme.css\n');

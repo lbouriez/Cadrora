@@ -1,6 +1,7 @@
 import studioMetadata from '../../src/shared/i18n/studioMetadata.json' with { type: 'json' };
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { checkSourceAssets } from './profileAssets.mjs';
 
 const sitePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
@@ -34,10 +35,20 @@ export function loadSiteProfile(siteId, workspace = process.cwd()) {
   if (profile.homeImagePreload !== undefined && profile.homeImagePreload !== 'full-width') {
     throw new Error(`Invalid homeImagePreload for site profile: ${siteId}`);
   }
+  const { themeColor, icon } = profile.document;
+  if (typeof themeColor !== 'string' || !/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/iu.test(themeColor)) {
+    throw new Error(`Invalid hexadecimal themeColor for site profile: ${siteId}`);
+  }
+  if (icon !== undefined && icon !== null && (typeof icon !== 'string'
+      || !/^\/brand\/[a-zA-Z0-9_-]+\.(?:png|svg)$/u.test(icon))) {
+    throw new Error(`Invalid icon for site profile: ${siteId}`);
+  }
+  if (profile.allowShowcase !== undefined && typeof profile.allowShowcase !== 'boolean') {
+    throw new Error(`Invalid allowShowcase for site profile: ${siteId}`);
+  }
   if (profile.document.fonts !== undefined && (!Array.isArray(profile.document.fonts)
       || profile.document.fonts.some((font) => typeof font !== 'string'
-        || !new RegExp(`^/sites/${siteId}/fonts/[a-zA-Z0-9-]+\\.woff2$`, 'u').test(font)
-        || !existsSync(resolve(workspace, font.slice(1)))))) {
+        || !new RegExp(`^/sites/${siteId}/fonts/[a-zA-Z0-9-]+\\.woff2$`, 'u').test(font)))) {
     throw new Error(`Invalid document fonts for site profile: ${siteId}`);
   }
   const { origin, shareImage, pages, locales } = profile.document;
@@ -61,6 +72,7 @@ export function loadSiteProfile(siteId, workspace = process.cwd()) {
     || !new RegExp(`^${language}_[A-Z]{2}$`, 'u').test(locales[language]))) {
     throw new Error(`Invalid social locale for site profile: ${siteId}`);
   }
+  checkSourceAssets(profile, workspace);
   return profile;
 }
 

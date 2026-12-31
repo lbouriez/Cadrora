@@ -15,7 +15,7 @@ const base = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
 const paths = ['client/index.html', 'cadrora/index.js', 'client/cadrora-release.json', 'cadrora/wrangler.json'];
 const environment = { GITHUB_RUN_ID: '111', GITHUB_RUN_ATTEMPT: '2' };
 
-async function fixture(edit) {
+async function fixture(edit, hero = site.heroImageUrl) {
   const root = mkdtempSync(join(tmpdir(), 'cadrora-output-'));
   folders.push(root);
   mkdirSync(join(root, 'dist/cadrora'), { recursive: true });
@@ -24,7 +24,7 @@ async function fixture(edit) {
   edit?.(root);
   writeFileSync(join(root, 'dist/cadrora/index.js'), 'export default {}');
   writeFileSync(join(root, 'dist/cadrora/wrangler.json'), JSON.stringify({ ...base,
-    main: 'index.js', no_bundle: true, assets: { ...base.assets, directory: '../client' } }));
+    vars: { ...base.vars, SITE_HERO_IMAGE_URL: hero }, main: 'index.js', no_bundle: true, assets: { ...base.assets, directory: '../client' } }));
   const release = await prepareArtifact(root, target, site, false, environment);
   return { root, release, verify: () => verifyArtifact(root, target, site, false, environment) };
 }
@@ -54,8 +54,9 @@ describe('tested release artifact', () => {
   });
   it.each([
     ['index.html', 'data-site="studio"', 'data-site="another"'],
+    ['index.html', 'Studio photo', 'Wrong name'],
     ['index.html', 'lang="fr"', 'lang="en"'],
-    ['fr/contact/index.html', 'studio.example.com', 'another.example.com'],
+    ['fr/contact/index.html', 'studio.example.com/fr/contact/', 'another.example.com/fr/contact/'],
     ['en/index.html', '/en/', '/fr/'],
   ])('rejects an inconsistent %s (%s) before preparing a receipt', async (path, original, replacement) => {
     await expect(fixture((root) => {
@@ -63,12 +64,26 @@ describe('tested release artifact', () => {
       writeFileSync(file, readFileSync(file, 'utf8').replace(original, replacement));
     })).rejects.toThrow('profile, language and origin');
   });
+  it.each(['brand/studio-icon.svg', 'brand/service-couples.webp', 'brand/responsive/service-couples-640.webp'])(
+    'refuses a missing compiled source or fallback %s before preparing a receipt', async (path) => {
+      await expect(fixture((root) => rmSync(join(root, 'dist/client', path)))).rejects.toThrow('site profile asset');
+    });
+  it.each(['#38594d', '/brand/studio-icon.svg', '/home-hero-image/large'])(
+    'checks the compiled HTML reference %s before accepting a candidate', async (reference) => {
+      await expect(fixture((root) => {
+        const file = join(root, 'dist/client/index.html');
+        writeFileSync(file, readFileSync(file, 'utf8').replace(reference, 'different'));
+      })).rejects.toThrow('profile theme');
+    });
   it('rejects a client symlink or junction even when it resolves to the original bytes', async () => {
     const { root, verify } = await fixture();
     const path = join(root, 'dist/client');
     renameSync(path, join(root, 'copy'));
     symlinkSync(join(root, 'copy'), path, process.platform === 'win32' ? 'junction' : 'dir');
     await expect(verify()).rejects.toThrow('symbolic link');
+  });
+  it('refuses a different compiled Worker fallback before writing preview variables', async () => {
+    await expect(fixture(undefined, '/brand/other.webp')).rejects.toThrow('Home photo');
   });
   it('rejects another publication directory even with the same Worker', async () => {
     const { root } = await fixture();
