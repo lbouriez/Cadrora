@@ -8,6 +8,7 @@ import { BackLink, Button, Spinner } from '../components';
 import { choosePhotoDirectory, createPhotoZip, MAX_ZIP_PHOTOS, photoZipFilename, savePhotosSeparately, supportsSeparatePhotoDownloads } from '../public/downloadPhotos';
 import { OwnerSelection } from '../selection/OwnerSelection';
 import { useAdminAccess } from './AdminAccessContext';
+import { ReviewReplacement } from './ReviewReplacement';
 import { getFavoritePhotos, replaceFavoritePhoto } from './adminEventsApi';
 
 /** Owner's focused retouching workspace for shared hearts in one private gallery. */
@@ -110,8 +111,10 @@ export function AdminFavoritesPage({ event }: { event: Event }) {
             {photo.revision > 0 ? <span className="admin-favorites__badge">{t('admin.favorites.updated')}</span> : null}
             <div className="admin-favorites__photo-actions">
               {!readOnly ? <a className="button button--secondary" download href={photo.downloadUrl}>{t('admin.favorites.download')}</a> : null}
-              {!readOnly && view === 'retouch' && photo.replaceable ? <Link className="button button--secondary" to={`/admin/galleries/${event.id}/import?replace=${encodeURIComponent(photo.id)}`}>{t('admin.favorites.replace')}</Link> : null}
-              {photo.pendingImportId && !readOnly && view === 'retouch' ? <Button disabled={replacement.isPending} onClick={() => replacement.mutate({ photoId: photo.id, importId: photo.pendingImportId! })} variant="primary">{t('admin.favorites.finishReplacement')}</Button> : null}
+              {!readOnly && view === 'retouch' && photo.replaceable && !photo.pendingImportId ? <Link className="button button--secondary" to={`/admin/galleries/${event.id}/import?replace=${encodeURIComponent(photo.id)}`}>{t('admin.favorites.replace')}</Link> : null}
+              {photo.pendingReplacement && view === 'retouch'
+                ? <ReviewReplacement eventId={event.id} target={photo} pending={photo.pendingReplacement} />
+                : photo.pendingImportId && !readOnly && view === 'retouch' ? <Button disabled={replacement.isPending} onClick={() => replacement.mutate({ photoId: photo.id, importId: photo.pendingImportId! })} variant="primary">{t('admin.favorites.finishReplacement')}</Button> : null}
             </div>
             {view === 'retouch' && !photo.replaceable ? <p className="admin-card__description">{t('admin.favorites.sampleNotReplaceable')}</p> : null}
           </div>

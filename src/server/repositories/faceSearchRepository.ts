@@ -4,7 +4,7 @@ import type { z } from 'zod';
 import type { FaceVectorMatch, FaceVectorService } from '../services/faceVectorSearch';
 import { activeFaceIndex, activeFaceSql } from './activeFaceIndex';
 import { checkFaceReservations, reservePhotoFaces } from './faceReservations';
-import { ORDINARY_GALLERY_PHOTO } from './publicationRepository';
+import { MANAGEABLE_PHOTO } from './publicationSummarySql';
 
 type AdminFaceInput = z.infer<typeof AdminFaceInputSchema>;
 
@@ -73,10 +73,8 @@ export class D1FaceSearchRepository implements FaceSearchRepository {
     const photo = await this.database.prepare(
       `SELECT p.event_id, e.face_search_enabled, e.retention_days, e.starts_at
        FROM photos p JOIN events e ON e.id = p.event_id
-       WHERE p.id = ?1 AND p.state IN ('variants_ready', 'published') AND e.deleting_at IS NULL
-         AND ${ORDINARY_GALLERY_PHOTO} AND EXISTS (
-           SELECT 1 FROM imports i WHERE i.id = p.import_id AND i.state = 'completed'
-         )`,
+       JOIN imports i ON i.id = p.import_id AND i.event_id = p.event_id
+       WHERE p.id = ?1 AND e.deleting_at IS NULL AND ${MANAGEABLE_PHOTO}`,
     ).bind(photoId).first<PhotoEventRow>();
     if (!photo) throw new Error('PHOTO_NOT_FOUND');
     if (photo.face_search_enabled !== 1) throw new Error('FACE_SEARCH_DISABLED');

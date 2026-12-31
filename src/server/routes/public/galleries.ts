@@ -30,6 +30,7 @@ import { hasSameOrigin } from '../../middleware/adminCsrf';
 import { currentAccessVersion, hasCurrentEventAccess } from './access';
 import { isShowcasePrivateEventPassword, verifyEventPasswordDetailed } from './credentials';
 import { galleryOpenSql, photoUpdatedAtSql } from '../../repositories/galleryLifecycle';
+import { ORDINARY_IMPORT } from '../../repositories/publicationSummarySql';
 import { activeFaceIndex } from '../../repositories/activeFaceIndex';
 import { faceSearchConfigured, faceSearchProvider } from '../../services/faceCapability';
 import { deadlineFields, eventFromRow, findEvent, isEventAvailable, photosFromRows, toPublicEvent } from './data';
@@ -122,6 +123,8 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       `SELECT e.*, cover.revision AS cover_revision FROM events e
        LEFT JOIN photos cover ON e.access = 'public' AND cover.id = e.cover_photo_id AND cover.event_id = e.id
          AND cover.state = 'published' AND EXISTS (
+           SELECT 1 FROM imports i WHERE i.id = cover.import_id AND i.event_id = e.id AND i.replacement_photo_id IS NULL
+         ) AND EXISTS (
            SELECT 1 FROM photo_variants v WHERE v.photo_id = cover.id AND v.variant = 'medium'
          )
        WHERE e.visibility = 'published' AND ${galleryOpenSql('e', '?5')}
@@ -178,7 +181,7 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
     context.header('ETag', `"event-${event.id}-${event.revision}${suffix}"`);
     context.header('X-Cadrora-Revision', String(event.revision));
     const cover = event.coverPhotoId ? await context.env.DB.prepare(
-      `SELECT p.revision FROM photos p JOIN photo_variants v ON v.photo_id = p.id AND v.variant = 'medium'
+      `SELECT p.revision FROM photos p ${ORDINARY_IMPORT} JOIN photo_variants v ON v.photo_id = p.id AND v.variant = 'medium'
        WHERE p.id = ?1 AND p.event_id = ?2 AND p.state = 'published'`,
     ).bind(event.coverPhotoId, event.id).first<{ revision: number }>() : null;
     const detail = toPublicEvent(event, cover?.revision ?? null);
@@ -245,15 +248,15 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
     const pageSize = query.data.limit;
     const idsQuery = cursor
       ? context.env.DB.prepare(
-          `SELECT id, sort_key FROM photos
-           WHERE event_id = ?1 AND state = 'published'
-             AND (sort_key > ?2 OR (sort_key = ?2 AND id > ?3))
-           ORDER BY sort_key ASC, id ASC LIMIT ?4`,
+          `SELECT p.id, p.sort_key FROM photos p ${ORDINARY_IMPORT}
+           WHERE p.event_id = ?1 AND p.state = 'published'
+             AND (p.sort_key > ?2 OR (p.sort_key = ?2 AND p.id > ?3))
+           ORDER BY p.sort_key ASC, p.id ASC LIMIT ?4`,
         ).bind(event.id, cursor.sortKey, cursor.id, pageSize + 1)
       : context.env.DB.prepare(
-          `SELECT id, sort_key FROM photos
-           WHERE event_id = ?1 AND state = 'published'
-           ORDER BY sort_key ASC, id ASC LIMIT ?2`,
+          `SELECT p.id, p.sort_key FROM photos p ${ORDINARY_IMPORT}
+           WHERE p.event_id = ?1 AND p.state = 'published'
+           ORDER BY p.sort_key ASC, p.id ASC LIMIT ?2`,
         ).bind(event.id, pageSize + 1);
     const idResult = await idsQuery.all<{ id: string; sort_key: string }>();
     const hasMore = idResult.results.length > pageSize;
@@ -270,8 +273,8 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       `SELECT p.id, p.event_id, p.filename, p.width, p.height, p.captured_at,
               p.sort_key, p.revision, p.liked, p.selected_for_retouch, v.variant, v.content_type,
               v.width AS variant_width, v.height AS variant_height
-       FROM photos p JOIN photo_variants v ON v.photo_id = p.id
-       WHERE p.id IN (${placeholders})
+       FROM photos p ${ORDINARY_IMPORT} JOIN photo_variants v ON v.photo_id = p.id
+       WHERE p.state = 'published' AND p.id IN (${placeholders})
        ORDER BY p.sort_key ASC, p.id ASC, v.width ASC`,
     ).bind(...pageRows.map((row) => row.id)).all<PhotoWithVariantRow>();
     const photos = photosFromRows(variantResult.results, event.allowDownloads, event.keepOriginals, event.access === 'protected');

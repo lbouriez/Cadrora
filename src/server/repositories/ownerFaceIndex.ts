@@ -3,10 +3,10 @@ import type { Event } from '../../shared/schemas';
 import type { AdminFaceIndex } from '../../shared/schemas/face';
 import { FACE_MODEL_ID } from '../../shared/schemas/face';
 import { faceSearchProvider } from '../services/faceCapability';
+import { MANAGEABLE_PHOTO } from './publicationSummarySql';
 
 const eligible = `FROM photos p JOIN imports i ON i.id = p.import_id AND i.event_id = p.event_id
-  WHERE p.event_id = ?1 AND p.state IN ('variants_ready', 'published')
-    AND i.replacement_photo_id IS NULL AND i.state = 'completed'`;
+  WHERE p.event_id = ?1 AND ${MANAGEABLE_PHOTO}`;
 
 interface Counts {
   total: number;
@@ -76,8 +76,7 @@ export async function preparedFacePhoto(db: D1Database, eventId: string, photoId
     JOIN photos p ON p.id = v.photo_id JOIN imports i ON i.id = p.import_id AND i.event_id = p.event_id
     JOIN events e ON e.id = p.event_id
     WHERE p.event_id = ?1 AND p.id = ?2 AND v.variant = 'medium'
-      AND p.state IN ('variants_ready', 'published') AND p.face_state <> 'deleting'
-      AND i.replacement_photo_id IS NULL AND i.state = 'completed'
+      AND p.face_state <> 'deleting' AND ${MANAGEABLE_PHOTO}
       AND e.deleting_at IS NULL AND e.face_search_enabled = 1`)
     .bind(eventId, photoId).first<{ storage_key: string; content_type: string }>();
 }

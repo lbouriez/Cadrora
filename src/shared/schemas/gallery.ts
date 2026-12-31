@@ -36,11 +36,22 @@ export const AdminCoverPhotoQuerySchema = z.object({
   offset: z.coerce.number().int().nonnegative().default(0),
 }).strict();
 
+const PendingReplacementSchema = z.object({
+  importId: IdSchema,
+  stagedPhotoId: IdSchema,
+  expectedRevision: z.number().int().nonnegative(),
+  filename: z.string().min(1).max(512),
+  thumbnailUrl: z.string().startsWith('/api/v1/admin/galleries/'),
+  canApply: z.boolean(),
+}).strict();
+export type PendingReplacement = z.infer<typeof PendingReplacementSchema>;
+
 export const AdminCoverPhotosSchema = z.object({
   photos: z.array(z.object({
     id: IdSchema,
     filename: z.string().min(1).max(512),
     thumbnailUrl: z.string().startsWith('/api/v1/admin/galleries/'),
+    pendingReplacement: PendingReplacementSchema.optional(),
   })),
   nextOffset: z.number().int().nonnegative().nullable(),
   cleanup: z.object({
@@ -63,6 +74,7 @@ export const AdminFavoritePhotoSchema = z.object({
   thumbnailUrl: z.string().startsWith('/api/v1/admin/galleries/'),
   downloadUrl: z.string().startsWith('/api/v1/admin/galleries/'),
   pendingImportId: IdSchema.nullable(),
+  pendingReplacement: PendingReplacementSchema.optional(),
   replaceable: z.boolean(),
 });
 
@@ -72,7 +84,12 @@ export const AdminFavoritePhotosSchema = z.object({
   nextOffset: z.number().int().nonnegative().nullable(),
 }).strict();
 
-export const ReplacePhotoRequestSchema = z.object({ importId: IdSchema }).strict();
+const ReplacementDecisionSchema = PendingReplacementSchema.pick({ stagedPhotoId: true, expectedRevision: true })
+  .extend({ action: z.enum(['apply', 'discard']) }).strict();
+export type ReplacementDecision = z.infer<typeof ReplacementDecisionSchema>;
+export const ReplacePhotoRequestSchema = z.object({
+  importId: IdSchema, review: ReplacementDecisionSchema.optional(),
+}).strict();
 export const ReplacePhotoResponseSchema = z.object({ photoId: IdSchema, revision: z.number().int().nonnegative() }).strict();
 
 export const ProtectedGalleryPreviewSchema = z.object({

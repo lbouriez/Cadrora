@@ -59,7 +59,10 @@ export async function cancelImports(database: D1Database, target: Cancellation, 
   const key = 'importId' in target ? target.importId : target.originalEventId;
   const { guard, expected } = cancellationConditions('importId' in target ? target.recovery : undefined);
   const scope = 'importId' in target ? 'id = ?1' : 'event_id = ?1 AND keep_originals = 1';
-  const affected = `SELECT id FROM imports WHERE ${scope} AND state = 'cancelled'`;
+  // Replays can also repair a lot already closed by an older Worker.
+  // A gallery deletion that won the race owns its entire delayed sweep.
+  const affected = `SELECT id FROM imports WHERE ${scope} AND state = 'cancelled'
+    AND EXISTS (SELECT 1 FROM events e WHERE e.id = imports.event_id AND e.deleting_at IS NULL)`;
   const [cancelled] = await database.batch<{ id: string }>([
     database.prepare(
       `UPDATE imports SET state = 'cancelled', updated_at = ?2
@@ -80,6 +83,25 @@ export async function cancelImports(database: D1Database, target: Cancellation, 
     ).bind(key, now),
   ]);
   return cancelled?.results?.map((row) => row.id) ?? [];
+}
+
+/** Repair older cancellations after an interrupted rollout. Re-enter the
+ * same D1 trigger as a live cancellation, in small batches. Never requeue
+ * a failed/running job or compete with the gallery deletion workflow.
+ */
+export async function reconcileCancelledImports(database: D1Database): Promise<void> {
+  await database.prepare(
+    `UPDATE imports SET state = 'cancelled' WHERE state = 'cancelled' AND id IN (
+       SELECT DISTINCT p.import_id FROM photos p
+       JOIN imports i ON i.id = p.import_id AND i.event_id = p.event_id AND i.state = 'cancelled'
+       JOIN events e ON e.id = p.event_id AND e.deleting_at IS NULL
+       WHERE p.state IN ('pending', 'variants_ready', 'deleting')
+         AND (p.state <> 'deleting' OR p.id = e.cover_photo_id OR NOT EXISTS (
+           SELECT 1 FROM maintenance_jobs j WHERE j.idempotency_key = 'delete-photo:' || p.id
+         ))
+       LIMIT 10
+     )`,
+  ).run();
 }
 
 /** Only the first pending -> ready transition contributes to the total.

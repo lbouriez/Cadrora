@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { Event } from '../../shared/schemas';
 import { Button, ConfirmDialog, ProgressivePhoto, Spinner } from '../components';
 import { useAdminAccess } from './AdminAccessContext';
+import { ReviewReplacement } from './ReviewReplacement';
 import { AdminCoverPhotoPicker } from './AdminCoverPhotoPicker';
 import { deleteGalleryPhoto, GalleryRevisionConflict, getCoverPhotos, updateEvent } from './adminEventsApi';
 
@@ -64,6 +65,9 @@ export function GalleryPhotosPanel({ event }: { event: Event }) {
     <section aria-labelledby="gallery-cover-title" className="admin-card admin-cover">
       <h2 className="admin-card__title" id="gallery-cover-title">{t('admin.events.coverTitle')}</h2>
       <p className="admin-card__description">{t('admin.events.coverDescription')}</p>
+      {!readOnly ? photos.map((photo) => photo.pendingReplacement
+        ? <ReviewReplacement key={photo.id} eventId={event.id} target={photo} pending={photo.pendingReplacement} />
+        : null) : null}
       {!readOnly && photos.length > 0 ? <div>
         <Button aria-pressed={deleteMode} disabled={update.isPending || deletion.isPending} onClick={() => setDeleteMode(!deleteMode)}
           type="button" variant={deleteMode ? 'secondary' : 'danger'}>

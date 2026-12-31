@@ -1,5 +1,6 @@
 import { apiFetch } from '../apiFetch';
 import { AdminEventListSchema, AdminEventSchema, ApiErrorSchema, DeleteGalleryResponseSchema, EventSchema } from '../../shared/schemas';
+import type { ReplacementDecision } from '../../shared/schemas/gallery';
 import type { Event } from '../../shared/schemas';
 import { AdminCoverPhotosSchema, AdminFavoritePhotosSchema, AdminGalleryViewResponseSchema, AdminOriginalsStatusSchema, ReplacePhotoResponseSchema } from '../../shared/schemas/gallery';
 
@@ -44,9 +45,9 @@ export async function getFavoritePhotos(eventId: string, offset: number, view: '
   return AdminFavoritePhotosSchema.parse(await response.json());
 }
 
-export async function replaceFavoritePhoto(eventId: string, photoId: string, importId: string) {
+export async function replaceFavoritePhoto(eventId: string, photoId: string, importId: string, review?: ReplacementDecision) {
   const response = await apiFetch(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}/photos/${encodeURIComponent(photoId)}/replace`, {
-    body: JSON.stringify({ importId }), credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, method: 'POST',
+    body: JSON.stringify({ importId, review }), credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, method: 'POST',
   });
   if (!response.ok) throw new Error(`Photo replacement returned ${response.status}`);
   return ReplacePhotoResponseSchema.parse(await response.json());
