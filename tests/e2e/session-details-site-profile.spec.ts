@@ -149,6 +149,8 @@ for (const language of ['fr', 'en'] as const) {
     expect(new URL(shared).searchParams.get('session')).toBe('wedding');
     await dialog.getByRole('link').first().click();
     await expect(page).toHaveURL(`/${language}/contact?session=wedding`);
+    // The URL changes before the lazy Contact route has replaced the dialog.
+    await expect(page.locator('.contact-page h1')).toBeVisible();
     await page.goBack();
     await expect(dialog.getByRole('button')).toBeFocused();
     if (immersive) await expect(trigger.locator('xpath=ancestor::article')).toHaveClass(/swiper-slide-active/u);

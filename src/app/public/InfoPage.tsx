@@ -127,7 +127,7 @@ export function DefaultContactPage() {
   return (
     <PublicLayout>
       <article className="contact-page">
-        <PublicPageIntro eyebrow={!sample ? t('gallery.contactTitle') : settings.data?.siteName ?? siteProfile.siteName}
+        <PublicPageIntro eyebrow={t(sample ? 'gallery.contact' : 'gallery.contactTitle')}
           title={t(sample ? 'gallery.contactTitle' : 'gallery.contact')}>
           {settings.isPending ? <Spinner label={t('gallery.contactLoading')} /> : null}
           {unavailable ? <>
