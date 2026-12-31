@@ -10,6 +10,7 @@ import { createPublicSiteRoutes } from '../../../src/server/routes/public/site';
 import { registerPortfolioRoutes } from '../../../src/server/routes/portfolio';
 import { registerServiceRoutes } from '../../../src/server/routes/services';
 import type { AppEnv } from '../../../src/server/types';
+import { ProtectedGalleryPreviewSchema, PublicEventListSchema } from '../../../src/shared/schemas/gallery';
 import { galleryDatabase, seedGallery, startsAt } from './galleryD1';
 
 const modern = { 'X-Cadrora-Format': '2' };
@@ -184,6 +185,28 @@ describe('compatible reads during a release', () => {
     expect(visible).not.toHaveProperty('selectionQuota');
     expect(await current.json<unknown>()).toMatchObject({ selectionQuota: 3, retouchSelectionEnabled: true });
     expect((await detail(modern)).status).toBe(401);
+  });
+
+  it.each([1, null])('limits the protected civil date to format 2 with retention %s', async (days) => {
+    const instant = '2030-03-10T04:30:00.000Z'; // March 9 in Toronto.
+    data.sqlite.prepare('UPDATE events SET starts_at = ?, retention_days = ?').run(instant, days);
+    const detail = await pair('galleries/family/preview');
+    const list = await pair('galleries');
+    const previous = ProtectedGalleryPreviewSchema.omit({ sessionDate: true, accessEndsAt: true }).strict();
+    previous.parse(detail.original);
+    PublicEventListSchema.extend({ protectedGalleries: previous.array() }).parse(list.original);
+    const preview = ProtectedGalleryPreviewSchema.parse(detail.current);
+    expect(PublicEventListSchema.parse(list.current).protectedGalleries).toEqual([preview]);
+    expect(preview).toMatchObject({ startsAt: instant, sessionDate: '2030-03-09' });
+    expect(preview.accessEndsAt).toBe(days ? '2030-03-11T04:30:00.000Z' : undefined);
+    expect(preview).not.toHaveProperty('timezone');
+    expect(preview).not.toHaveProperty('coverPhotoId');
+    expect(ProtectedGalleryPreviewSchema.safeParse({ ...preview, sessionDate: '2030-02-29' }).success).toBe(false);
+
+    data.sqlite.exec("UPDATE events SET timezone = 'Canada/Toronto'");
+    const historical = await pair('galleries/family/preview');
+    expect(historical.current).toMatchObject({ startsAt: instant, sessionDate: '2030-03-10' });
+    expect(historical.current).not.toHaveProperty('timezone');
   });
 
   it('negotiates directory and owner metadata without relaxing visitor access or the deadline', async () => {

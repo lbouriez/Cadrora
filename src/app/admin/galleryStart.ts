@@ -1,3 +1,4 @@
+import { galleryDateValue } from '../../shared/galleryDate';
 import type { Event } from '../../shared/schemas';
 
 export function galleryWindow(event?: Event) {
@@ -10,13 +11,7 @@ export function galleryWindow(event?: Event) {
 
 export type GalleryWindow = ReturnType<typeof galleryWindow>;
 
-export function galleryDateValue(event: Event): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    day: '2-digit', month: '2-digit', timeZone: event.timezone, year: 'numeric',
-  }).formatToParts(new Date(event.startsAt));
-  const value = (part: string) => parts.find((item) => item.type === part)?.value ?? '';
-  return `${value('year').padStart(4, '0')}-${value('month')}-${value('day')}`;
-}
+export { galleryDateValue };
 
 /** Preserve a stored instant, even when the owner edits from another time zone. */
 export function galleryStart(date: string, event?: Event) {

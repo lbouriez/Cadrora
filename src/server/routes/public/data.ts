@@ -1,7 +1,8 @@
+import { galleryDateValue } from '../../../shared/galleryDate';
 import type { Event, PhotoVariant } from '../../../shared/schemas';
 import { galleryDeadline } from '../../../shared/galleryLifecycle';
 import { EventLocalizedCopySchema } from '../../../shared/schemas/event';
-import type { PublicEvent, PublicPhoto } from '../../../shared/schemas/gallery';
+import type { ProtectedGalleryPreview, PublicEvent, PublicPhoto } from '../../../shared/schemas/gallery';
 
 export interface EventRow {
   id: string;
@@ -71,9 +72,24 @@ export function eventFromRow(row: EventRow): Event {
 
 export { isGalleryAvailable as isEventAvailable } from '../../../shared/galleryLifecycle';
 
-export function deadlineFields(event: Event): { accessEndsAt?: string } {
+function deadlineFields(event: Event): { accessEndsAt?: string } {
   const deadline = galleryDeadline(event);
   return deadline !== null && Number.isFinite(deadline) ? { accessEndsAt: new Date(deadline).toISOString() } : {};
+}
+
+export function toProtectedPreview(event: Event): ProtectedGalleryPreview {
+  return {
+    id: event.id,
+    slug: event.slug,
+    title: event.title,
+    description: event.description,
+    localizedCopy: event.localizedCopy ?? null,
+    service: event.service,
+    startsAt: event.startsAt,
+    sessionDate: galleryDateValue(event),
+    ...deadlineFields(event),
+    createdAt: event.createdAt,
+  };
 }
 
 export function toPublicEvent(event: Event, coverRevision: number | null = null): PublicEvent {

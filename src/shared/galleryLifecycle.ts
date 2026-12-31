@@ -1,3 +1,4 @@
+import { galleryDateTimeFormat } from './galleryDate';
 import type { Event } from './schemas/event';
 
 export const DAY_MS = 86_400_000;
@@ -29,11 +30,5 @@ export function isGalleryAvailable(gallery: State, now = Date.now()): boolean {
 }
 
 export function galleryDeadlineLabel(deadline: number, locale: string, zone: string): string {
-  const options = { dateStyle: 'long', timeStyle: 'long' } as const;
-  try {
-    return new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(deadline);
-  } catch {
-    // A legacy gallery may not use an IANA zone supported by the current browser.
-    return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(deadline);
-  }
+  return galleryDateTimeFormat(locale, zone, { dateStyle: 'long', timeStyle: 'long' }).format(deadline);
 }

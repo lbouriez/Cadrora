@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { galleryDeadline, isGalleryAvailable, isGalleryExpired } from '../../../src/shared/galleryLifecycle';
+import { UpdateEventRequestSchema } from '../../../src/shared/schemas/gallery';
+import { galleryOpenSql } from '../../../src/server/repositories/galleryLifecycle';
 import { eventGrantCookie } from '../../../src/server/auth/eventGrant';
 import { cacheHeaders } from '../../../src/server/middleware/cacheHeaders';
 import { errorBoundary } from '../../../src/server/middleware/errorBoundary';
@@ -140,6 +142,52 @@ describe('one visitor deadline for a gallery and all its media', () => {
     expect((await request(admin, 'PATCH', { retentionDays: null })).status).toBe(200);
     expect((await request(path)).status).toBe(200);
     expect((await request(media + 'original')).status).toBe(200);
+  });
+
+  it('uses the same exclusive deadline for every stored offset and the normalized write', () => {
+    const query = data.sqlite.prepare(`SELECT CASE WHEN ${galleryOpenSql('e', '?2')} THEN 1 ELSE 0 END AS open
+      FROM (SELECT ?1 AS starts_at, 1 AS retention_days, 'published' AS visibility,
+        NULL AS offline_at, NULL AS deleting_at) e`);
+    const open = (start: string, now: number) => query.get({ '?1': start, '?2': now })?.open === 1;
+    const failures: string[] = [];
+    for (const sign of ['+', '-']) {
+      for (let minutes = 0; minutes < 24 * 60; minutes++) {
+        const offset = sign + String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+        const raw = '2030-01-01T10:00:00.9998' + offset;
+        const normalized = UpdateEventRequestSchema.parse({ startsAt: raw }).startsAt!;
+        const state = { visibility: 'published', offlineAt: null, deletingAt: null, retentionDays: 1 } as const;
+        const limit = Date.parse(raw) + 86_400_000;
+        for (const start of [raw, normalized]) {
+          for (const delta of [-1, 0, 1]) {
+            const ts = isGalleryAvailable({ ...state, startsAt: start }, limit + delta);
+            if (ts !== (delta < 0) || ts !== open(start, limit + delta)) failures.push(start + ' at ' + delta);
+          }
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+    for (const invalid of ['bad', '2030-01-01T10:00:00+24:00', '2030-01-01T10:00:00.999junkZ']) {
+      expect(UpdateEventRequestSchema.safeParse({ startsAt: invalid }).success).toBe(false);
+      expect(open(invalid, 0)).toBe(false);
+    }
+  });
+
+  it('normalizes explicit starts on create and update and rejects unsupported time zones', async () => {
+    const { request } = await scenario('protected');
+    const galleries = '/api/v1/admin/galleries';
+    const input = { title: 'Dates', password: 'temporary-password', timezone: 'Canada/Toronto',
+      startsAt: '2030-01-01T10:00:00+15:00', retentionDays: 1 };
+    expect((await request(galleries, 'POST', input)).status).toBe(400);
+    expect((await request(admin, 'PATCH', { timezone: input.timezone })).status).toBe(400);
+    const created = await request(galleries, 'POST', { ...input, timezone: 'America/Toronto' });
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({ startsAt: '2029-12-31T19:00:00.000Z', timezone: 'America/Toronto' });
+    const changed = await request(admin, 'PATCH', { startsAt: '2030-03-09T01:00:00.1239-16:00', timezone: 'UTC' });
+    expect(changed.status).toBe(200);
+    expect(await changed.json()).toMatchObject({ startsAt: '2030-03-09T17:00:00.123Z', timezone: 'UTC' });
+    expect((await request(media + 'thumb')).status).toBe(200);
+    vi.setSystemTime(cutoff);
+    expect((await request(media + 'thumb')).status).toBe(404);
   });
 
   it('truncates sub-millisecond input equally in D1 and JavaScript', async () => {

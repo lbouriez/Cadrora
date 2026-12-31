@@ -18,14 +18,22 @@ export function galleryOpenSql(alias: 'events' | 'e', nowMs: `?${number}`): stri
 
 export function galleryWindowSql(alias: 'events' | 'e', nowMs: `?${number}`): string {
   const start = `${alias}.starts_at`;
-  // ISO can include more than three fractional digits. Date.parse truncates
-  // these digits while SQLite would round up, possibly leaving a 1 ms gap.
-  const instant = `CASE WHEN substr(${start}, 20, 1) = '.' AND substr(${start}, 24, 1) GLOB '[0-9]'
-    THEN substr(${start}, 1, 23) || CASE WHEN substr(${start}, -1) = 'Z' THEN 'Z' ELSE substr(${start}, -6) END
-    ELSE ${start} END`;
+  // Existing rows can carry all ISO offsets through ±23:59. SQLite only
+  // accepts offsets up to ±14:59 on a timestamp, so apply the inverse as a
+  // time modifier. Truncate fractions to milliseconds just like Date.parse.
+  const suffix = `CASE WHEN substr(${start}, -1) = 'Z' THEN 1 ELSE 6 END`;
+  const wall = `substr(${start}, 1, length(${start}) - ${suffix})`;
+  const modifier = `CASE
+    WHEN substr(${start}, -1) = 'Z' THEN '+00:00'
+    WHEN substr(${start}, -6) GLOB '[+-][0-2][0-9]:[0-5][0-9]' AND substr(${start}, -5, 2) < '24'
+    THEN CASE substr(${start}, -6, 1) WHEN '+' THEN '-' ELSE '+' END || substr(${start}, -5)
+    END`;
+  const instant = `julianday(substr(${wall}, 1, 23), ${modifier})`;
   return `(${alias}.retention_days IS NULL OR (
       typeof(${alias}.retention_days) = 'integer' AND ${alias}.retention_days > 0
-      AND ROUND((julianday(${instant}) - 2440587.5) * ${DAY_MS}) + ${alias}.retention_days * ${DAY_MS}
+      AND (length(${wall}) = 19 OR (substr(${start}, 20, 1) = '.'
+        AND length(${wall}) > 20 AND substr(${wall}, 21) NOT GLOB '*[^0-9]*'))
+      AND ROUND((${instant} - 2440587.5) * ${DAY_MS}) + ${alias}.retention_days * ${DAY_MS}
         BETWEEN ${nowMs} + 1 AND ${MAX_GALLERY_INSTANT}
     ))`;
 }
