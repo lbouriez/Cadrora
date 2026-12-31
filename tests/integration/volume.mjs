@@ -26,13 +26,22 @@ async function exercise(studio, owner, count) {
     samples++;
   };
   await sample();
-  const started = performance.now();
+  // Constructing synthetic JPEGs is test setup. Both timings start at the
+  // actual file-selection event and stay on the same browser clock.
+  await owner.evaluate(() => {
+    document.addEventListener('change', (event) => {
+      if (event.target instanceof HTMLInputElement && event.target.type === 'file') {
+        performance.mark('volume-selected');
+      }
+    }, { capture: true, once: true });
+  });
   const monitor = setInterval(() => void sample().catch(() => undefined), 750);
   try {
     await importBatch(owner, count);
-    const ready = performance.now();
+    const readyMs = await owner.evaluate(() => performance.measure('volume-ready', 'volume-selected').duration);
     const published = await publish(owner, 'unlisted');
-    const publishedAt = performance.now();
+    const publishedMs = await owner.evaluate(() => performance.measure('volume-published', 'volume-selected').duration);
+    assert.ok(publishedMs >= readyMs && readyMs > 0);
     await sample();
     assert.equal(published.publishedPhotos, count);
     assert.equal(finished, count);
@@ -46,8 +55,8 @@ async function exercise(studio, owner, count) {
     assert.ok(activeRequests <= Math.ceil(count / IMPORT_CHUNK_SIZE) + 2, 'Reads bounded by declared chunks, start and settlement');
     await delay(6800);
     assert.equal(polls, activeRequests, 'No periodic summary fetch during two idle periods');
-    console.log(JSON.stringify({ count, readyMs: Math.round(ready - started),
-      publishedMs: Math.round(publishedAt - started), heapPeakMiB: Math.round(highest / 1048576 * 10) / 10, samples,
+    console.log(JSON.stringify({ count, readyMs: Math.round(readyMs),
+      publishedMs: Math.round(publishedMs), heapPeakMiB: Math.round(highest / 1048576 * 10) / 10, samples,
       summaryReadsAtRest: polls - activeRequests, summaryGets: activeRequests, rowsReadOneSummary: result.meta.rows_read }));
   } finally {
     clearInterval(monitor);

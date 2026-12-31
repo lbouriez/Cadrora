@@ -44,4 +44,6 @@ Use Node and dependencies from the release, then install Chromium with `npm run 
 | `npm run test:pilot` | Offline worksheet and the [five technical rehearsals](../pilot.md) |
 | `npm run test:volume` | 50, 200 and 2,000 generated 640 × 480 images, reads bounded by declaration count, zero idle polling, completion, publication, sampled page JS heap and final SQL cost |
 
+Volume timings use the browser clock from the file input's change event, after generating the synthetic photos. They end when the upload controls report the whole batch ready and when publication returns, respectively. Heap sampling includes generation and covers page JavaScript only. Network conditions, camera originals, decoded pixel buffers and Worker memory are outside these measurements.
+
 Only use `-- --built` after building this exact Studio revision with the integration profile. The optional `--largest-only` switch repeats just the 2,000-image rehearsal. These checks exercise the local implementation. They do not represent measurements of human comprehension, real visitor conversion, phone memory or Cloudflare throughput. The page heap excludes image, GPU, Worker and Node process memory.
