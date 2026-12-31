@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { clearAdminDrafts } from '../../../src/app/admin/useAdminDraft';
 import { AdminSiteSettingsPage } from '../../../src/app/admin/AdminSiteSettingsPage';
 import { adminResourceFragment } from '../../../src/app/admin/resources';
 import { i18n } from '../../../src/app/i18n';
@@ -32,7 +34,7 @@ beforeAll(() => {
   }
 });
 
-afterEach(async () => { cleanup(); vi.unstubAllGlobals(); await i18n.changeLanguage('fr'); });
+afterEach(async () => { cleanup(); clearAdminDrafts(); vi.unstubAllGlobals(); await i18n.changeLanguage('fr'); });
 
 function submitSettings(language: 'fr' | 'en' = 'fr') {
   const label = language === 'fr' ? 'Enregistrer les réglages publics' : 'Save public settings';
@@ -48,7 +50,7 @@ describe('admin site copy', () => {
       return Promise.resolve(Response.json(settings));
     }));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={client}><AdminSiteSettingsPage /></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><MemoryRouter><AdminSiteSettingsPage /></MemoryRouter></QueryClientProvider>);
     const group = await screen.findByRole('group', { name: language === 'fr' ? 'Pages publiques' : 'Public pages' });
     expect(within(group).getAllByRole('checkbox')).toHaveLength(3);
     const about = within(group).getByRole('checkbox', { name: language === 'fr' ? 'Afficher À propos sur le site public' : 'Show About on the public site' });
@@ -66,7 +68,7 @@ describe('admin site copy', () => {
       { status: options?.method === 'PATCH' ? 409 : 200 },
     ))));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    render(<QueryClientProvider client={client}><AdminSiteSettingsPage /></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><MemoryRouter><AdminSiteSettingsPage /></MemoryRouter></QueryClientProvider>);
 
     const directory = await screen.findByLabelText('Afficher Galeries sur le site public', { selector: 'input[type="checkbox"]' });
     fireEvent.click(directory);
@@ -91,7 +93,7 @@ describe('admin site copy', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={client}><AdminSiteSettingsPage /></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><MemoryRouter><AdminSiteSettingsPage /></MemoryRouter></QueryClientProvider>);
 
     const name = await screen.findByLabelText('Nom du studio ou du site', { selector: 'input, textarea' });
     const requestsBeforeEditing = fetchMock.mock.calls.length;
@@ -137,7 +139,7 @@ describe('admin site copy', () => {
       }), { status: 200 }));
     }));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={client}><AdminSiteSettingsPage /></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><MemoryRouter><AdminSiteSettingsPage /></MemoryRouter></QueryClientProvider>);
 
     await screen.findByLabelText('Description du site · Français', { selector: 'input, textarea' });
     const trigger = screen.getByLabelText('Traductions : Description du site · 1 traduction manquante', { selector: 'button' });
@@ -156,12 +158,60 @@ describe('admin site copy', () => {
     await i18n.changeLanguage('en');
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify(settings), { status: 200 }))));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={client}><AdminSiteSettingsPage /></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><MemoryRouter><AdminSiteSettingsPage /></MemoryRouter></QueryClientProvider>);
 
     expect(await screen.findByLabelText('Website description · English', { selector: 'input, textarea' })).toHaveProperty('value', 'Portraits and celebrations.');
     expect(screen.queryByLabelText('Website description · French', { selector: 'input, textarea' })).toBeNull();
     fireEvent.click(screen.getByLabelText('Translations: Website description', { selector: 'button' }));
     const dialog = screen.getByRole('dialog', { name: 'Translations: Website description' });
     expect(within(dialog).getByRole('textbox', { name: 'French' })).toHaveProperty('value', 'Portraits et célébrations.');
+  });
+});
+
+describe('public settings draft', () => {
+  it.each(['fr', 'en'] as const)('retains the edited %s fields on navigation and merges untouched contact data on a fresh read', async language => {
+    await i18n.changeLanguage(language);
+    const contactCopy = {
+      fr: { introduction: 'Avant', notice: 'Avis', emailAction: 'Écrire' },
+      en: { introduction: 'Before', notice: 'Notice', emailAction: 'Write' },
+    };
+    const server = { ...settings, contactCopy, contactPhone: '', contactEmail: '' };
+    const writes: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string, options?: RequestInit) => {
+      if (url.endsWith('/services')) return Promise.resolve(Response.json([]));
+      if (options?.method === 'PATCH' && typeof options.body === 'string') {
+        const next: unknown = JSON.parse(options.body);
+        writes.push(next);
+        Object.assign(server, next);
+      }
+      return Promise.resolve(Response.json(server));
+    }));
+    const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter><AdminSiteSettingsPage /></MemoryRouter>
+    </QueryClientProvider>);
+    const first = mount();
+    await screen.findByDisplayValue('Atelier Giulia');
+    const contact = document.querySelector('#admin-settings-contact textarea')!;
+    fireEvent.change(contact, { target: { value: 'Updated' } });
+    fireEvent.change(document.querySelector('input[name=contactEmail]')!, { target: { value: 'draft@example.org' } });
+    fireEvent.change(document.querySelector('input[name=serviceArea]')!, { target: { value: 'Montréal' } });
+    first.unmount();
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+    server.contactPhone = '+1 555 123 4567';
+    const other = language === 'fr' ? 'en' : 'fr';
+    server.contactCopy[other].notice = 'Edited elsewhere';
+    mount();
+    await screen.findByDisplayValue('draft@example.org');
+    expect(screen.getByDisplayValue('Montréal')).toBeVisible();
+    expect(screen.getByDisplayValue('Updated')).toBeVisible();
+    expect(screen.getByDisplayValue(server.contactPhone)).toBeVisible();
+    submitSettings(language);
+    await screen.findByText(i18n.t('admin.settings.saved'));
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({
+      contactPhone: server.contactPhone, contactEmail: 'draft@example.org', serviceArea: 'Montréal',
+      contactCopy: { [other]: { notice: 'Edited elsewhere' }, [language]: { introduction: 'Updated' } },
+    });
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
   });
 });

@@ -342,6 +342,11 @@ export const adminResourceFragment = {
         quotasTitle: 'Your site limits',
         quotasSection: 'Usage & limits',
         readOnly: 'You can explore these settings, but changes cannot be saved in this demo.',
+        draft: {
+          title: 'Unsaved public settings',
+          hint: 'Keep your changes in this tab to finish later. Signing out or reloading clears them. Home and Sessions are saved separately.',
+          stay: 'Stay here', keep: 'Keep draft and continue', discard: 'Discard settings and leave',
+        },
         save: 'Save public settings',
         saved: 'Public settings saved.',
         themeBoth: 'Let visitors choose light or dark',
@@ -702,6 +707,11 @@ export const adminResourceFragment = {
         quotasTitle: 'Limites de votre site',
         quotasSection: 'Usage et limites',
         readOnly: 'Vous pouvez explorer ces réglages, mais les changements ne peuvent pas être enregistrés dans cette démo.',
+        draft: {
+          title: 'Réglages publics non enregistrés',
+          hint: 'Gardez vos modifications dans cet onglet pour les terminer plus tard. Une déconnexion ou un rechargement les efface. L’introduction et les séances s’enregistrent séparément.',
+          stay: 'Rester ici', keep: 'Garder le brouillon et continuer', discard: 'Abandonner les réglages et quitter',
+        },
         save: 'Enregistrer les réglages publics',
         saved: 'Réglages publics enregistrés.',
         themeBoth: 'Laisser les visiteurs choisir clair ou sombre',

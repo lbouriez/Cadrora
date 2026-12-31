@@ -54,6 +54,8 @@
   --text-lg: 1.25rem;
   --text-xl: clamp(2.5rem, 9vw, 5.5rem);
 
+  --home-photo-ratio: 1.78;
+  --home-photo-short-ratio: 2.1;
   --control-min-size: 2.75rem;
   --content-max-width: 72rem;
   --breakpoint-tablet: 48rem;

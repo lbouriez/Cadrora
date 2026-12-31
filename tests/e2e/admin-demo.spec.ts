@@ -157,11 +157,14 @@ test('la demo admin laisse explorer les reglages sans autoriser les ecritures', 
   await expect(page.getByRole('group', { name: /^(sessions|séances)$/i })).toBeVisible();
   await expect(page.getByRole('group', { name: /^contact$/i })).toBeVisible();
   await expect(page.getByRole('group', { name: /your site limits|limites de votre site/i })).toBeVisible();
-  const descriptionField = page.locator('#admin-settings-website .admin-localized-field');
+  const descriptionTranslations = /translations: website description|traductions : description du site/i;
+  const descriptionField = page.locator('#admin-settings-website .admin-localized-field').filter({
+    has: page.getByRole('button', { name: descriptionTranslations }),
+  });
   await expect(descriptionField.getByRole('textbox')).toHaveCount(1);
-  const translations = descriptionField.getByRole('button', { name: /translations: website description|traductions : description du site/i });
+  const translations = descriptionField.getByRole('button', { name: descriptionTranslations });
   await translations.click();
-  const translationDialog = page.getByRole('dialog', { name: /translations: website description|traductions : description du site/i });
+  const translationDialog = page.getByRole('dialog', { name: descriptionTranslations });
   await expect(translationDialog.getByRole('textbox')).toHaveCount(2);
   await page.keyboard.press('Escape');
   await expect(translationDialog).toHaveCount(0);

@@ -46,3 +46,8 @@ export const siteProfile = {
     publicGallerySlug: activeSite.demo?.publicGallerySlug ?? '',
   },
 } as const;
+
+/** The chosen renderer determines which shared Home controls can affect the site. */
+export const homePresentation = siteProfile.pages?.home ? 'custom'
+  : siteProfile.home.presentation === 'session-slides' ? 'slides' : 'introduction';
+export const homeHasGalleries = homePresentation === 'introduction' && siteProfile.home.sections.includes('galleries');

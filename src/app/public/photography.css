@@ -237,7 +237,7 @@
   .site-hero--split .site-hero__art {
     order: -1;
     min-height: 0;
-    aspect-ratio: 1.78;
+    aspect-ratio: var(--home-photo-ratio);
     max-height: 23rem;
     width: min(100%, 38rem);
     margin-inline: auto;
@@ -264,7 +264,7 @@
 }
 @media (max-width: 30rem) and (max-height: 42rem) {
   .site-hero.site-hero--split { padding-top: .35rem; gap: .9rem; }
-  .site-hero--split .site-hero__art { aspect-ratio: 2.1; }
+  .site-hero--split .site-hero__art { aspect-ratio: var(--home-photo-short-ratio); }
   .site-hero--split .site-hero__art img { object-position: 60% 25%; }
   .site-hero--product .site-hero__art { margin-bottom: .25rem; }
   .site-hero--product .site-hero__art figcaption:has(a) { margin-bottom: -.45rem; }

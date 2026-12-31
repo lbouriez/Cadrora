@@ -111,11 +111,11 @@ test('owner can preview and save a phone focal point without another image uploa
   await expect(compression).toHaveValue('balanced');
   await compression.selectOption('lighter');
   await expect(compression).toHaveValue('lighter');
-  const mobile = page.getByLabel(english ? 'Phone focal point' : 'Point d’ancrage sur téléphone', { exact: true });
+  const mobile = editor.getByLabel(english ? 'Phone focal point' : 'Point d’ancrage sur téléphone', { exact: true });
   await expect(mobile).toHaveValue('');
   await page.getByLabel(english ? 'Default focal point' : 'Point d’ancrage par défaut', { exact: true }).selectOption('top');
   await mobile.selectOption('bottom');
-  const preview = page.locator('.session-story--preview');
+  const preview = editor.locator('.session-story--preview');
   await expect(preview.locator('img')).toHaveCount(2);
   for (const image of await preview.locator('img').all()) await expect(image).toHaveCSS('object-position', '50% 100%');
   await expect(preview.getByRole('heading')).toHaveText(english ? 'Maternity' : 'Maternité');

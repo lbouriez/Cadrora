@@ -5,6 +5,7 @@ import type { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AdminSiteSettingsSchema, LanguageSchema, UpdateAboutSchema } from '../../shared/schemas';
+import { SERVICE_VARIANT_WIDTHS } from '../../shared/constants';
 import type { AboutCopy, AdminSiteSettings, Language } from '../../shared/schemas';
 import { Button, Spinner } from '../components';
 import { useAdminAccess } from './AdminAccessContext';
@@ -34,7 +35,7 @@ function AboutEditor({ settings, readOnly }: { settings: AdminSiteSettings; read
   const { value: copy, setValue: setCopy, markSaved, dirty } = useAdminDraft<AboutCopy>('about',
     settings.aboutCopy ?? { fr: fallback('fr'), en: fallback('en') }, !readOnly);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'error' | 'photoError' | 'photoTooSmall' | null>(null);
   const [saved, setSaved] = useState(false);
   const [photoSaved, setPhotoSaved] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -55,36 +56,38 @@ function AboutEditor({ settings, readOnly }: { settings: AdminSiteSettings; read
       en: { title: copy.en.title.trim(), body: copy.en.body.trim(), imageAlt: copy.en.imageAlt.trim() },
     } };
     const parsed = UpdateAboutSchema.safeParse(normalized);
-    setError(false); setSaved(false);
-    if (!parsed.success) { setError(true); return; }
+    setError(null); setSaved(false);
+    if (!parsed.success) { setError('error'); return; }
     setBusy(true);
     try {
       const result = await updateAbout(parsed.data);
       markSaved(copy);
       await refresh(result);
       setSaved(true);
-    } catch { setError(true); } finally { setBusy(false); }
+    } catch { setError('error'); } finally { setBusy(false); }
   };
   const upload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || busy || readOnly) return;
-    setBusy(true); setUploading(true); setError(false); setSaved(false); setPhotoSaved(false);
+    setBusy(true); setUploading(true); setError(null); setSaved(false); setPhotoSaved(false);
     try {
       await uploadMarketingPhoto(file, { kind: 'about-hero' }, compression);
       await refresh();
       setPhotoSaved(true);
-    } catch { setError(true); } finally { setBusy(false); setUploading(false); }
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message === 'HOME_HERO_IMAGE_TOO_SMALL' ? 'photoTooSmall' : 'photoError');
+    } finally { setBusy(false); setUploading(false); }
   };
   const resetPhoto = async () => {
     if (busy || readOnly) return;
-    setBusy(true); setError(false); setSaved(false); setPhotoSaved(false);
+    setBusy(true); setError(null); setSaved(false); setPhotoSaved(false);
     try {
       const response = await apiFetch('/api/v1/admin/site/about/photo/reset', { credentials: 'same-origin', method: 'POST' });
       if (!response.ok) throw new Error(`About photo reset returned ${response.status}`);
       await refresh(AdminSiteSettingsSchema.parse(await response.json()));
       setPhotoSaved(true);
-    } catch { setError(true); } finally { setBusy(false); }
+    } catch { setError('photoError'); } finally { setBusy(false); }
   };
   const changeField = (language: Language, field: keyof AboutCopy['fr'], value: string) => {
     setCopy((previous) => ({ ...previous, [language]: { ...previous[language], [field]: value } }));
@@ -106,18 +109,18 @@ function AboutEditor({ settings, readOnly }: { settings: AdminSiteSettings; read
       ))}
       <p className="field__hint">{t('admin.about.imageAltHint')}</p>
       <PhotoCompressionField disabled={busy || readOnly} onChange={setCompression} value={compression} />
+      <p className="field__hint">{t('admin.about.photoHint')}</p>
       <label className="field"><span className="field__label">{t('admin.about.photo')}</span>
         <input accept="image/jpeg,image/png,image/webp" className="field__input" disabled={busy || readOnly}
           onChange={(event) => { void upload(event); }} type="file" />
       </label>
       <img alt={t('admin.about.preview')} className="admin-about__preview" src={`/about-hero-image/preview?v=${settings.aboutImageRevision ?? 0}`} />
-      <p className="field__hint">{t('admin.about.photoHint')}</p>
       <div className="admin-service-editor__actions">
         <Button disabled={busy || readOnly} onClick={() => { void save(); }}>{t('admin.about.save')}</Button>
         <Button disabled={busy || readOnly || !settings.aboutImageRevision} onClick={() => { void resetPhoto(); }} variant="secondary">{t('admin.about.resetPhoto')}</Button>
       </div>
       {uploading ? <p role="status">{t('admin.about.uploading')}</p> : null}
-      {error ? <p role="alert">{t('admin.about.error')}</p> : null}
+      {error ? <p role="alert">{t(`admin.about.${error}`, { width: SERVICE_VARIANT_WIDTHS.large })}</p> : null}
       {saved && !dirty ? <p role="status">{t('admin.about.saved')}</p> : null}
       {photoSaved ? <p role="status">{t('admin.about.photoSaved')}</p> : null}
       {dirty ? <p role="status">{t('admin.about.unsaved')}</p> : null}

@@ -15,7 +15,7 @@ import { serviceText } from './serviceCatalog';
 import { ServicePhotoHeader } from './ServicePhotoHeader';
 import { SessionScrollStory } from './SessionScrollStory';
 import { SessionDetailsModal } from './SessionDetailsModal';
-import { siteProfile } from './siteProfile';
+import { homeHasGalleries, homePresentation, siteProfile } from './siteProfile';
 import { StudioWork } from './StudioWork';
 import { studioActions, studioLayout, useStudioLinks } from './studioLinks';
 import { usePublicServiceCatalog } from './usePublicServiceCatalog';
@@ -24,11 +24,11 @@ import { BrandPhoto } from './BrandPhoto';
 import { localizedMarketingPath } from './localizedMarketingPath';
 import { ProductFaq, ProductHosting, ProductInstallation, ProductWorkflow } from './ProductSections';
 import type { HomeSection, SiteAction } from '../site/types';
-import { HOME_HERO_RESPONSIVE_SIZES, homeHeroSources } from '../../shared/homeHeroPhoto';
+import { HOME_HERO_RESPONSIVE_SIZES, homeHeroSources, homePhoneFocus } from '../../shared/homeHeroPhoto';
 
 export function HomePage() {
   const Override = siteProfile.pages?.home;
-  return Override ? <Override /> : siteProfile.home.presentation === 'session-slides'
+  return Override ? <Override /> : homePresentation === 'slides'
     ? <SessionScrollStory /> : <DefaultHomePage />;
 }
 
@@ -55,7 +55,7 @@ export function DefaultHomePage() {
   const product = siteProfile.home.layout === 'product';
   const demoGallery = siteProfile.demo.enabled && galleryDirectoryEnabled
     ? `/e/${siteProfile.demo.publicGallerySlug}` : null;
-  const showHomeGalleries = siteProfile.home.sections.includes('galleries') && galleryDirectoryEnabled && (settings.data?.homeGalleries.enabled ?? true);
+  const showHomeGalleries = homeHasGalleries && galleryDirectoryEnabled && (settings.data?.homeGalleries.enabled ?? true);
   const events = useQuery({ queryKey: ['public-events'], queryFn: getPublicEvents, enabled: !settings.isPending && showHomeGalleries });
   const { publicGalleries } = useAvailableGalleries(events.data ?? []);
   const stories = publicGalleries.filter(event => !product || !siteProfile.demo.enabled ||
@@ -127,7 +127,7 @@ export function DefaultHomePage() {
               </div> : null}
             </div>
             <figure className="site-hero__art" data-phone-focus={studioLayout
-              ? hero?.mobilePhotoAlignment ?? (settings.data?.homeHeroImageRevision ? 'center' : 'sample') : undefined}>
+              ? homePhoneFocus(hero?.mobilePhotoAlignment, settings.data?.homeHeroImageRevision) : undefined}>
               <ProgressivePhoto alt={heroText?.imageAlt ?? t('gallery.heroImageAlt')} enabled={!settings.isPending}
                 height={853} immediate onVisualReady={markHeroPhotoReady} visualReadyAt="display" priority sizes={editorial ? '100vw' : '(max-width: 48rem) 100vw, 42vw'} width={1280}
                 responsiveSizes={editorial ? HOME_HERO_RESPONSIVE_SIZES : undefined}

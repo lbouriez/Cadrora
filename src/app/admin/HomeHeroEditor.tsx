@@ -6,7 +6,8 @@ import { useTranslation } from 'react-i18next';
 
 import { AdminSiteSettingsSchema, HomeHeroCopySchema, HomeHeroDestinationSchema, LanguageSchema } from '../../shared/schemas';
 import type { AdminSiteSettings, HomeHeroCopy, Language } from '../../shared/schemas';
-import { homeHeroSources } from '../../shared/homeHeroPhoto';
+import { homeHeroSources, homePhoneFocus } from '../../shared/homeHeroPhoto';
+import { SERVICE_VARIANT_WIDTHS } from '../../shared/constants';
 import { ServicePhotoAlignmentSchema } from '../../shared/schemas/services';
 import { Button, ProgressivePhoto, Select } from '../components';
 import { siteProfile } from '../public/siteProfile';
@@ -48,7 +49,8 @@ const fields: readonly { key: HeroField; maxLength: number; multiline?: boolean 
   { key: 'imageAlt', maxLength: 180 }, { key: 'caption', maxLength: 120 },
 ];
 
-export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, readOnly }: {
+export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, readOnly, sharingOnly = false }: {
+  sharingOnly?: boolean;
   settings: AdminSiteSettings;
   enabledLanguages: readonly Language[];
   primaryLanguage: Language;
@@ -58,9 +60,9 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
   const queryClient = useQueryClient();
   const translate = (language: Language, key: string) => i18n.getFixedT(language)(key);
   const { value: copy, setValue: setCopy, dirty, markSaved } = useAdminDraft<HomeHeroCopy>(
-    'home-introduction', settings.homeHeroCopy ?? defaultCopy(translate), !readOnly);
+    'home-introduction', settings.homeHeroCopy ?? defaultCopy(translate), !readOnly && !sharingOnly);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'error' | 'photoError' | 'photoTooSmall' | null>(null);
   const [saved, setSaved] = useState<'text' | 'photo' | null>(null);
   const [compression, setCompression] = useState<MarketingPhotoCompression>('balanced');
   const studio = siteProfile.home.layout === 'studio';
@@ -100,8 +102,8 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
       buttons: copy.buttons.map((button) => ({ ...button, labels: { fr: button.labels.fr.trim(), en: button.labels.en.trim() } })),
     };
     const parsed = HomeHeroCopySchema.safeParse(normalized);
-    setError(false); setSaved(null);
-    if (!parsed.success) { setError(true); return; }
+    setError(null); setSaved(null);
+    if (!parsed.success) { setError('error'); return; }
     setBusy(true);
     try {
       const result = await apiJson('/api/v1/admin/site/home-hero', AdminSiteSettingsSchema, {
@@ -112,11 +114,11 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
       markSaved(parsed.data);
       await refresh(result);
       setSaved('text');
-    } catch { setError(true); } finally { setBusy(false); }
+    } catch { setError('error'); } finally { setBusy(false); }
   };
   const reset = async () => {
     if (busy || readOnly) return;
-    setBusy(true); setError(false); setSaved(null);
+    setBusy(true); setError(null); setSaved(null);
     try {
       const result = await apiJson('/api/v1/admin/site/home-hero/reset', AdminSiteSettingsSchema, { method: 'POST' });
       const defaults = defaultCopy(translate);
@@ -124,19 +126,40 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
       markSaved(defaults);
       await refresh(result);
       setSaved('text');
-    } catch { setError(true); } finally { setBusy(false); }
+    } catch { setError('error'); } finally { setBusy(false); }
   };
   const upload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || busy || readOnly) return;
-    setBusy(true); setError(false); setSaved(null);
+    setBusy(true); setError(null); setSaved(null);
     try {
       await uploadMarketingPhoto(file, { kind: 'home-hero' }, compression);
       await refresh();
       setSaved('photo');
-    } catch { setError(true); } finally { setBusy(false); }
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message === 'HOME_HERO_IMAGE_TOO_SMALL' ? 'photoTooSmall' : 'photoError');
+    } finally { setBusy(false); }
   };
+  const photoInput = <>
+    <PhotoCompressionField disabled={busy || readOnly} onChange={setCompression} value={compression} />
+    <label className="field"><span className="field__label">{t(sharingOnly ? 'admin.homeHero.slides.fallback' : 'admin.homeHero.photo')}</span>
+      <span className="field__hint">{t('admin.homeHero.minimum', { width: SERVICE_VARIANT_WIDTHS.large })}</span>
+      <input accept="image/jpeg,image/png,image/webp" className="field__input" disabled={busy || readOnly} onChange={(event) => { void upload(event); }} type="file" />
+    </label>
+    {error && error !== 'error' ? <p role="alert">{t(`admin.homeHero.${error}`, { width: SERVICE_VARIANT_WIDTHS.large })}</p> : null}
+    {saved === 'photo' ? <p role="status">{t(sharingOnly ? 'admin.homeHero.slides.published' : 'admin.homeHero.photoSaved')}</p> : null}
+  </>;
+  const photoPreview = <ProgressivePhoto alt="" className="admin-service-editor__preview"
+    sizes="320px" src={`/home-hero-image/preview?v=${settings.homeHeroImageRevision ?? 0}`} />;
+  if (sharingOnly) return <details className="admin-service-editor">
+    <summary>{t('admin.homeHero.slides.fallback')}</summary>
+    <div className="admin-service-editor__fields">
+      <p className="field__hint">{t('admin.homeHero.slides.fallbackHint')}</p>
+      {photoInput}
+      {photoPreview}
+    </div>
+  </details>;
   return <details className="admin-service-editor">
     <summary>{t('admin.homeHero.sectionTitle')}</summary>
     <div className="admin-service-editor__fields">
@@ -175,10 +198,7 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
         </div>)}
         <Button disabled={busy || readOnly || copy.buttons.length >= 6} onClick={addButton} variant="secondary">{t('admin.homeHero.addButton')}</Button>
       </div>
-      <PhotoCompressionField disabled={busy || readOnly} onChange={setCompression} value={compression} />
-      <label className="field"><span className="field__label">{t('admin.homeHero.photo')}</span>
-        <input accept="image/jpeg,image/png,image/webp" className="field__input" disabled={busy || readOnly} onChange={(event) => { void upload(event); }} type="file" />
-      </label>
+      {photoInput}
       {studio ? <>
         <Select disabled={busy || readOnly} label={t('admin.serviceEditor.mobileAlignment')}
           onChange={event => {
@@ -189,18 +209,23 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
           <option value="">{t('admin.serviceEditor.sameAlignment')}</option>
           {ServicePhotoAlignmentSchema.options.map(alignment => <option key={alignment} value={alignment}>{t(`admin.serviceEditor.alignment.${alignment}`)}</option>)}
         </Select>
-        <figure className="studio-crop" data-phone-focus={copy.mobilePhotoAlignment ?? (settings.homeHeroImageRevision ? 'center' : 'sample')}>
-          <ProgressivePhoto alt="" height={853} sizes="360px" sources={homeHeroSources(settings)} width={1280} />
-          <figcaption>{t('admin.serviceEditor.mobilePreview')}</figcaption>
-        </figure>
-      </> : <img alt="" className="admin-service-editor__preview" src={`/home-hero-image/preview?v=${settings.homeHeroImageRevision ?? 0}`} />}
+        <div className="studio-crops">
+          {(['standard', 'short'] as const).map(format =>
+            <figure key={format} className={`studio-crop studio-crop--${format}`}
+              data-phone-focus={homePhoneFocus(copy.mobilePhotoAlignment, settings.homeHeroImageRevision)}>
+              <figcaption>{t(`admin.homeHero.crop.${format}`)}</figcaption>
+              <div className="studio-crop__frame">
+                <ProgressivePhoto alt="" height={853} sizes="360px" sources={homeHeroSources(settings)} width={1280} />
+              </div>
+            </figure>)}
+        </div>
+      </> : photoPreview}
       <p className="field__hint">{t('admin.homeHero.photoHint')}</p>
       <div className="admin-service-editor__actions">
         <Button disabled={busy || readOnly} onClick={() => { void save(); }}>{t('admin.homeHero.save')}</Button>
         <Button disabled={busy || readOnly} onClick={() => { void reset(); }} variant="secondary">{t('admin.settings.restoreExample')}</Button>
       </div>
-      {error ? <p role="alert">{t('admin.homeHero.error')}</p> : null}
-      {saved === 'photo' ? <p role="status">{t('admin.homeHero.photoSaved')}</p> : null}
+      {error === 'error' ? <p role="alert">{t('admin.homeHero.error')}</p> : null}
       {saved === 'text' && !dirty ? <p role="status">{t('admin.homeHero.saved')}</p> : null}
       {dirty ? <p className="field__hint">{t('admin.homeHero.unsavedText')}</p> : null}
     </div>

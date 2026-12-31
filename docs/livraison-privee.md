@@ -2,9 +2,11 @@
 
 [Installation Windows](demarrer-fr.md) · [English](after-deployment.md#private-delivery) · [Sauvegarde](backup.md)
 
-Préparez deux petites images sans personne identifiable et deux navigateurs indépendants. Gardez le premier pour l’administration. Sur le second, utilisez un autre profil ou un téléphone qui n’a jamais ouvert cette galerie. Dans votre session d’administration, Cadrora peut vous montrer des photos sans demander de mot de passe.
+Préparez deux petites images sans personne identifiable pour la galerie et une photo d’au moins **2 560 px de large** pour l’accueil. Le portrait de la page À propos demande aussi cette largeur après orientation. Utilisez deux navigateurs indépendants. Gardez le premier pour l’administration. Sur le second, utilisez un autre profil ou un téléphone qui n’a jamais ouvert cette galerie. Dans votre session d’administration, Cadrora peut vous montrer des photos sans demander de mot de passe.
 
 ## Avant la première séance
+
+Ces étapes décrivent le modèle Studio. Si l’accueil présente un diaporama, ouvrez **Réglages du site → Accueil → Modifier les séances**. Chaque séance à la une fournit sa photo, son texte et son cadrage. L’image de secours sert uniquement aux aperçus des liens partagés.
 
 1. Dans **Réglages du site → Contact**, renseignez un courriel ou un téléphone professionnel. Cliquez sur **Enregistrer les réglages publics**. Vérifiez le lien depuis l’accueil et une séance. Dans **Séances**, vous pouvez ajouter un **Lien de réservation** HTTPS public, sans identifiant ni jeton privé. Videz ce champ pour rétablir le contact direct.
 2. Dans **Réglages du site → Accueil → Introduction de l’accueil**, modifiez le titre sans l’enregistrer. Transférez la photo. **« Photo de l’introduction publiée »** concerne uniquement l’image. Tant que le texte est en attente, une autre fenêtre doit montrer l’ancien titre avec la nouvelle photo.

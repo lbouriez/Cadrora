@@ -17,7 +17,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 describe('shared marketing photo upload', () => {
   it('uses one four-variant upload flow with destination-specific revision and publish routes', async () => {
-    encoder.encodeService.mockResolvedValue({ width: 3000, height: 2000, variants: names.map((name) => ({
+    encoder.encodeService.mockResolvedValue({ width: 2560, height: 2000, variants: names.map((name) => ({
       name, blob: new Blob(['image']), byteSize: 5, checksumSha256: 'a'.repeat(64),
       contentType: 'image/jpeg', width: 320, height: 240,
     })) });
@@ -50,13 +50,14 @@ describe('shared marketing photo upload', () => {
     expect(requests.map(({ url }) => url)).toContain('/api/v1/admin/services/home-hero/image/2/publish');
     expect(requests.map(({ url }) => url)).toContain('/api/v1/admin/services/about-hero/image/2/publish');
     expect(requests.map(({ url }) => url)).toContain(`/api/v1/admin/portfolio/${photoId}/publish`);
-    expect(requests.find(({ init }) => init.method === 'PUT')?.init.headers).toMatchObject({
-      'X-Cadrora-Byte-Size': '5', 'X-Cadrora-Checksum-Sha256': 'a'.repeat(64),
-    });
+    const headers = new Headers(requests.find(({ init }) => init.method === 'PUT')?.init.headers);
+    expect(headers.get('X-Cadrora-Byte-Size')).toBe('5');
+    expect(headers.get('X-Cadrora-Checksum-Sha256')).toBe('a'.repeat(64));
+    expect(headers.get('X-Cadrora-Format')).toBe('2');
   });
 
   it('requires a full-width source for the Home photo before creating an upload revision', async () => {
-    encoder.encodeService.mockResolvedValue({ width: 2000, height: 1500, variants: [] });
+    encoder.encodeService.mockResolvedValue({ width: 1200, height: 1500, variants: [] });
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     await expect(uploadMarketingPhoto(new File(['image'], 'source.jpg'), { kind: 'home-hero' }))
