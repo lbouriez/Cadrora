@@ -80,3 +80,10 @@
   --shadow-lg: 0 1.5rem 4rem rgb(0 0 0 / 48%);
   --shadow-float: 0 1rem 2.75rem rgb(0 0 0 / 38%);
 }
+
+[data-phone-focus="sample"] { --phone-position: 78% 5%; }
+[data-phone-focus="center"] { --phone-position: center; }
+[data-phone-focus="left"] { --phone-position: left center; }
+[data-phone-focus="right"] { --phone-position: right center; }
+[data-phone-focus="top"] { --phone-position: center top; }
+[data-phone-focus="bottom"] { --phone-position: center bottom; }

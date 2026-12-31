@@ -10,6 +10,7 @@ import { PublicLayout } from './PublicLayout';
 import { PublicPageIntro } from './PublicPageIntro';
 import { serviceText } from './serviceCatalog';
 import { ServicePhotoHeader } from './ServicePhotoHeader';
+import { showContact, studioLayout } from './studioLinks';
 import { siteProfile } from './siteProfile';
 import { usePublicServiceCatalog } from './usePublicServiceCatalog';
 import { localizedMarketingPath } from './localizedMarketingPath';
@@ -33,6 +34,7 @@ export function DefaultServicesPage() {
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, retryOnMount: false, staleTime: 60_000 });
   const services = usePublicServiceCatalog(settings);
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
+  const contactAvailable = showContact(settings.data);
   const visibleServices = services.cards.filter((card) => card.enabled);
   const selectedCard = visibleServices.find((card) => card.id === selectedId);
   return (
@@ -48,12 +50,12 @@ export function DefaultServicesPage() {
               immediate={index === 0} priority={index === 0} sizes="(max-width: 48rem) 100vw, 50vw" title={copy.title} />
             <div className="service-detail-card__copy">
               <p>{copy.shortDescription}</p>
-              <Button aria-haspopup="dialog" onClick={() => setSelectedId(card.id)} variant="secondary">{t('gallery.servicesPage.moreInfo')}</Button>
+              <Button aria-haspopup="dialog" onClick={() => setSelectedId(card.id)} variant="secondary">{studioLayout ? t('gallery.serviceDetails', { name: copy.title }) : t('gallery.servicesPage.moreInfo')}</Button>
             </div>
           </MotionReveal>;
         })}
       </div>
-      <MotionReveal as="section" className="process-section">
+      {contactAvailable ? <MotionReveal as="section" className="process-section">
         <div>
           <p className="site-eyebrow">{t('gallery.servicesPage.processEyebrow')}</p>
           <h2>{t('gallery.servicesPage.processTitle')}</h2>
@@ -63,12 +65,12 @@ export function DefaultServicesPage() {
           <li><span aria-hidden="true">•</span><p>{t('gallery.servicesPage.process2')}</p></li>
           <li><span aria-hidden="true">•</span><p>{t('gallery.servicesPage.process3')}</p></li>
         </ol>
-      </MotionReveal>
-      <MotionReveal as="section" className="site-contact-callout">
+      </MotionReveal> : null}
+      {contactAvailable ? <MotionReveal as="section" className="site-contact-callout">
         <div><p className="site-eyebrow">{t('gallery.contactEyebrow')}</p><h2>{t('gallery.servicesPage.cta')}</h2></div>
         <Link className="button button--primary" to={localizedMarketingPath('/contact', language)}>{t('gallery.contactCalloutAction')}</Link>
-      </MotionReveal>
-      <SessionDetailsModal card={selectedCard ?? null} onClose={() => setSelectedId(null)} />
+      </MotionReveal> : null}
+      <SessionDetailsModal contactAvailable={contactAvailable} card={selectedCard ?? null} onClose={() => setSelectedId(null)} />
     </PublicLayout>
   );
 }

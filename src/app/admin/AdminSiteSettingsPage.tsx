@@ -11,6 +11,7 @@ import { useAdminAccess } from './AdminAccessContext';
 import { CitySearch } from './CitySearch';
 import { formatMediaStorage } from './formatMediaStorage';
 import { LocalizedTextField } from './LocalizedTextField';
+import { StudioLaunch } from './StudioLaunch';
 import { ServiceCatalogEditor } from './ServiceCatalogEditor';
 import { HomeHeroEditor } from './HomeHeroEditor';
 import { getAdminSiteSettings } from './adminSiteApi';
@@ -87,6 +88,7 @@ export function AdminSiteSettingsPage() {
   if (settings.isError || !settings.data) return <p role="alert">{t('admin.settings.error')}</p>;
   const defaultLanguage = defaultLanguageOverride ?? settings.data.defaultLanguage;
   const galleryDirectoryEnabled = galleryDirectoryEnabledOverride ?? settings.data.galleryDirectoryEnabled;
+  const hasGallerySection = siteProfile.home.sections.includes('galleries');
   const enabledLanguages = enabledLanguagesOverride ?? settings.data.enabledLanguages;
   const enabledServices = settings.data.enabledServices;
   const storageUsage = formatMediaStorage(settings.data.usage.storageBytes, i18n.language);
@@ -118,7 +120,7 @@ export function AdminSiteSettingsPage() {
     const storageLimitGb = Number(values.get('storageLimitGb'));
     const faceLimit = Number(values.get('faceLimit'));
     const analyticsMeasurementId = formText(values, 'analyticsMeasurementId').toUpperCase() || null;
-    const homeGalleryLimit = galleryDirectoryEnabled
+    const homeGalleryLimit = hasGallerySection && galleryDirectoryEnabled
       ? Number(values.get('homeGalleryLimit')) : settings.data.homeGalleries.limit;
     const siteName = formText(values, 'siteName');
     const parsedCopy = SiteCopySchema.safeParse(Object.fromEntries(LanguageSchema.options.map((language) => {
@@ -163,7 +165,7 @@ export function AdminSiteSettingsPage() {
       sessionsPageEnabled: values.get('sessionsPageEnabled') === 'on',
       aboutEnabled: values.get('aboutEnabled') === 'on',
       homeGalleries: {
-        enabled: galleryDirectoryEnabled ? values.get('homeGalleriesEnabled') === 'on' : settings.data.homeGalleries.enabled,
+        enabled: hasGallerySection && galleryDirectoryEnabled ? values.get('homeGalleriesEnabled') === 'on' : settings.data.homeGalleries.enabled,
         limit: homeGalleryLimit,
       },
       map: {
@@ -186,6 +188,7 @@ export function AdminSiteSettingsPage() {
     <section aria-labelledby="admin-site-settings-title" className="admin-card admin-site-settings">
       <p className="admin-demo-intro__eyebrow">{t('admin.settings.eyebrow')}</p>
       <h1 className="admin-card__title" id="admin-site-settings-title">{t('admin.settings.title')}</h1>
+      {siteProfile.home.layout === 'studio' ? <StudioLaunch settings={settings.data} /> : null}
       <p className="admin-card__description">{t('admin.settings.description')}</p>
       <nav aria-label={t('admin.settings.sectionsLabel')} className="admin-settings-nav">
         <a href="#admin-settings-website">{t('admin.settings.websiteSection')}</a>
@@ -311,25 +314,27 @@ export function AdminSiteSettingsPage() {
         <fieldset className="admin-settings-section" id="admin-settings-home">
           <legend>{t('admin.settings.homeGalleriesSection')}</legend>
           <HomeHeroEditor enabledLanguages={enabledLanguages} primaryLanguage={primaryLanguage} readOnly={readOnly} settings={settings.data} />
-          <h2 className="admin-settings-section__subheading">{t('admin.settings.homeGalleriesTitle')}</h2>
-          <p className="admin-card__description">{t('admin.settings.homeGalleriesHint')}</p>
-          <label className="admin-settings-services__option">
-            <input defaultChecked={settings.data.homeGalleries.enabled} disabled={!galleryDirectoryEnabled}
-              name="homeGalleriesEnabled" type="checkbox" />
-            <span>{t('admin.settings.homeGalleriesEnabled')}</span>
-          </label>
-          <Input
-            defaultValue={settings.data.homeGalleries.limit}
-            disabled={!galleryDirectoryEnabled}
-            hint={t('admin.settings.homeGalleriesLimitHint')}
-            label={t('admin.settings.homeGalleriesLimit')}
-            max="12"
-            min="1"
-            name="homeGalleryLimit"
-            required
-            step="1"
-            type="number"
-          />
+          {hasGallerySection ? <>
+            <h2 className="admin-settings-section__subheading">{t('admin.settings.homeGalleriesTitle')}</h2>
+            <p className="admin-card__description">{t('admin.settings.homeGalleriesHint')}</p>
+            <label className="admin-settings-services__option">
+              <input defaultChecked={settings.data.homeGalleries.enabled} disabled={!galleryDirectoryEnabled}
+                name="homeGalleriesEnabled" type="checkbox" />
+              <span>{t('admin.settings.homeGalleriesEnabled')}</span>
+            </label>
+            <Input
+              defaultValue={settings.data.homeGalleries.limit}
+              disabled={!galleryDirectoryEnabled}
+              hint={t('admin.settings.homeGalleriesLimitHint')}
+              label={t('admin.settings.homeGalleriesLimit')}
+              max="12"
+              min="1"
+              name="homeGalleryLimit"
+              required
+              step="1"
+              type="number"
+            />
+          </> : null}
         </fieldset>
         <fieldset className="admin-settings-section" id="admin-settings-services">
           <legend>{t('admin.settings.servicesSection')}</legend>

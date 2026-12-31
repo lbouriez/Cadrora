@@ -5,6 +5,7 @@ import { buildMetadata, loadSiteProfile } from '../sites/loadProfile.mjs';
 import startupCopy from '../../src/shared/i18n/publicStartup.json' with { type: 'json' };
 
 const site = loadSiteProfile(process.env.CADRORA_SITE?.trim() || 'cadrora');
+const hasExplicitPages = Boolean(site.document.pages);
 Object.assign(site.document, buildMetadata(site, process.env.CADRORA_HOSTNAME));
 const output = 'dist/client';
 const shell = await readFile(join(output, 'index.html'), 'utf8');
@@ -52,7 +53,8 @@ function documentFor(language, page, path) {
       '@context': 'https://schema.org', '@type': 'Organization',
       name: site.name, url: origin, image: shareImage,
     }).replaceAll('<', '\\u003c')}</script>` : '';
-  const navigation = pages.map(([key, suffix]) =>
+  // Static Studio documents cannot know which optional destinations have content yet.
+  const navigation = pages.filter(([key]) => hasExplicitPages || key === 'home' || key === 'privacy').map(([key, suffix]) =>
     `<a href="/${language}/${suffix ? `${suffix}/` : ''}">${escapeHtml(site.document.pages?.[key]?.[language]?.title ?? key)}</a>`).join(' ');
   // This paints before the application module runs. The native disclosure also
   // keeps the localized content and links available without JavaScript.

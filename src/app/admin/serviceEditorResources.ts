@@ -1,5 +1,6 @@
 export const serviceEditorResources = {
   en: { admin: { serviceEditor: {
+    examplePhoto: 'Replace sample photo', exampleCopy: 'Review sample text',
     bookingUrl: 'Booking link (optional)', bookingHint: 'Paste the public HTTPS address for this session. Leave it blank to use direct contact. Never include a private token.',
     bookingInvalid: 'Enter a public https:// link without a username or password, or clear the field.',
     loading: 'Loading sessions…', error: 'The session could not be saved. Check the translations, photo, and connection, then try again.',
@@ -20,6 +21,7 @@ export const serviceEditorResources = {
     onHome: 'On Home', moveUp: 'Move {{name}} up', moveDown: 'Move {{name}} down',
   } } },
   fr: { admin: { serviceEditor: {
+    examplePhoto: 'Photo d’exemple à remplacer', exampleCopy: 'Textes d’exemple à vérifier',
     bookingUrl: 'Lien de réservation (facultatif)', bookingHint: 'Collez l’adresse HTTPS publique de cette séance. Laissez ce champ vide pour le contact direct. N’incluez aucun jeton privé.',
     bookingInvalid: 'Saisissez un lien public https:// sans identifiant ni mot de passe ou videz le champ.',
     loading: 'Chargement des séances…', error: 'La séance n’a pas pu être enregistrée. Vérifiez les traductions, la photo et la connexion, puis réessayez.',

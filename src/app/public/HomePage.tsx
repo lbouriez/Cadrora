@@ -15,6 +15,8 @@ import { ServicePhotoHeader } from './ServicePhotoHeader';
 import { SessionScrollStory } from './SessionScrollStory';
 import { SessionDetailsModal } from './SessionDetailsModal';
 import { siteProfile } from './siteProfile';
+import { StudioWork } from './StudioWork';
+import { studioActions, studioLayout, useStudioLinks } from './studioLinks';
 import { usePublicServiceCatalog } from './usePublicServiceCatalog';
 import { ChevronRightIcon } from '../components/Icons';
 import { BrandPhoto } from './BrandPhoto';
@@ -48,6 +50,7 @@ export function DefaultHomePage() {
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, staleTime: 60_000 });
   const services = usePublicServiceCatalog(settings);
   const galleryDirectoryEnabled = settings.data?.galleryDirectoryEnabled === true;
+  const links = useStudioLinks(settings.data);
   const product = siteProfile.home.layout === 'product';
   const demoGallery = siteProfile.demo.enabled && galleryDirectoryEnabled
     ? `/e/${siteProfile.demo.publicGallerySlug}` : null;
@@ -58,7 +61,7 @@ export function DefaultHomePage() {
   const displayStories = showHomeGalleries && (!product || !siteProfile.demo.enabled || Boolean(stories?.length) || events.isError);
   const eligibleServices = services.cards.filter((card) => card.showOnHome);
   // Never truncate Home-only offers, custom sessions or the sole available list.
-  const preview = product && settings.data?.sessionsPageEnabled === true
+  const preview = (product || (studioLayout && services.usingFallback)) && settings.data?.sessionsPageEnabled === true
     && eligibleServices.every(card => card.enabled && card.isBuiltin && !card.copy && !card.imageRevision);
   const featuredServices = preview ? eligibleServices.slice(0, 3) : eligibleServices;
   const selectedCard = featuredServices.find((card) => card.id === selectedId);
@@ -77,7 +80,10 @@ export function DefaultHomePage() {
     ? '/portfolio' : settings.data?.sessionsPageEnabled !== true && href === '/services'
       ? '#services' : !displayStories && href === '#galleries' ? '/galleries' : href;
   const portfolioLabel = t('gallery.portfolioPage.homeAction');
-  const heroActions: { action?: SiteAction; href: string; label: string; variant: 'primary' | 'secondary' }[] = (hero
+  const approachTitle = studioLayout && links.about ? settings.data?.aboutCopy?.[language].title : null;
+  const showServices = !studioLayout || services.isPending || featuredServices.length > 0;
+  const heroActions: { action?: SiteAction; href: string; label: string; variant: 'primary' | 'secondary' }[] = studioLayout
+    ? studioActions(links, showServices, hero, language, key => t(key)) : (hero
     ? hero.buttons.map((button) => ({ href: resolveAction(button.href),
       label: demoActionHidden(button.href) ? t('gallery.installCadrora') : galleryActionHidden(button.href) ? portfolioLabel : button.labels[language], variant: button.variant }))
     : [siteProfile.home.primaryAction, siteProfile.home.secondaryAction].map((action, index) => ({
@@ -96,7 +102,8 @@ export function DefaultHomePage() {
         <PublicLayout>
           <section className={`site-hero${editorial ? ' site-hero--editorial' : ''}${siteProfile.home.layout ? ' site-hero--split site-hero--' + siteProfile.home.layout : ''}`}>
             <div className="site-hero__copy">
-              <p className="site-eyebrow">{heroText?.label ?? t('gallery.heroEyebrow')}</p>
+              <p className="site-eyebrow">{heroText?.label ?? t('gallery.heroEyebrow')}
+                {studioLayout && !heroText && settings.data?.serviceArea ? <> · {settings.data.serviceArea}</> : null}</p>
               <h1>{emphasis && title.endsWith(emphasis)
                 ? <>{title.slice(0, -emphasis.length)}<em>{emphasis}</em></> : title}</h1>
               <p className="site-hero__lead">{heroText?.description ?? t('gallery.heroLead')}</p>
@@ -109,7 +116,8 @@ export function DefaultHomePage() {
                 <span>{t('gallery.productProof.open')}</span>
               </div> : null}
             </div>
-            <figure className="site-hero__art">
+            <figure className="site-hero__art" data-phone-focus={studioLayout
+              ? hero?.mobilePhotoAlignment ?? (settings.data?.homeHeroImageRevision ? 'center' : 'sample') : undefined}>
               <ProgressivePhoto alt={heroText?.imageAlt ?? t('gallery.heroImageAlt')} enabled={!settings.isPending}
                 height={853} immediate onVisualReady={markHeroPhotoReady} visualReadyAt="display" priority sizes={editorial ? '100vw' : '(max-width: 48rem) 100vw, 42vw'} width={1280}
                 responsiveSizes={editorial ? HOME_HERO_RESPONSIVE_SIZES : undefined}
@@ -144,7 +152,9 @@ export function DefaultHomePage() {
           {section === 'workflow' ? <ProductWorkflow /> : null}
           {section === 'faq' ? <ProductFaq gallery={demoGallery} /> : null}
 
-          {section === 'services' ? <MotionReveal as="section" labelledBy="services-title" className="site-section" id="services">
+          {section === 'work' ? <StudioWork collections={links.work} /> : null}
+
+          {section === 'services' && showServices ? <MotionReveal as="section" labelledBy="services-title" className="site-section" id="services">
             <div className="site-section__heading">
               <p className="site-eyebrow">{t('gallery.servicesEyebrow')}</p>
               <h2 id="services-title">{t('gallery.servicesTitle')}</h2>
@@ -158,22 +168,25 @@ export function DefaultHomePage() {
                   <ServicePhotoHeader card={card} className="service-card__visual" heading="h3"
                     sizes="(max-width: 48rem) 100vw, 33vw" title={copy.title} />
                   <div className="service-card__copy"><p>{copy.shortDescription}</p>
-                    <Button aria-haspopup="dialog" onClick={() => setSelectedId(card.id)} variant="secondary">{t('gallery.servicesPage.moreInfo')}</Button>
+                    <Button aria-haspopup="dialog" onClick={() => setSelectedId(card.id)} variant="secondary">{studioLayout ? t('gallery.serviceDetails', { name: copy.title }) : t('gallery.servicesPage.moreInfo')}</Button>
                   </div>
                 </MotionReveal>;
               })}
             </div>
             <div className="site-actions">
-              {settings.data?.sessionsPageEnabled === true
+              {links.sessions
                 ? <Link className="button button--secondary" to={localizedMarketingPath('/services', language)}>{t('gallery.servicesPage.viewAll')}</Link> : null}
-              {!product ? <Link className="button button--secondary" to={localizedMarketingPath('/portfolio', language)}>{t('gallery.portfolioPage.homeAction')}</Link> : null}
+              {!siteProfile.home.layout ? <Link className="button button--secondary" to={localizedMarketingPath('/portfolio', language)}>{t('gallery.portfolioPage.homeAction')}</Link> : null}
             </div>
           </MotionReveal> : null}
 
           {section === 'approach' ? <MotionReveal as="section" labelledBy="approach-title" className="site-statement">
             <p className="site-eyebrow">{t('gallery.approachEyebrow')}</p>
-            <h2 id="approach-title">{t('gallery.approachTitle')}</h2>
+            <h2 id="approach-title">{approachTitle ?? t('gallery.approachTitle')}</h2>
             <p>{t('gallery.approachBody')}</p>
+            {studioLayout && links.about ? <Link className="product-link" to={localizedMarketingPath('/about', language)}>
+              {t('gallery.about')} · {settings.data?.siteName ?? siteProfile.siteName}
+            </Link> : null}
           </MotionReveal> : null}
 
           {section === 'galleries' && displayStories ? <MotionReveal as="section" labelledBy="galleries-title" className="site-section" id="galleries">
@@ -193,14 +206,14 @@ export function DefaultHomePage() {
           {section === 'featuredSites' && siteProfile.home.featuredSites?.length ? <FeaturedSites sites={siteProfile.home.featuredSites}
             links={{ about: settings.data?.aboutEnabled === true, sessions: settings.data?.sessionsPageEnabled === true, directory: galleryDirectoryEnabled }} /> : null}
 
-          {section === 'contact' ? <MotionReveal as="section" className="site-contact-callout">
+          {section === 'contact' && links.contact ? <MotionReveal as="section" className="site-contact-callout">
             <div>
               <p className="site-eyebrow">{t('gallery.contactEyebrow')}</p>
               <h2>{t('gallery.contactCalloutTitle')}</h2>
             </div>
             <Link className="button button--primary" to={localizedMarketingPath('/contact', language)}>{t('gallery.contactCalloutAction')}</Link>
           </MotionReveal> : null}</Fragment>)}
-          <SessionDetailsModal card={selectedCard ?? null} onClose={() => setSelectedId(null)} />
+          <SessionDetailsModal contactAvailable={links.contact} card={selectedCard ?? null} onClose={() => setSelectedId(null)} />
         </PublicLayout>
       </FirstFrameReveal>
     </div>

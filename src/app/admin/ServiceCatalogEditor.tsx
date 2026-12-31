@@ -10,6 +10,7 @@ import {
 import { MAX_SITE_SERVICES } from '../../shared/constants';
 import type { Language, ServiceCard, ServiceCopy, ServicePhotoAlignment } from '../../shared/schemas';
 import { Button, Input, Select, Spinner } from '../components';
+import { siteProfile } from '../public/siteProfile';
 import { ServicePhoto } from '../public/ServicePhoto';
 import { SessionStoryContent } from '../public/SessionStoryContent';
 import { LocalizedTextField } from './LocalizedTextField';
@@ -176,7 +177,12 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
     ? translate(primaryLanguage, `gallery.servicesPage.${card.id}.title`)
     : copy[primaryLanguage].title || t('admin.serviceEditor.newService'));
   return <details className="admin-service-editor" open={!card}>
-    <summary>{label}{card && !card.enabled && !card.showOnHome ? ` · ${t('admin.serviceEditor.hidden')}` : ''}</summary>
+    <summary>{label}
+      {siteProfile.home.layout === 'studio' && card?.isBuiltin ? <>
+        {!card.imageRevision ? <span className="studio-sample">{t('admin.serviceEditor.examplePhoto')}</span> : null}
+        {!card.copy ? <span className="studio-sample">{t('admin.serviceEditor.exampleCopy')}</span> : null}
+      </> : null}
+      {card && !card.enabled && !card.showOnHome ? ` · ${t('admin.serviceEditor.hidden')}` : ''}</summary>
     <div className="admin-service-editor__fields">
       {(['title', 'shortDescription', 'description'] as const).map((field) => <LocalizedTextField
         enabledLanguages={enabledLanguages} key={field} label={t(`admin.serviceEditor.${field}`)}

@@ -10,6 +10,7 @@ import { openPrivacyPreferences } from './consent';
 import { GoogleAnalytics } from './GoogleAnalytics';
 import { PrivacyConsent } from './PrivacyConsent';
 import { PublicConstructionNotice } from './PublicConstructionNotice';
+import { useStudioLinks } from './studioLinks';
 import { BrandPhoto } from './BrandPhoto';
 import { siteProfile } from './siteProfile';
 import { getPublicSiteSettings } from './api';
@@ -120,6 +121,7 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
   const footerTagline = siteProfile.demo.enabled ? t('gallery.footerTagline')
     : settings.data?.siteCopy?.[language].footerTagline ?? t('gallery.footerTagline');
   const galleryDirectoryEnabled = settings.data?.galleryDirectoryEnabled === true;
+  const links = useStudioLinks(settings.data);
   const productHome = siteProfile.home.layout === 'product' && marketingPath === '/';
   const productMenu = (['demo', 'examples', 'hosting', 'installation'] as const)
     .filter(item => item !== 'demo' || (siteProfile.demo.enabled && galleryDirectoryEnabled));
@@ -289,8 +291,10 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
           <nav aria-label={t('gallery.primaryNavigation')} className={`public-nav${menuOpen ? ' public-nav--open' : ''}`} id="public-navigation">
             {productHome ? productMenu.map(item => <a href={`#${item}`} key={item} onClick={() => setMenuOpen(false)}>
               {t(`gallery.productNav.${item}`)}
-            </a>) : navigation.filter((item) => (item !== 'galleries' || galleryDirectoryEnabled)
-              && (item !== 'services' || settings.data?.sessionsPageEnabled === true)
+            </a>) : navigation.filter((item) => (item !== 'galleries' || links.galleries)
+              && (item !== 'portfolio' || links.portfolio)
+              && (item !== 'contact' || links.contact)
+              && (item !== 'services' || links.sessions)
               && (item !== 'about' || settings.data?.aboutEnabled === true)).map((item) => (
               <NavLink end={item === 'home'} key={item} onClick={() => setMenuOpen(false)}
                 to={navigationTarget[item].href}>{navigationTarget[item].label}</NavLink>
@@ -354,7 +358,7 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
             {t('gallery.consent.manage')}
           </button>
           {siteProfile.demo.enabled ? <Link to="/admin/login?demo=1">{t('gallery.adminDemo')}</Link> : null}
-          <Link to={`/${language}/contact`}>{t(productHome ? 'gallery.sampleContact' : 'gallery.contact')}</Link>
+          {links.contact ? <Link to={`/${language}/contact`}>{t(productHome ? 'gallery.sampleContact' : 'gallery.contact')}</Link> : null}
         </nav>
       </footer>
       <GoogleAnalytics measurementId={settings.data?.analyticsMeasurementId ?? null} />

@@ -162,6 +162,7 @@ describe('admin site settings routes', () => {
       }),
     } as unknown as D1Database;
     const copy = {
+      mobilePhotoAlignment: 'top',
       fr: { label: 'Images précieuses', title: 'Votre histoire', description: 'Des photos attentives.', caption: '', imageAlt: 'Un couple souriant' },
       en: { label: 'Precious images', title: 'Your story', description: 'Thoughtful photography.', caption: '', imageAlt: 'A smiling couple' },
       buttons: [

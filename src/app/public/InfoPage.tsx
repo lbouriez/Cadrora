@@ -11,6 +11,7 @@ import { ServiceAreaMap } from './ServiceAreaMap';
 import { siteProfile } from './siteProfile';
 import { localizedMarketingPath } from './localizedMarketingPath';
 import { ServiceIdSchema, ServiceTariffIndexSchema } from '../../shared/schemas/services';
+import { publicContact, showContact, studioLayout } from './studioLinks';
 import { serviceText } from './serviceCatalog';
 
 export function PrivacyPage() {
@@ -49,11 +50,11 @@ export function DefaultPrivacyPage() {
             ))}
           </div>
         </div>
-        <div className="privacy-page__contact">
+        {showContact(settings.data) ? <div className="privacy-page__contact">
           <h2>{t('gallery.privacyPage.questionsTitle')}</h2>
           <p>{t('gallery.privacyPage.questionsBody')}</p>
           <Link className="button button--primary" to={localizedMarketingPath('/contact', i18n.language)}>{t('gallery.contact')}</Link>
-        </div>
+        </div> : null}
       </article>
     </PublicLayout>
   );
@@ -83,12 +84,8 @@ export function DefaultContactPage() {
   const session = card ? serviceText(card, language, key => t(key)) : null;
   const tariff = selectedTariff.success ? session?.tariffs[selectedTariff.data] : undefined;
   const subject = session ? [session.title, tariff?.name].filter(Boolean).join(' — ') : '';
-  const contact = {
-    address: settings.data?.contactAddress ?? siteProfile.contact.address,
-    email: settings.data?.contactEmail ?? siteProfile.contact.email,
-    phone: settings.data?.contactPhone ?? siteProfile.contact.phone,
-    serviceArea: settings.data?.serviceArea ?? siteProfile.contact.serviceArea,
-  };
+  const contact = publicContact(settings.data);
+  const reachable = showContact(settings.data);
   const map = settings.data?.map;
   const contactItems = [
     contact.email ? {
@@ -121,8 +118,9 @@ export function DefaultContactPage() {
     <PublicLayout>
       <article className="contact-page">
         <PublicPageIntro eyebrow={t('gallery.contactEyebrow')}
-          lead={t('gallery.contactBody')} title={t('gallery.contactTitle')} />
-        {session ? <p className="contact-page__session">{t('gallery.servicesPage.contactContext', { session: subject })}</p> : null}
+          lead={t(reachable ? 'gallery.contactBody' : 'gallery.contactUnavailable')}
+          title={reachable ? t('gallery.contactTitle') : settings.data?.siteName ?? siteProfile.siteName} />
+        {session && reachable ? <p className="contact-page__session">{t('gallery.servicesPage.contactContext', { session: subject })}</p> : null}
         <div className={settings.isPending ? 'public-data-region--pending' : undefined}>
         {contactItems.length > 0 ? (
           <dl className="contact-list">
@@ -141,14 +139,15 @@ export function DefaultContactPage() {
             ))}
           </dl>
         ) : (
-          <p className="contact-page__unconfigured">{t('gallery.contactUnconfigured')}</p>
+          studioLayout ? <Link className="product-link" to={localizedMarketingPath('/', language)}>{t('gallery.backHome')}</Link>
+            : <p className="contact-page__unconfigured">{t('gallery.contactUnconfigured')}</p>
         )}
         {settings.isPending ? <Spinner label={t('gallery.loading')} /> : null}
         {!settings.isPending && map && map.centerLatitude !== null && map.centerLongitude !== null && map.radiusKm !== null ? (
           <ServiceAreaMap centerLatitude={map.centerLatitude} centerLongitude={map.centerLongitude} radiusKm={map.radiusKm} />
         ) : null}
         </div>
-        <section className="contact-page__expectations">
+        {reachable ? <section className="contact-page__expectations">
           <div>
             <p className="site-eyebrow">{t('gallery.contactExpectationEyebrow')}</p>
             <h2>{t('gallery.contactExpectationTitle')}</h2>
@@ -158,7 +157,7 @@ export function DefaultContactPage() {
             <li><strong>02</strong><span>{t('gallery.contactExpectation2')}</span></li>
             <li><strong>03</strong><span>{t('gallery.contactExpectation3')}</span></li>
           </ol>
-        </section>
+        </section> : null}
       </article>
     </PublicLayout>
   );

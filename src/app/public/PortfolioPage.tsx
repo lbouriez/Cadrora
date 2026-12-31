@@ -3,8 +3,9 @@ import { lazy, Suspense, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
-import { PortfolioCategoriesSchema, PortfolioCollectionDetailSchema, PortfolioCollectionsSchema } from '../../shared/schemas/portfolio';
-import type { PortfolioCollection, PortfolioItem } from '../../shared/schemas/portfolio';
+import { PortfolioCategoriesSchema, PortfolioCollectionDetailSchema } from '../../shared/schemas/portfolio';
+import type { PortfolioItem } from '../../shared/schemas/portfolio';
+import { getPublicCollections } from './api';
 import { BackLink, ProgressivePhoto, Spinner } from '../components';
 import { EditorialGalleryCard } from './EditorialGalleryCard';
 import type { ViewerPhoto } from './PhotoViewer';
@@ -14,12 +15,6 @@ import { usePhotoColumns } from './usePhotoColumns';
 import { localizedMarketingPath } from './localizedMarketingPath';
 
 const PhotoViewer = lazy(async () => ({ default: (await import('./PhotoViewer')).PhotoViewer }));
-
-async function getCollections(): Promise<PortfolioCollection[]> {
-  const response = await fetch('/api/v1/portfolio');
-  if (!response.ok) throw new Error(`Portfolio returned ${response.status}`);
-  return PortfolioCollectionsSchema.parse(await response.json());
-}
 
 async function getCategories() {
   const response = await fetch('/api/v1/portfolio/categories');
@@ -45,7 +40,7 @@ function collectionPhoto(photo: PortfolioItem, language: 'fr' | 'en'): ViewerPho
 export function PortfolioPage() {
   const { i18n, t } = useTranslation();
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'fr';
-  const collections = useQuery({ queryFn: getCollections, queryKey: ['public-portfolio'], retry: false, staleTime: 60_000 });
+  const collections = useQuery({ queryFn: getPublicCollections, queryKey: ['public-portfolio'], retry: false, staleTime: 60_000 });
   const categories = useQuery({ queryFn: getCategories, queryKey: ['portfolio-categories'], retry: false, staleTime: 60_000 });
   return <PublicLayout pageTitle={t('gallery.portfolio')}>
     <PublicPageIntro eyebrow={t('gallery.portfolio')}

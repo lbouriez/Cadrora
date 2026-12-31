@@ -12,6 +12,6 @@ export function usePublicServiceCatalog(settings: Pick<UseQueryResult<SiteSettin
   const isPending = services.isPending || (services.data === undefined && settings.isPending);
   return {
     cards: services.data ?? (isPending ? [] : fallbackServices(settings.data?.enabledServices)),
-    isPending,
+    isPending, usingFallback: services.data === undefined,
   };
 }
