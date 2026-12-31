@@ -1,8 +1,8 @@
 import type { SiteSettings } from './schemas/site';
 
-/** Full-width editorial photos on mobile, one column of a 78rem layout on desktop.
+/** Full-width on phones. A 3:2 desktop photo cropped into a 560px tall frame needs 840 source pixels.
  * The preload and renderer must use identical candidates AND sizes for cache reuse. */
-export const HOME_HERO_RESPONSIVE_SIZES = '(max-width: 54rem) 95vw, (min-width: 82rem) 640px, 49vw';
+export const HOME_HERO_RESPONSIVE_SIZES = '(max-width: 54rem) 95vw, (min-width: 82rem) 840px, 62vw';
 
 export function homeHeroSources(settings?: Pick<SiteSettings,
   'homeHeroImageRevision' | 'homeHeroImageMediumWidth' | 'homeHeroImageLargeWidth'>) {

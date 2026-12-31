@@ -32,7 +32,7 @@ for (const width of [320, 390, 768, 1440]) {
           const settings = await (await context.request.get(`${baseURL}/api/v1/site`)).json() as Record<string, unknown>;
           const snapshot = { ...settings, siteName: 'Published owner', homeHeroImageRevision: 7,
             homeHeroImageMediumWidth: 960, homeHeroImageLargeWidth: 1280 };
-          const hint = '<link data-home-photo-preload rel="preload" as="image" fetchpriority="high" imagesrcset="/service-media/home-hero/7/preview 320w, /service-media/home-hero/7/small 640w, /service-media/home-hero/7/medium 960w, /service-media/home-hero/7/large 1280w" imagesizes="(max-width: 54rem) 95vw, (min-width: 82rem) 640px, 49vw">';
+          const hint = '<link data-home-photo-preload rel="preload" as="image" fetchpriority="high" imagesrcset="/service-media/home-hero/7/preview 320w, /service-media/home-hero/7/small 640w, /service-media/home-hero/7/medium 960w, /service-media/home-hero/7/large 1280w" imagesizes="(max-width: 54rem) 95vw, (min-width: 82rem) 840px, 62vw">';
           const json = JSON.stringify(snapshot).replaceAll('<', '\\u003c');
           await route.fulfill({ response, body: template.replace('</head>', () => `${hint}<script id="cadrora-initial-site" type="application/json">${json}</script></head>`) });
         });
@@ -58,7 +58,7 @@ for (const width of [320, 390, 768, 1440]) {
         expect(images[0]).toBe(selected);
         expect(images.filter(url => url === selected)).toHaveLength(1);
         expect(defaults).toEqual([]);
-        await expect(photo).toHaveAttribute('sizes', '(max-width: 54rem) 95vw, (min-width: 82rem) 640px, 49vw');
+        await expect(photo).toHaveAttribute('sizes', '(max-width: 54rem) 95vw, (min-width: 82rem) 840px, 62vw');
       } finally { await context.close(); }
     });
   }

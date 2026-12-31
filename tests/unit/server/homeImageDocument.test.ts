@@ -17,7 +17,7 @@ describe('optional owner-resolved Home document', () => {
   it('selects the published owner revision without hinting any compiled fallback', () => {
     const html = homeImageDocument(template, { ...settings, homeHeroImageRevision: 8, homeHeroImageMediumWidth: 1100, homeHeroImageLargeWidth: 2200 });
     expect(html).toContain('imagesrcset="/service-media/home-hero/8/preview 320w, /service-media/home-hero/8/small 640w, /service-media/home-hero/8/medium 1100w, /service-media/home-hero/8/large 2200w"');
-    expect(html).toContain('imagesizes="(max-width: 54rem) 95vw, (min-width: 82rem) 640px, 49vw"');
+    expect(html).toContain('imagesizes="(max-width: 54rem) 95vw, (min-width: 82rem) 840px, 62vw"');
     expect(html).not.toContain('/home-hero-image/');
     expect(html.match(/data-home-photo-preload/gu)).toHaveLength(1);
   });
