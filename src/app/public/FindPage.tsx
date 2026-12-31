@@ -1,3 +1,4 @@
+import siteImages from '../../shared/siteImages.json';
 import './find.css';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,11 +20,7 @@ import { PublicLayout } from './PublicLayout';
 import { siteProfile } from './siteProfile';
 
 type RelatedPhoto = Awaited<ReturnType<typeof getRelatedPhotos>>['photos'][number];
-const demoPortraits = [
-  { src: '/demo/face-search/test-portrait-amelia.webp', label: 'faceFind.usePortraitAmelia' },
-  { src: '/demo/face-search/test-portrait-daniel.webp', label: 'faceFind.usePortraitDaniel' },
-  { src: '/demo/face-search/test-portrait-nora.webp', label: 'faceFind.usePortraitNora' },
-] as const;
+const demoPortraits = siteImages.portraits;
 
 export function FindPage() {
   const { slug = '' } = useParams<{ slug: string }>();

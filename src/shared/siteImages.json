@@ -1,0 +1,13 @@
+{
+  "credit": "/brand/cadrora-credit.webp",
+  "about": "/brand/service-brand.webp",
+  "studio": {
+    "en": "/brand/studio-preview-en.webp",
+    "fr": "/brand/studio-preview-fr.webp"
+  },
+  "portraits": [
+    { "src": "/demo/face-search/test-portrait-amelia.webp", "label": "faceFind.usePortraitAmelia" },
+    { "src": "/demo/face-search/test-portrait-daniel.webp", "label": "faceFind.usePortraitDaniel" },
+    { "src": "/demo/face-search/test-portrait-nora.webp", "label": "faceFind.usePortraitNora" }
+  ]
+}

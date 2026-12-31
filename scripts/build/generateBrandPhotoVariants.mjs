@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { selectedSite } from './siteDefinition.mjs';
 import { responsiveWidths } from '../sites/profileAssets.mjs';
 
 const root = new URL('../../', import.meta.url);
@@ -8,7 +9,10 @@ const dimensions = JSON.parse(await readFile(new URL('src/shared/brand-photo-dim
 const output = new URL('public/brand/responsive/', root);
 await mkdir(output, { recursive: true });
 
-for (const [url, expected] of Object.entries(dimensions)) {
+const { photos } = await selectedSite();
+for (const url of photos) {
+  const expected = dimensions[url];
+  if (!expected) continue;
   if (!/^\/(?:brand\/[a-z0-9-]+|demo\/face-search\/test-portrait-[a-z0-9-]+)\.(?:webp|png)$/u.test(url)) throw new Error(`Invalid brand photo path: ${url}`);
   const filename = url.slice(url.startsWith('/brand/') ? '/brand/'.length : 1).replaceAll('/', '-');
   const input = fileURLToPath(new URL(`public${url}`, root));

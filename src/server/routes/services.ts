@@ -1,3 +1,4 @@
+import siteImages from '../../shared/siteImages.json';
 import type { Context, Hono } from 'hono';
 
 import { ApiException } from '../../shared/errors/ApiError';
@@ -259,7 +260,7 @@ export function registerServiceRoutes(app: Hono<AppEnv>): void {
     }
     return reservedImage(context, 'home-hero', context.env.SITE_HERO_IMAGE_URL || '/brand/demo-hero.webp');
   });
-  app.get('/about-hero-image/:variant', (context) => reservedImage(context, 'about-hero', '/brand/service-brand.webp'));
+  app.get('/about-hero-image/:variant', (context) => reservedImage(context, 'about-hero', siteImages.about));
 
   app.get('/service-media/:id/:revision/:variant', async (context) => {
     const id = ServiceIdSchema.safeParse(context.req.param('id'));

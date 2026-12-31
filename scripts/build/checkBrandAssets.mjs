@@ -1,6 +1,7 @@
-import { readdir, stat } from 'node:fs/promises';
+import { lstat, readdir, stat, unlink } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { loadSiteProfile } from '../sites/loadProfile.mjs';
+import { selectedSite } from './siteDefinition.mjs';
 import { checkCompiledAssets } from '../sites/profileAssets.mjs';
 
 const selectedProfile = () => loadSiteProfile(process.env.CADRORA_SITE?.trim() || 'cadrora');
@@ -20,21 +21,31 @@ if (import.meta.main) {
   }
 }
 
-// Only the build executes the selected site module. The Windows/GitHub
-// preflight reads data files and works before npm dependencies are installed.
-export async function checkBuiltBrandAssets() {
-  const { runnerImport } = await import('vite');
-  const { default: sharp } = await import('sharp');
-  const profile = selectedProfile();
-  const { module: { default: site } } = await runnerImport(resolve('sites', profile.id, 'site.ts'));
-  if (site?.id !== profile.id || site.heroImageUrl !== profile.heroImageUrl) {
-    throw new Error('The site definition and profile must select the same site and Home photo.');
+// Vite copies all public files, including variants left by earlier builds.
+// Prune only local pictures in the two managed output directories, after
+// verification. Never modify the source directories or follow links.
+export async function removeUnusedImages(output, required) {
+  for (const path of [output, join(output, 'brand'), join(output, 'demo'), join(output, 'demo/face-search')]) {
+    if (!(await lstat(path)).isDirectory()) throw new Error('Invalid compiled site image directory.');
   }
-  const photos = [
-    site.logoUrl, site.heroImageUrl, site.heroAccentImageUrl, site.mapPreviewUrl, site.privateGalleryCoverUrl,
-    ...Object.values(site.serviceImages),
-    ...(site.home.featuredSites ?? []).flatMap((featured) => [featured.logoUrl, featured.previewUrl]),
-  ].filter((url) => url !== null && url !== undefined);
+  async function visit(directory) {
+    const entries = await readdir(join(output, directory), { withFileTypes: true });
+    for (const entry of entries) {
+      const path = directory + '/' + entry.name;
+      if (entry.isSymbolicLink()) throw new Error('Linked site profile asset: ' + path);
+      if (entry.isDirectory()) await visit(path);
+      else if (/\.(?:png|jpe?g|webp|svg|avif)$/iu.test(path) && !required.has('/' + path)) {
+        await unlink(join(output, path));
+      }
+    }
+  }
+  await visit('brand');
+  await visit('demo/face-search');
+}
+
+export async function checkBuiltBrandAssets() {
+  const { default: sharp } = await import('sharp');
+  const { profile, photos } = await selectedSite();
   const output = resolve('dist/client');
   const images = checkCompiledAssets(profile, output, photos);
   for (const image of images) {
@@ -43,4 +54,5 @@ export async function checkBuiltBrandAssets() {
     const expected = extension === 'jpg' ? 'jpeg' : extension === 'avif' ? 'heif' : extension;
     if (!width || !height || format !== expected) throw new Error('Invalid compiled site image: ' + image);
   }
+  await removeUnusedImages(output, images);
 }

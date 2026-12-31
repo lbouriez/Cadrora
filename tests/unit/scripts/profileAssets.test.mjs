@@ -1,9 +1,11 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { copyStudio, renderSite } from '../../fixtures/instances/renderedSite.mjs';
 import { loadSiteProfile } from '../../../scripts/sites/loadProfile.mjs';
+import { removeUnusedImages } from '../../../scripts/build/checkBrandAssets.mjs';
+import { profilePhotos } from '../../../scripts/build/siteDefinition.mjs';
 import { checkCompiledAssets } from '../../../scripts/sites/profileAssets.mjs';
 
 const folders = [];
@@ -71,5 +73,45 @@ describe('first-visit and share media', () => {
     expect(() => checkCompiledAssets(profile, output, ['/brand/missing.webp'])).toThrow('missing.webp');
     rmSync(join(output, profile.document.shareImage));
     expect(() => checkCompiledAssets(profile, output)).toThrow('service-family.webp');
+  });
+});
+
+describe('profile image inventory', () => {
+  it('keeps shared credits, cross-profile examples, custom pictures and enabled demo portraits', async () => {
+    const { default: studio } = await import('../../../sites/studio/site.ts');
+    const { default: atelier } = await import('../../../sites/atelier-giulia/site.ts');
+    const { default: product } = await import('../../../sites/cadrora/site.ts');
+    const photographer = profilePhotos(studio, false);
+    expect(photographer).toContain('/brand/cadrora-credit.webp');
+    expect(photographer).not.toContain('/brand/studio-preview-fr.webp');
+    expect(photographer).not.toContain('/brand/atelier-giulia-logo.png');
+    expect(photographer.some(url => url.startsWith('/demo/'))).toBe(false);
+    expect(profilePhotos(atelier, false)).not.toContain('/brand/atelier-giulia-logo.png');
+    expect(loadSiteProfile(atelier.id).document.icon).toBe('/brand/atelier-giulia-logo.png');
+    const showcase = profilePhotos(product, true);
+    expect(showcase).toContain('/brand/atelier-giulia-logo.png');
+    expect(showcase).toContain('/brand/studio-preview-fr.webp');
+    expect(showcase).toContain('/brand/studio-preview-en.webp');
+    expect(showcase.filter(url => url.startsWith('/demo/'))).toHaveLength(3);
+    expect(showcase).not.toContain('/brand/cadrora-credit.webp');
+    const custom = profilePhotos({ ...studio, additionalImages: ['/brand/extra.webp'],
+      logoUrl: '/brand/custom-logo.png', home: { ...studio.home, sections: ['featuredSites'],
+        featuredSites: [{ previewUrl: '/brand/friend.webp' }] } }, false);
+    expect(custom).toEqual(expect.arrayContaining(['/brand/extra.webp', '/brand/custom-logo.png',
+      '/brand/friend.webp', '/brand/studio-preview-fr.webp']));
+  });
+
+  it('prunes stale output variants without removing a static icon, share original or source', async () => {
+    const { root, profile, output } = fixture();
+    profile.document.shareImage = '/brand/service-family.webp';
+    renderSite(root, profile, 'example.org');
+    mkdirSync(join(output, 'demo/face-search'), { recursive: true });
+    const required = checkCompiledAssets(profile, output);
+    const stale = ['brand/responsive/other-logo-32.webp', 'demo/face-search/other.webp', 'brand/unrelated.png'];
+    for (const path of stale) writeFileSync(join(output, path), 'fixture');
+    await removeUnusedImages(output, required);
+    for (const path of stale) expect(existsSync(join(output, path))).toBe(false);
+    expect(checkCompiledAssets(profile, output)).toEqual(required);
+    expect(existsSync(join(root, 'public', profile.heroImageUrl))).toBe(true);
   });
 });

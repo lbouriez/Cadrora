@@ -1,3 +1,4 @@
+import siteImages from '../../shared/siteImages.json';
 import { useTranslation } from 'react-i18next';
 
 import { MotionReveal } from '../components';
@@ -12,7 +13,7 @@ export function FeaturedSites({ sites, links }: {
 }) {
   const { t, i18n } = useTranslation();
   if (sites.length === 0) return null;
-  const studio = i18n.language.startsWith('fr') ? '/brand/studio-preview-fr.webp' : '/brand/studio-preview-en.webp';
+  const studio = siteImages.studio[i18n.language.startsWith('fr') ? 'fr' : 'en'];
 
   return <MotionReveal as="section" id="examples" labelledBy="featured-sites-title" className="site-section featured-sites">
     <div className="site-section__heading">

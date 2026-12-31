@@ -14,7 +14,7 @@ export const siteProfile = {
   id: activeSite.id,
   siteName: optionalValue(import.meta.env.VITE_APP_NAME) ?? activeSite.name,
   seoOrigin: __CADRORA_BUILD_METADATA__?.origin ?? activeSite.seoOrigin,
-  shareImageUrl: activeSite.shareImageUrl,
+  shareImageUrl: __CADRORA_BUILD_METADATA__.shareImage,
   seoLocales: activeSite.seoLocales ?? __CADRORA_BUILD_METADATA__?.locales,
   generatedSeo: activeSite.seoPages === null,
   seoPages: activeSite.seoPages ?? __CADRORA_BUILD_METADATA__?.pages,

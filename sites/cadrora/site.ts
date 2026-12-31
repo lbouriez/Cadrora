@@ -5,7 +5,6 @@ export const cadroraSite = {
   id: 'cadrora',
   name: 'Cadrora',
   seoOrigin: profile.document.origin,
-  shareImageUrl: profile.document.shareImage,
   seoLocales: profile.document.locales,
   seoPages: profile.document.pages,
   description: {
@@ -14,7 +13,7 @@ export const cadroraSite = {
   },
   logoUrl: '/brand/cadrora-logo.png',
   heroImageUrl: profile.heroImageUrl,
-  heroAccentImageUrl: '/demo/face-search/test-portrait-amelia.webp',
+  heroAccentImageUrl: null,
   mapPreviewUrl: '/brand/service-area-preview.webp',
   privateGalleryCoverUrl: '/brand/private-gallery-cover.webp',
   serviceImages: {
