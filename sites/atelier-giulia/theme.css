@@ -323,10 +323,13 @@
   }
   :root[data-site='atelier-giulia'] .public-shell--immersive .public-footer__signature { flex-wrap: wrap; }
   :root[data-site='atelier-giulia'] .public-shell--immersive .privacy-consent {
-    /* Reserve the middle of the screen for the active slide even before a decision. */
-    max-height: clamp(23svh, 100svh - var(--story-header-height, 0px) - var(--story-visible-footer-height) - 7rem, 36svh);
-    padding: 8px 12px;
+    /* The visitor must be able to read a slide without choosing first. Use
+       the viewport here so that measuring the header cannot resize this panel. */
+    max-height: 32svh;
+    padding: 12px;
+    scroll-padding-block: 12px;
   }
+  :root[data-site='atelier-giulia'] .public-shell--immersive.public-shell--footer-visible .privacy-consent { max-height: 23svh; }
   :root[data-site='atelier-giulia'] .public-shell--immersive .privacy-consent__actions { display: grid; width: 100%; }
   :root[data-site='atelier-giulia'] .public-shell--immersive .privacy-consent__actions .button { width: 100%; padding: 0.25rem; overflow-wrap: anywhere; }
   :root[data-site='atelier-giulia'] .public-shell--immersive .session-story__panel,

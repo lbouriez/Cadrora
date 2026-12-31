@@ -212,6 +212,12 @@ test('the focused slide and each privacy choice stay reachable with 200% text, i
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.public-footer')).toBeVisible();
   await checkSlide();
+  await expect(banner).toHaveAttribute('tabindex', '0');
+  await banner.focus();
+  await page.keyboard.press('End');
+  await expect.poll(() => banner.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.public-footer')).toBeVisible();
   const choices = banner.getByRole('button');
   await expect(choices).toHaveCount(2);
   for (const button of await choices.all()) {

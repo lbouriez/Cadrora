@@ -193,6 +193,9 @@ export function VerticalStorySlider({ label, slides, className, slideClassName,
         || target.closest('a, button, input, textarea, select, [role="dialog"]'))) return;
       const swiper = swiperRef.current;
       if (!swiper || swiper.destroyed || swiper.animating || swiper.el.closest('[inert]')) return;
+      // Keep arrow keys native in scrollable panels outside the story, such as
+      // a privacy notice at high text zoom. Body and story ancestors still navigate.
+      if (target instanceof HTMLElement && !swiper.el.contains(target) && !target.contains(swiper.el)) return;
       const bounds = swiper.el.getBoundingClientRect();
       if (bounds.top > window.innerHeight / 2 || bounds.bottom < window.innerHeight / 2) return;
       const direction = event.key === 'ArrowDown' || event.key === 'ArrowRight'

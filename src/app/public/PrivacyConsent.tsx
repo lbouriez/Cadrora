@@ -23,7 +23,10 @@ export function PrivacyConsent({ analyticsAvailable = false, onHeightChange }: {
   useLayoutEffect(() => {
     const element = panel.current;
     if (!open || !element) { onHeightChange?.(0); return; }
-    const measure = () => onHeightChange?.(element.offsetHeight);
+    const measure = () => {
+      element.tabIndex = element.scrollHeight > element.clientHeight + 1 ? 0 : -1;
+      onHeightChange?.(element.offsetHeight);
+    };
     measure();
     if (typeof ResizeObserver !== 'function') return;
     const observer = new ResizeObserver(measure);
