@@ -34,6 +34,11 @@ childProcess.spawnSync = (command, args, options) => {
   if (args[1] === 'deploy') {
     state.path = args[args.indexOf('--secrets-file') + 1];
     if (!existsSync(state.path)) throw new Error('Missing release secrets');
+    const secrets = JSON.parse(readFileSync(state.path, 'utf8'));
+    if (Object.keys(secrets).length !== 3 ||
+      ['ADMIN_SECRET_HASH', 'AUTH_PEPPER', 'TURNSTILE_SECRET_KEY'].some((name) => secrets[name] !== process.env[name])) {
+      throw new Error('Unexpected release secrets');
+    }
     state.annotations = { 'workers/tag': args[args.indexOf('--tag') + 1], 'workers/message': args[args.indexOf('--message') + 1] };
     if (process.env.SCENARIO === 'version') state.annotations['workers/tag'] = 'stale';
     log('publish');

@@ -19,9 +19,9 @@ vi.mock('node:child_process', async (importOriginal) => {
 const realFs = await vi.importActual('node:fs/promises');
 const realChildProcess = await vi.importActual('node:child_process');
 const credentials = {
-  ADMIN_SECRET_HASH: 'dummy-admin-hash',
-  AUTH_PEPPER: 'dummy-pepper-with-"quotes"\\and\nnewline',
-  TURNSTILE_SECRET_KEY: 'dummy-turnstile-secret',
+  ADMIN_SECRET_HASH: 'hmac-sha256$' + 's'.repeat(43) + '$' + 'a'.repeat(43),
+  AUTH_PEPPER: 'dummy-pepper-$VARIABLE-with-"quotes"\\and\nnewline',
+  TURNSTILE_SECRET_KEY: 'dummy-turnstile-${EXAMPLE}',
 };
 const moduleUrl = pathToFileURL(resolve('scripts/release/remoteConfig.mjs')).href;
 const fixtureDirectories = [];
@@ -46,11 +46,10 @@ afterEach(async () => {
 // These tests start real Windows PowerShell processes and check real ACLs.
 // Hosted Windows runners can take several seconds per process; retain all checks.
 describe('remote release secrets', { timeout: process.platform === 'win32' ? 60_000 : 5_000 }, () => {
-  it('preserves the three-secret format and removes its temporary directory on cleanup', async () => {
+  it('keeps all three secrets literal in JSON and removes its temporary directory on cleanup', async () => {
     const release = await prepareRemoteSecrets(credentials);
-    expect(await readFile(release.secretsPath, 'utf8')).toBe(
-      Object.entries(credentials).map(([key, value]) => `${key}=${JSON.stringify(value)}\n`).join(''),
-    );
+    expect(release.secretsPath.endsWith('.json')).toBe(true);
+    expect(JSON.parse(await readFile(release.secretsPath, 'utf8'))).toEqual(credentials);
     expect(dirname(release.secretsPath)).not.toBe(process.cwd());
     await release.cleanup();
     await expect(stat(dirname(release.secretsPath))).rejects.toMatchObject({ code: 'ENOENT' });
@@ -62,7 +61,7 @@ describe('remote release secrets', { timeout: process.platform === 'win32' ? 60_
     const second = await prepareRemoteSecrets(credentials);
     expect(first.secretsPath).not.toBe(second.secretsPath);
     await first.cleanup();
-    expect(await readFile(second.secretsPath, 'utf8')).toContain('dummy-admin-hash');
+    expect(JSON.parse(await readFile(second.secretsPath, 'utf8'))).toEqual(credentials);
     await second.cleanup();
   });
 
