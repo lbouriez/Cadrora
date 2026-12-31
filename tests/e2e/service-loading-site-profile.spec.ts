@@ -1,7 +1,10 @@
-import { simulateMissingHomeSnapshot } from './homeDocument';
+import { pauseMetadataClock, simulateMissingHomeSnapshot } from './homeDocument';
 import { assertNoHorizontalOverflow, expect, test } from './fixtures';
 
-test.beforeEach(async ({ page }) => { await simulateMissingHomeSnapshot(page); });
+test.beforeEach(async ({ page }) => {
+  await simulateMissingHomeSnapshot(page);
+  await pauseMetadataClock(page);
+});
 
 const siteSettings = {
   siteName: 'Photo studio', defaultLanguage: 'fr', enabledLanguages: ['fr', 'en'],
@@ -48,6 +51,7 @@ for (const path of ['/', '/services']) {
     }));
     try {
       await page.goto(`/${english ? 'en' : 'fr'}${path === '/' ? '/' : path}`);
+      await page.clock.runFor(250);
       await expect(immersive ? page.locator('.site-startup--overlay')
         : page.getByRole('status', { name: /chargement des séances|loading sessions/i })).toBeVisible();
       await page.locator(immersive ? '.site-startup--overlay' : path === '/' ? '.service-grid' : '.service-detail-grid').scrollIntoViewIfNeeded();
@@ -56,6 +60,7 @@ for (const path of ['/', '/services']) {
       await assertNoHorizontalOverflow(page);
       await page.screenshot({ path: testInfo.outputPath('catalog-pending.png') });
       release();
+      await page.clock.resume();
       await expect(page.locator('.service-photo img')).toHaveCount(2);
       for (const image of await page.locator('.service-photo img').all()) {
         await expect(image).toHaveAttribute('src', /^\/service-media\/maternity\/1\//u);
@@ -86,11 +91,13 @@ for (const path of ['/', '/services']) {
     await page.route('**/api/v1/services', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
     try {
       await page.goto(path);
+      await page.clock.runFor(250);
       // Sessions waits for its availability setting before requesting the catalog.
       await expect(path === '/' ? page.locator('.site-startup--overlay')
         : page.getByRole('status', { name: /chargement des séances|loading sessions/i })).toBeVisible();
       await expect(page.locator('.service-photo')).toHaveCount(0);
       releaseSettings();
+      await page.clock.resume();
       await expect(page.locator('.service-photo')).toHaveCount(1);
       await expect(page.locator('.service-photo .progressive-photo__preview')).toHaveAttribute('src', '/brand/responsive/service-maternity-320.webp');
       await expect(page.getByRole('heading', { name: /maternité|maternity/i, exact: true })).toBeVisible();
@@ -125,6 +132,7 @@ for (const path of ['/', '/about']) {
     }));
     try {
       await page.goto(path);
+      await page.clock.runFor(250);
       if (path === '/') await expect(frame).toHaveCount(0);
       else await expect(frame).toBeAttached();
       await expect(frame.locator('img')).toHaveCount(0);
@@ -135,6 +143,7 @@ for (const path of ['/', '/about']) {
       }
       await page.screenshot({ path: testInfo.outputPath('site-photo-pending.png') });
       release();
+      await page.clock.resume();
       await expect(frame.locator('img')).toHaveCount(2);
       for (const image of await frame.locator('img').all()) {
         await expect(image).toHaveAttribute('src', new RegExp(`^/service-media/${owner}/2/`, 'u'));

@@ -13,3 +13,12 @@ export async function simulateMissingHomeSnapshot(page: Page) {
     await route.fulfill({ response, body });
   });
 }
+
+/** Preserve the metadata deadline while a fixture deliberately holds the owner API.
+ * Start before navigation, then resume when the test releases the API response.
+ */
+export async function pauseMetadataClock(page: Page) {
+  await page.clock.install({ time: 0 });
+  // Pause in the future so process startup cannot move the clock backwards.
+  await page.clock.pauseAt(60_000);
+}

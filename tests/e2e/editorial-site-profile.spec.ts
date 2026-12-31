@@ -1,6 +1,6 @@
 import { expect, test, assertNoHorizontalOverflow } from './fixtures';
 
-import { simulateMissingHomeSnapshot } from './homeDocument';
+import { pauseMetadataClock, simulateMissingHomeSnapshot } from './homeDocument';
 
 test.beforeEach(async ({ page }) => { await simulateMissingHomeSnapshot(page); });
 
@@ -23,6 +23,7 @@ const ownerSettings = {
 
 test('owner settings gate photos and retain localized actions, all Home sessions and page switches', async ({ page }) => {
   test.skip(process.env.CADRORA_SITE === 'studio', 'Studio suspends contact links without public channels.');
+  await pauseMetadataClock(page);
   const mediaRequests: string[] = [];
   page.on('request', request => {
     if (/\/(?:home-hero-image|service-media)\//u.test(request.url())) mediaRequests.push(new URL(request.url()).pathname);
@@ -49,6 +50,7 @@ test('owner settings gate photos and retain localized actions, all Home sessions
     await expect(page.locator('.site-startup')).toBeVisible();
     expect(mediaRequests).toEqual([]);
   } finally { release(); }
+  await page.clock.resume();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(ownerSettings.homeHeroCopy.fr.title);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('.site-hero .site-actions a')).toHaveCount(1);

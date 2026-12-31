@@ -1,4 +1,5 @@
 import { assertNoHorizontalOverflow, expect, test } from './fixtures';
+import { pauseMetadataClock } from './homeDocument';
 
 const settings = {
   siteName: 'Photo studio', defaultLanguage: 'fr', enabledLanguages: ['fr', 'en'],
@@ -23,7 +24,9 @@ for (const path of ['/services', '/contact']) {
         await route.fulfill({ contentType: 'application/json', body: '[]' });
       });
       try {
+        await pauseMetadataClock(page);
         await page.goto(path);
+        await page.clock.runFor(250);
         if (path === '/services') {
           await expect(page.getByRole('status', { name: /chargement des séances|loading sessions/i })).toBeVisible();
           await expect(page.locator('.public-page-intro')).toHaveCount(0);
@@ -34,6 +37,7 @@ for (const path of ['/services', '/contact']) {
           await expect(page.locator('.contact-page__expectations')).toHaveCount(0);
         } else if (path === '/contact') expect((await page.locator('.contact-page__expectations').boundingBox())?.y).toBeGreaterThan(page.viewportSize()?.height ?? 0);
         release();
+        await page.clock.resume();
         await expect(page.locator('.public-data-region--pending')).toHaveCount(0);
         await expect(page.locator('.public-construction-notice')).toHaveCount(notice ? 1 : 0);
         await expect(page.locator('.public-page-intro')).toBeVisible();

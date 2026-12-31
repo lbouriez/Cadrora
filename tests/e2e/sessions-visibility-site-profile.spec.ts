@@ -1,4 +1,5 @@
 import { expect, test, assertNoHorizontalOverflow } from './fixtures';
+import { pauseMetadataClock, simulateMissingHomeSnapshot } from './homeDocument';
 
 for (const language of ['fr', 'en'] as const) {
   test(`disabled Sessions retains Home cards and hides links in ${language}`, async ({ page }) => {
@@ -79,10 +80,8 @@ for (const language of ['fr', 'en'] as const) {
 
 for (const enabled of [false, true]) {
   test(`optional page links stay hidden during a slow settings load then follow enabled=${enabled}`, async ({ page }) => {
-    // Count the simulated delay from the loaded page. Cold compilation can
-    // otherwise consume the separate 15 s metadata deadline before this test.
-    await page.clock.install({ time: 0 });
-    await page.clock.pauseAt(60_000);
+    await simulateMissingHomeSnapshot(page);
+    await pauseMetadataClock(page);
     let release = () => {};
     const ready = new Promise<void>((resolve) => { release = resolve; });
     await page.route('**/api/v1/site', async (route) => {
