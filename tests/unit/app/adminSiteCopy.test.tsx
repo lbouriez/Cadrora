@@ -122,11 +122,42 @@ describe('admin site copy', () => {
     submitSettings();
     await waitFor(() => expect(saved).not.toBeNull());
     expect(patchCount).toBe(1);
+    expect(saved).not.toHaveProperty('contactCopy');
     expect(saved).toMatchObject({
       siteName: 'Studio Boréal',
       constructionNoticeEnabled: true,
       siteCopy: { fr: { description: 'Portraits et célébrations.', footerTagline: 'Nos souvenirs.' }, en: { description: 'Portraits and memories.', footerTagline: 'Stories to remember.' } },
     });
+  });
+
+  it.each(['fr', 'en'] as const)('keeps migrated contact fields editable in %s without replacing the other translation', async language => {
+    await i18n.changeLanguage(language);
+    const contactCopy = {
+      fr: { notice: 'Dates à confirmer', introduction: 'Vérifier les déplacements', emailAction: 'Écrire au studio' },
+      en: { notice: 'Dates on request', introduction: 'Check travel arrangements', emailAction: 'Email the studio' },
+    };
+    const next = language === 'fr'
+      ? { notice: '', introduction: 'Précisez la date', emailAction: 'Demander une date' }
+      : { notice: '', introduction: 'Include your date', emailAction: 'Ask about a date' };
+    const submitted: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn((_url: string, options?: RequestInit) => {
+      const patch = options?.method === 'PATCH' && typeof options.body === 'string';
+      if (patch) submitted.push(JSON.parse(String(options.body)) as unknown);
+      return Promise.resolve(Response.json({ ...settings, contactEmail: 'hello@example.test',
+        contactCopy: patch ? { ...contactCopy, [language]: next } : contactCopy }));
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter><AdminSiteSettingsPage /></MemoryRouter></QueryClientProvider>);
+    for (const field of ['notice', 'introduction', 'emailAction'] as const) {
+      const input = await screen.findByDisplayValue(contactCopy[language][field]);
+      fireEvent.change(input, { target: { value: next[field] } });
+    }
+    expect(submitted).toHaveLength(0);
+    submitSettings(language);
+    await waitFor(() => expect(submitted).toEqual([
+      expect.objectContaining({ contactCopy: { ...contactCopy, [language]: next } }),
+    ]));
+    expect(await screen.findByDisplayValue(next.emailAction)).toBeTruthy();
   });
 
   it('flags missing enabled translations and clears the warning as soon as they are filled', async () => {
