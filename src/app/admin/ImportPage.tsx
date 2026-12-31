@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 
 import { i18n } from '../i18n';
 import { LocalImportCleanup } from './LocalImportCleanup';
+import { RecoverableBatches } from './RecoverableBatches';
 import { Button, Dropzone, ProgressBar } from '../components';
 import {
   FetchImportApi,
@@ -15,7 +16,7 @@ import {
   type ImportPipelineSnapshot,
   type RejectedImportFile,
 } from '../../browser/jobs';
-import type { RecoverablePhoto } from '../../shared/schemas';
+import type { RecoverableBatch, RecoverablePhoto } from '../../shared/schemas';
 import { replaceFavoritePhoto } from './adminEventsApi';
 
 export interface ImportPageProps {
@@ -45,6 +46,7 @@ export function ImportPage({ eventId, onActivityChange, galleryTitle, keepOrigin
   const [rejected, setRejected] = useState<RejectedImportFile[]>([]);
   const [resumableJob, setResumableJob] = useState<ImportJournalJob>();
   const [recoverable, setRecoverable] = useState<RecoverablePhoto[]>([]);
+  const [batches, setBatches] = useState<RecoverableBatch[]>([]);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryProgress, setRecoveryProgress] = useState(0);
   const [recoveryNotice, setRecoveryNotice] = useState<string>();
@@ -64,8 +66,12 @@ export function ImportPage({ eventId, onActivityChange, galleryTitle, keepOrigin
     const importApi = new FetchImportApi();
     api.current = importApi;
     if (!replacementPhotoId) {
-      void importApi.getRecoverablePhotos(eventId)
-        .then((photos) => { if (mounted) setRecoverable(photos); })
+      void importApi.getRecovery(eventId)
+        .then((data) => {
+          if (!mounted) return;
+          setRecoverable(data.photos);
+          setBatches(data.batches ?? []);
+        })
         .catch((error: unknown) => { if (mounted) setSetupError(i18n.t(importErrorKey(error))); });
     }
     void IndexedDbImportJournal.open()
@@ -137,6 +143,30 @@ export function ImportPage({ eventId, onActivityChange, galleryTitle, keepOrigin
     void pipeline.current.resume(importId).then(() => setResumableJob(undefined)).catch((error: unknown) => setSetupError(t(importErrorKey(error))));
   };
 
+  const refreshRecovery = async () => {
+    if (!api.current || replacementPhotoId) return;
+    const data = await api.current.getRecovery(eventId);
+    setRecoverable(data.photos);
+    setBatches(data.batches ?? []);
+  };
+
+  const resolveBatch = async (batch: RecoverableBatch, action: 'finish' | 'cancel') => {
+    if (!api.current || recoveryBusy) return;
+    setSetupError(undefined);
+    setRecoveryNotice(undefined);
+    setRecoveryBusy(true);
+    try {
+      await api.current.resolveBatch(batch, action);
+      setRecoveryNotice(t(action === 'finish' ? 'adminImport.batchClosed' : 'adminImport.batchCancelled'));
+    } catch (error) {
+      setSetupError(t(error instanceof ImportRequestError && error.code === 'IMPORT_CHANGED'
+        ? 'adminImport.batchChanged' : 'adminImport.batchFailed'));
+    } finally {
+      await refreshRecovery().catch(() => setSetupError(t('adminImport.refreshFailed')));
+      setRecoveryBusy(false);
+    }
+  };
+
   const recover = (files: File[]) => {
     if (!api.current || recoveryBusy) return;
     setSetupError(undefined);
@@ -153,9 +183,9 @@ export function ImportPage({ eventId, onActivityChange, galleryTitle, keepOrigin
       }));
     }).catch((error: unknown) => {
       setSetupError(t(error instanceof ImportRequestError ? importErrorKey(error) : 'adminImport.recoveryFailed'));
-    }).finally(() => {
+    }).finally(async () => {
+      await refreshRecovery().catch(() => setSetupError(t('adminImport.refreshFailed')));
       setRecoveryBusy(false);
-      void api.current?.getRecoverablePhotos(eventId).then(setRecoverable).catch(() => undefined);
     });
   };
 
@@ -164,6 +194,7 @@ export function ImportPage({ eventId, onActivityChange, galleryTitle, keepOrigin
   const canResume = snapshot.state === 'paused' || snapshot.state === 'failed' || canUseSavedJob;
   const canCancel = isRunning || canResume;
   const recoveryMode = !replacementPhotoId && !resumableJob && snapshot.state === 'idle' && recoverable.length > 0;
+  const openBatches = batches.filter((batch) => batch.id !== snapshot.importId);
   const recoveryNeedsFiles = recoveryMode && recoverable.some((photo) => photo.missingVariants.length > 0);
   const progressText = `${snapshot.completedPhotos}/${snapshot.totalPhotos}`;
 
@@ -177,10 +208,11 @@ export function ImportPage({ eventId, onActivityChange, galleryTitle, keepOrigin
         <LocalImportCleanup journal={localJournal} job={resumableJob} key={resumableJob.id}
           onRefresh={async () => {
             setResumableJob(await localJournal.getResumable(eventId, replacementPhotoId));
-            if (api.current && !replacementPhotoId) setRecoverable(await api.current.getRecoverablePhotos(eventId));
+            await refreshRecovery();
           }} />
       ) : null}
       {snapshot.state === 'cancelling' ? <p role="status">{t('adminImport.cancelling')}</p> : null}
+      {snapshot.state === 'cancelled' ? <p role="status">{t('adminImport.cancelled')}</p> : null}
       {snapshot.state === 'completed' && faceSearchEnabled && !replacementPhotoId ? (
         <Link className="button button--secondary" to={`/admin/galleries/${encodeURIComponent(eventId)}#face-index`}>
           {t('adminImport.prepareSearch')}
@@ -195,6 +227,8 @@ export function ImportPage({ eventId, onActivityChange, galleryTitle, keepOrigin
           {recoveryBusy ? <p role="status">{t('adminImport.recoveryProgress', { completed: recoveryProgress, total: recoverable.length })}</p> : null}
         </div>
       ) : null}
+      {!replacementPhotoId && !resumableJob && !isRunning && !canResume && isReady && openBatches.length > 0 ?
+        <RecoverableBatches batches={openBatches} busy={active} resolve={resolveBatch} /> : null}
       {recoveryNotice ? <p role="status">{recoveryNotice}</p> : null}
       {!recoveryMode || recoveryNeedsFiles ? (
         <Dropzone

@@ -119,6 +119,18 @@ export class IndexedDbImportJournal implements ImportJournal {
     });
   }
 
+  /** Clear exactly the server-confirmed IDs, including any paused replacements. */
+  async clearCancelledOriginals(eventId: string, cancelledIds: string[]): Promise<void> {
+    await this.write((stores) => {
+      for (const id of new Set(cancelledIds)) {
+        const request = readOne<ImportJournalJob | undefined>(stores.jobs, id);
+        request.onsuccess = () => {
+          if (request.result?.eventId === eventId && request.result.keepOriginals) removeImport(stores, id);
+        };
+      }
+    });
+  }
+
   async getChunks(importId: string): Promise<ImportJournalChunk[]> {
     return this.request<ImportJournalChunk[]>(CHUNK_STORE, 'readonly', (store) =>
       store.getAll(importRange(importId)) as IDBRequest<ImportJournalChunk[]>,

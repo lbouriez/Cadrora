@@ -242,8 +242,8 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
     const event = await findEvent(context.env.DB, eventId.data);
     if (!event || event.deletingAt) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
     if (event.allowDownloads && event.keepOriginals) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 409);
-    await cancelImports(context.env.DB, { originalEventId: event.id }, new Date().toISOString());
-    return context.json(AdminOriginalsStatusSchema.parse(await originalStatus(context.env.DB, event.id)));
+    const cancelledImportIds = await cancelImports(context.env.DB, { originalEventId: event.id }, new Date().toISOString());
+    return context.json(AdminOriginalsStatusSchema.parse({ ...await originalStatus(context.env.DB, event.id), cancelledImportIds }));
   });
 
   routes.get('/galleries/:eventId/cover-photos', async (context) => {

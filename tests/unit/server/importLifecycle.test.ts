@@ -8,6 +8,7 @@ import { cancelImports, finalizeImportPhoto } from '../../../src/server/reposito
 import { registerAdminEventRoutes } from '../../../src/server/routes/admin/galleries';
 import { registerAdminImportRoutes } from '../../../src/server/routes/admin/imports';
 import { registerPublicationRoutes } from '../../../src/server/routes/admin/publication';
+import { ImportRecoveryResponseSchema } from '../../../src/shared/schemas';
 import type { AppEnv } from '../../../src/server/types';
 import { galleryDatabase, seedGallery, startsAt } from './galleryD1';
 
@@ -37,6 +38,19 @@ function readStats() {
     FROM imports i JOIN photos p ON p.import_id = i.id WHERE i.id='batch' GROUP BY i.id`).get();
 }
 
+function recoveryApp() {
+  const app = new Hono<AppEnv>();
+  app.use('*', requestId);
+  app.use('/api/v1/admin/*', mockAdmin());
+  app.onError(errorBoundary);
+  registerAdminImportRoutes(app);
+  registerPublicationRoutes(app);
+  return (url: string, body?: object, method = body ? 'POST' : 'GET') =>
+    app.request('/api/v1/admin/' + url, {
+      method, ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+    }, { DB: data.db });
+}
+
 describe('D1 import lifecycle', () => {
   it.each(['originals', 'cancel'])('cleans up pending and ready children via %s and allows the other batch to be published', async (path) => {
     const app = new Hono<AppEnv>();
@@ -53,13 +67,61 @@ describe('D1 import lifecycle', () => {
     await finalizeImportPhoto(data.db, 'photo-2', 'batch', startsAt);
     const action = path === 'originals' ? 'galleries/event-1/originals/abandon-imports' : 'imports/batch/cancel';
     for (let i = 0; i < 2; i++) {
-      expect((await send(action)).status).toBe(200);
+      const result = await send(action);
+      expect(result.status).toBe(200);
+      if (path === 'originals') expect(await result.json()).toMatchObject({ cancelledImportIds: i ? [] : ['batch'] });
       expect(readStats()).toMatchObject({ state: 'cancelled', ready: 0, deleting: 2, jobs: 2 });
     }
     await finalizeImportPhoto(data.db, 'photo-3', 'batch', startsAt);
     expect(readStats()).toMatchObject({ state: 'cancelled', ready: 0, deleting: 2, jobs: 2 });
     expect((await send('galleries/event-1/publication', { state: 'published' })).status).toBe(200);
     expect(data.sqlite.prepare("SELECT state FROM photos WHERE id='photo-1'").get()?.state).toBe('published');
+  });
+
+  it('offers the 50 ready photos of a 51-photo batch after loss of its journal and waits for confirmation', async () => {
+    const send = recoveryApp();
+    data.sqlite.exec(`UPDATE imports SET total_photos = 51, completed_photos = 50, keep_originals = 0 WHERE id = 'batch';
+      UPDATE photos SET state = 'variants_ready' WHERE import_id = 'batch';`);
+    for (let i = 4; i <= 51; i++) {
+      data.sqlite.prepare(`INSERT INTO photos
+        (id, event_id, import_id, filename, content_type, width, height, sort_key, state, created_at, updated_at)
+        VALUES (?, 'event-1', 'batch', 'photo.jpg', 'image/jpeg', 100, 100, ?, 'variants_ready', ?, ?)`)
+        .run('photo-' + i, String(i), startsAt, startsAt);
+    }
+    const before = await send('galleries/event-1/import-recovery');
+    expect(await before.json()).toEqual({ photos: [] });
+    const rows = await send('galleries/event-1/import-recovery?batches=1');
+    const listed = ImportRecoveryResponseSchema.parse(await rows.json());
+    const snapshot = { eventId: 'event-1', completedPhotos: 50, totalPhotos: 51, declaredPhotos: 50, updatedAt: startsAt };
+    expect(listed).toEqual({ photos: [], batches: [{ ...snapshot, id: 'batch', firstFilename: 'photo.jpg' }] });
+    const publish = () => send('galleries/event-1/publication', { state: 'unlisted' }, 'PUT');
+    expect((await publish()).status).toBe(409);
+    for (let i = 0; i < 2; i++) {
+      const closed = await send('imports/batch/finish', snapshot);
+      expect(closed.status).toBe(200);
+      expect(await closed.json()).toMatchObject({ import: { state: 'completed', totalPhotos: 50, completedPhotos: 50 } });
+    }
+    const oldDevice = await send('galleries/event-1/imports', { id: 'batch', totalPhotos: 51 });
+    expect(await oldDevice.json()).toMatchObject({ import: { state: 'completed', totalPhotos: 50 } });
+    expect((await send('imports/batch/cancel', { recovery: snapshot })).status).toBe(409);
+    expect(readStats()).toMatchObject({ state: 'completed', deleting: 0, jobs: 0, ready: 50 });
+    expect(await (await publish()).json()).toMatchObject({ visibility: 'unlisted', publishedPhotos: 51 });
+  });
+
+  it('refuses to close a pending photo or cancel a changed batch, then applies a fresh cancellation once', async () => {
+    const send = recoveryApp();
+    const snapshot = { eventId: 'event-1', completedPhotos: 0, totalPhotos: 3, declaredPhotos: 2, updatedAt: startsAt };
+    data.sqlite.exec("UPDATE imports SET total_photos = 3 WHERE id = 'batch'");
+    expect((await send('imports/batch/finish', snapshot)).status).toBe(409);
+    await finalizeImportPhoto(data.db, 'photo-2', 'batch', startsAt);
+    expect((await send('imports/batch/cancel', { recovery: snapshot })).status).toBe(409);
+    expect(readStats()).toMatchObject({ state: 'processing', deleting: 0, jobs: 0 });
+    const recovery = { ...snapshot, completedPhotos: 1 };
+    expect((await send('imports/batch/finish', recovery)).status).toBe(409);
+    for (let i = 0; i < 2; i++) {
+      expect((await send('imports/batch/cancel', { recovery })).status).toBe(200);
+      expect(readStats()).toMatchObject({ state: 'cancelled', deleting: 2, jobs: 2 });
+    }
   });
 
   it('counts each first transition only once and ignores late cancellations after completion', async () => {

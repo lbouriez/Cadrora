@@ -281,6 +281,21 @@ describe('ImportPipeline chunk journal and resume', () => {
     expect(encodedFiles).toEqual([files[0]!.name, files[1]!.name]);
   });
 
+  it('honours a smaller confirmed server batch without declaring the discarded tail', async () => {
+    const { journal, api, snapshots, pipeline } = localImport();
+    vi.spyOn(api, 'createImport').mockRejectedValueOnce(new Error('offline'));
+    await expect(pipeline.start('event-1', makeFiles(51))).rejects.toThrow('offline');
+    const id = journal.job!.id;
+    vi.spyOn(api, 'createImport').mockResolvedValueOnce({
+      id, eventId: 'event-1', createdAt: TIMESTAMP, updatedAt: TIMESTAMP,
+      totalPhotos: 50, completedPhotos: 50, state: 'completed',
+    });
+    await pipeline.resume(id);
+    expect(snapshots.at(-1)).toMatchObject({ totalPhotos: 50, completedPhotos: 50, state: 'completed' });
+    expect(api.declared).toHaveLength(0);
+    expect(api.uploaded).toHaveLength(0);
+  });
+
   it('skips matching hashes already recorded in the same gallery before opening an import', async () => {
     const journal = new MemoryImportJournal();
     const api = new RecordingImportApi();
