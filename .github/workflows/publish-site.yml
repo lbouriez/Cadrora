@@ -60,7 +60,7 @@ jobs:
       - run: npm run test -- --maxWorkers=2
       - name: Install browser for profile checks
         run: npx playwright install --with-deps chromium
-      - name: Prepare the local test database
+      - name: Validate the migration chain with Wrangler locally
         run: npx wrangler d1 migrations apply cadrora --local
       - name: Build the shared showcase
         run: npm run build

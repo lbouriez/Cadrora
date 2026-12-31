@@ -46,6 +46,8 @@ export default defineConfig({
       VITE_SERVICE_AREA: showcase ? 'Montreal et environs' : '',
       VITE_TURNSTILE_SITE_KEY: 'e2e-site-key',
     },
+    // Let Vite release its project lock before the next profile starts.
+    gracefulShutdown: { signal: 'SIGINT', timeout: 10_000 },
     reuseExistingServer: false,
     timeout: 240_000,
     url: `http://127.0.0.1:${port}`,

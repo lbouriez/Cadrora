@@ -1,6 +1,6 @@
 # Tests end-to-end Playwright
 
-Last reviewed: 2026-09-21.
+Préparation locale révisée le 31 décembre 2026.
 
 ## Objectif
 
@@ -13,17 +13,18 @@ Dans un checkout neuf, exécuter ces commandes depuis la racine du dépôt avec 
 ```powershell
 npm ci
 npm run test:e2e:install
-npx wrangler d1 migrations apply cadrora --local
 npm run test:e2e
 ```
 
-Les serveurs de développement et d’aperçu du build utilisent la base D1 locale du checkout. Réappliquer les migrations après une mise à jour du schéma. Le [workflow de publication](../../.github/workflows/publish-site.yml) prépare cette même base locale avant les tests navigateur.
+Avant chaque lancement du serveur, [le script de préparation](../../tests/e2e/prepare-data.mjs) applique les migrations manquantes dans une base D1 locale isolée sous `.artifacts/browser-<profil>-<port>`. Il prépare aussi les données du profil, dont la collection de démonstration pour Cadrora. Le [workflow de tests](../../.github/workflows/browser-tests.yml) utilise la même préparation. Il n’est pas nécessaire de modifier la base de développement.
 
 Pour `/services`, `/fr/services` et `/en/services`, le Worker lit l’état de la page Séances dans D1 avant de servir le HTML. Sur une base sans schéma, il renvoie une page HTTP 503 même si Playwright simule les réponses de `/api/v1/site` et de `/api/v1/services`. Voir [ADR-046](../decisions/ADR-046-optional-sessions-page.md).
 
 `npm run test:e2e:headed` ouvre Chromium pour une inspection locale. En cas d'echec, Playwright conserve une capture, une trace et une video sous `test-results/`; le rapport HTML est produit en CI sous `playwright-report/`. Ces dossiers ne sont pas versionnes.
 
-Pour executer plusieurs validations locales en parallele, definir `CADRORA_E2E_PORT` sur un port libre et laisser Playwright lancer un serveur avec les variables du profil attendu. Ne pas reutiliser un serveur manuel dont les variables `VITE_*` different. Vite ignore `.artifacts/`, `test-results*/` et `playwright-report/` : les instantanes HTML des traces ne doivent jamais provoquer de rechargement pendant un autre scenario. Pour un autre dossier d'artefacts, utiliser `--output` hors du depot. Executer les builds de profils sequentiellement : ils partagent `dist/` et les documents generes.
+Dans une même copie, lancer les profils l’un après l’autre. Vite verrouille le serveur du projet et les compilations partagent `dist/`. Playwright laisse le serveur libérer le verrou à l’arrêt sur les systèmes compatibles. Pour valider deux profils en parallèle, utiliser des copies distinctes et définir `CADRORA_E2E_PORT` sur un port libre différent pour chacune. Laisser Playwright démarrer le serveur avec les variables du profil attendu.
+
+Vite ignore `.artifacts/`, `test-results*/` et `playwright-report/` pour éviter tout rechargement déclenché par une trace HTML. Pour un autre dossier de résultats, utiliser `--output` hors du dépôt.
 
 La suite `compact-header-site-profile.spec.ts` couvre le header compact sur les slides et les pages ordinaires, le retour en haut, le paysage, les textes longs agrandis, le defilement tactile/clavier et la reprise apres un chargement bloque. Les attentes de placement des seances suivent ADR-047 ; la visionneuse telephone conserve le ratio de la photo suivant ADR-042.
 
@@ -33,7 +34,7 @@ La suite `compact-header-site-profile.spec.ts` couvre le header compact sur les 
 
 Le serveur de developpement ne contient pas le HTML localise genere apres le build. La suite ciblee `startup-build.spec.ts` utilise donc `vite preview` pour verifier le premier affichage : JavaScript retarde puis libere, couleurs du profil, FR/EN, bureau/mobile, API indisponible et navigation au clavier sans JavaScript.
 
-Appliquer les migrations D1 locales selon les commandes ci-dessus avant de lancer l’aperçu du build.
+La préparation de D1 s’applique aussi à l’aperçu après compilation.
 
 Sur Atelier Giulia, elle retarde separement le JavaScript et le CSS du slider, les parametres, la grande photo et la police. Des mesures a chaque frame verifient que la photo conserve le meme noeud DOM et que sa premiere apparition comprend le texte et les points de navigation. Elle couvre aussi les echecs de photos et de chargement du slider. Les seuls etats finaux et captures apres stabilisation ne suffisent pas a detecter un remontage du premier slide.
 
