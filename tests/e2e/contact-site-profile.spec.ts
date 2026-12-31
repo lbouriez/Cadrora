@@ -40,7 +40,7 @@ for (const language of ['fr', 'en'] as const) {
     });
     await pauseMetadataClock(page);
     const heading = page.locator('.contact-page h1');
-    let firstTitle = '';
+    let firstTitle: string;
     try {
       await page.goto(`/${language}/contact?session=family`);
       await page.clock.runFor(250);

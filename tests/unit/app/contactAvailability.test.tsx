@@ -53,7 +53,7 @@ describe('public contact availability on a Studio without a layout flag', () => 
       const selector = 'a[href*="/contact"], .site-contact-callout';
       expect(document.querySelector(selector)).toBeNull();
       const text = { title: 'Studio', description: 'Portraits', label: 'Photo', imageAlt: 'Portrait', caption: '' };
-      await act(async () => { client.setQueryData(['public-site-settings'], { ...settings, homeHeroCopy: {
+      act(() => { client.setQueryData(['public-site-settings'], { ...settings, homeHeroCopy: {
         fr: text, en: text, buttons: [{ href: '/contact', labels: { fr: 'Écrire', en: 'Write' }, variant: 'primary' }],
       } }); });
       await waitFor(() => expect(document.querySelector('.site-hero h1')).toHaveTextContent('Studio'));
