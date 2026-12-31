@@ -57,6 +57,34 @@ describe('setup dependency reuse', () => {
     expect(verifyInstalledDependencies(root, 'win32', 'x64')).toBe(true);
     expect(verifyInstalledDependencies(root, 'darwin', 'arm64')).toBe(false);
   });
+  it('omits helpers exclusively beneath an unavailable optional platform and checks shared ones', () => {
+    lock.packages['node_modules/demo'].optionalDependencies = { '@demo/freebsd': '1.0.0' };
+    lock.packages['node_modules/@demo/freebsd'] = { version: '1.0.0', os: ['freebsd'], optional: true,
+      dependencies: { wasm: '1.0.0' } };
+    lock.packages['node_modules/wasm'] = { version: '1.0.0', optional: true, dependencies: { runtime: '1.0.0' } };
+    lock.packages['node_modules/runtime'] = { version: '1.0.0', optional: true };
+    save();
+    expect(verifyInstalledDependencies(root, 'win32', 'x64')).toBe(true);
+    expect(verifyInstalledDependencies(root, 'freebsd', 'x64')).toBe(false);
+    lock.packages['node_modules/demo'].dependencies = { runtime: '1.0.0' };
+    save();
+    expect(verifyInstalledDependencies(root, 'win32', 'x64')).toBe(false);
+    lock.packages['node_modules/@demo/freebsd'].dependencies = { runtime: '1.0.0', wasm: '1.0.0' };
+    lock.packages['node_modules/@demo/freebsd/node_modules/runtime'] = { version: '1.0.0', optional: true };
+    save();
+    expect(verifyInstalledDependencies(root, 'win32', 'x64')).toBe(false);
+  });
+  it('requires the active Linux libc binary and validates even an installed foreign binary', () => {
+    const path = 'node_modules/native';
+    lock.packages[path] = { version: '1.0.0', optional: true, os: ['linux'], cpu: ['x64'], libc: ['musl'] };
+    save();
+    expect(verifyInstalledDependencies(root, 'linux', 'x64', 'glibc')).toBe(true);
+    expect(verifyInstalledDependencies(root, 'linux', 'x64', 'musl')).toBe(false);
+    expect(verifyInstalledDependencies(root, 'linux', 'x64', null)).toBe(false);
+    installed.packages[path] = { version: '1.0.1' };
+    save();
+    expect(verifyInstalledDependencies(root, 'linux', 'x64', 'glibc')).toBe(false);
+  });
   it('rejects a manifest change not reflected in the lock', () => {
     write('package.json', { dependencies: { demo: '^1.1.0' } });
     expect(verifyInstalledDependencies(root)).toBe(false);
