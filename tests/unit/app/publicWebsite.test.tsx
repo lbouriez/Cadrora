@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { i18n } from '../../../src/app/i18n';
 import { ContactPage } from '../../../src/app/public/InfoPage';
 import { PrivacyPage } from '../../../src/app/public/InfoPage';
+import { ProductInstallation } from '../../../src/app/public/ProductSections';
 import { HomePage } from '../../../src/app/public/HomePage';
 import { ServicesPage } from '../../../src/app/public/ShowcasePages';
 import { AboutPage } from '../../../src/app/public/AboutPage';
@@ -64,6 +65,15 @@ async function completeHomePhoto() {
 }
 
 describe('public photographer website', () => {
+  it.each(['fr', 'en'])('routes %s readers to the beginner and advanced installation guides', async language => {
+    await i18n.changeLanguage(language);
+    const { container } = renderPage(<ProductInstallation />);
+    const root = 'https://github.com/lbouriez/Cadrora/blob/main/docs/';
+    expect(container.querySelector('#installation a.button'))
+      .toHaveAttribute('href', root + (language === 'fr' ? 'demarrer-fr.md' : 'deployment.md'));
+    expect(screen.getByRole('link', { name: /macOS/ })).toHaveAttribute('href', root + 'deployment-advanced.md');
+  });
+
   it('keeps Home sessions while removing disabled page links', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(url === '/api/v1/site'
       ? Response.json({ ...runtimeSettings, sessionsPageEnabled: false })
@@ -311,6 +321,9 @@ describe('public photographer website', () => {
     expect(screen.getByRole('heading', { name: 'Mesure des visites et carte' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Qui gère ce site' })).toBeTruthy();
     expect(screen.getByText(/Cette politique concerne Cadrora/)).toBeTruthy();
+    expect(document.querySelector('.privacy-page__contact')).toBeNull();
+    expect(document.querySelector('#privacy-gallery')).toHaveTextContent('GPS');
+    expect(document.querySelector('#privacy-ai')).toHaveTextContent('Cloudflare Vectorize');
   });
 
   it('uses natural singular and plural labels for photo results in both languages', async () => {

@@ -22,6 +22,8 @@ export function PrivacyPage() {
 export function DefaultPrivacyPage() {
   const { i18n, t } = useTranslation();
   const settings = useQuery({ queryFn: getPublicSiteSettings, queryKey: ['public-site-settings'], retry: false, staleTime: 60_000 });
+  const contact = publicContact(settings.data);
+  const canContactOperator = !siteProfile.demo.enabled && Boolean(contact.email || contact.phone);
   const sections = ['operator', 'overview', 'gallery', 'security', 'ai', 'analytics', 'retention', 'rights'] as const;
   return (
     <PublicLayout>
@@ -50,7 +52,7 @@ export function DefaultPrivacyPage() {
             ))}
           </div>
         </div>
-        {showContact(settings.data) ? <div className="privacy-page__contact">
+        {canContactOperator ? <div className="privacy-page__contact">
           <h2>{t('gallery.privacyPage.questionsTitle')}</h2>
           <p>{t('gallery.privacyPage.questionsBody')}</p>
           <Link className="button button--primary" to={localizedMarketingPath('/contact', i18n.language)}>{t('gallery.contact')}</Link>

@@ -9,6 +9,7 @@ import { StudioLaunch } from '../../../src/app/admin/StudioLaunch';
 import { homeHeroResources } from '../../../src/app/admin/homeHeroResources';
 import { serviceEditorResources } from '../../../src/app/admin/serviceEditorResources';
 import { i18n } from '../../../src/app/i18n';
+import { SiteStartup } from '../../../src/app/public/SiteStartup';
 import { installPublicResources } from '../../../src/app/public/i18n';
 import { publicContact, showContact, studioActions } from '../../../src/app/public/studioLinks';
 import { AdminSiteSettingsSchema, HomeHeroCopySchema } from '../../../src/shared/schemas';
@@ -48,6 +49,12 @@ describe('Studio launch', () => {
     expect(showContact(settings)).toBe(false);
     expect(showContact({ ...settings, contactEmail: 'photos@example.test' })).toBe(true);
     expect(showContact({ ...settings, contactPhone: '+1 514 555 0130' })).toBe(true);
+  });
+
+  it('keeps only known Studio destinations while waiting for settings and photos', () => {
+    const { container } = render(<MemoryRouter><SiteStartup /></MemoryRouter>);
+    expect(Array.from(container.querySelectorAll('nav a'), link => link.getAttribute('href')))
+      .toEqual(['/fr/', '/fr/privacy']);
   });
 
   it('honors explicitly empty actions and falls back when only the owner contact is unavailable', () => {

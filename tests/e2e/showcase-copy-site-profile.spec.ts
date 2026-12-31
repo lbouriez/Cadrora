@@ -43,9 +43,11 @@ for (const language of ['fr', 'en'] as const) {
       await page.locator('.site-hero .site-actions a[href="#installation"]').click();
       await expect(page.locator('#stack-title')).toBeInViewport();
       const root = 'https://github.com/lbouriez/Cadrora/blob/main/';
-      await expect(page.locator('#installation a.button')).toHaveAttribute('href', root +
-        (french ? 'docs/demarrer-fr.md' : 'docs/guided-windows-setup.md'));
-      await expect(page.locator('#installation a[href$="/deployment.md"]')).toHaveAttribute('href', root + 'docs/deployment.md');
+      const beginnerGuide = root + (french ? 'docs/demarrer-fr.md' : 'docs/deployment.md');
+      await expect(page.locator('#installation a.button')).toHaveAttribute('href', beginnerGuide);
+      await expect(page.locator('.product-faq a[data-marketing-action="setup_guide"]')).toHaveAttribute('href', beginnerGuide);
+      await expect(page.locator('#installation').getByRole('link', { name: /macOS/ }))
+        .toHaveAttribute('href', root + 'docs/deployment-advanced.md');
       await expect(page.locator('#installation a[href$="/LICENSE.md"]')).toBeVisible();
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
       const gallery = { ...publicEvent, slug: 'lumiere-et-promesses', title: 'Lumière et promesses',

@@ -66,7 +66,7 @@ export const publicResources = {
       unlockSecurityError: 'The security check could not be validated. Refresh the page and try again.',
       unlockServiceError: 'We cannot open this gallery right now. Please try again in a moment.',
       unlockRateLimitError: 'Too many attempts. Wait a minute before trying again.',
-      unavailable: 'This gallery is not available right now. Contact us for an updated link.',
+      unavailable: 'This gallery is currently unavailable. Check the link you received.',
       previousPhoto: 'Previous photo',
       nextPhoto: 'Next photo',
       closeViewer: 'Close photo viewer',
@@ -386,7 +386,7 @@ export const publicResources = {
       },
       privacyPage: {
         ai: {
-          body: 'Some galleries offer a way to look for photos you may be in. You choose a selfie on your device; the photo itself is not uploaded. A numerical description of your face is sent to search that gallery only. Descriptions of faces in the gallery photos may be kept for this feature. Results may be wrong, and a search never opens a gallery you cannot access. You can browse without using it.',
+          body: 'Some galleries offer a way to look for photos you may be in. Your selfie stays on your device. For the search, your browser sends a numerical representation of your face to this site’s server and Cloudflare Vectorize for comparison within this gallery. Descriptions of faces in the gallery photos may be kept for this feature. Results may be wrong, and a search never opens a gallery you cannot access. You can browse without using it.',
           title: 'Finding photos of yourself',
         },
         analytics: {
@@ -395,13 +395,13 @@ export const publicResources = {
         },
         eyebrow: 'Your privacy',
         gallery: {
-          body: 'A gallery may be public, shared by link, or protected by a password. Anyone with access can see its photos and download them if downloads are enabled. An original file, when offered, may still contain camera or location details. Hearts in a public gallery stay in your browser. In a private gallery, hearts and retouch selections are shared: other people with access can see or change them, and we can see and download the selected photos.',
+          body: 'Even when a gallery is unlisted, anyone with the active link can see the title, date and description. A password, when required, protects the photos. Downloads may include originals with camera and GPS details. Hearts in a public gallery stay in your browser. In a private gallery, all guests can see and change shared hearts. They can also see retouch choices and notes and edit them while the list is open. If you submit a list, we keep the filenames and notes in its history until we delete the gallery.',
           title: 'Photos and shared choices',
         },
         lead: 'What happens when you visit the site, open a gallery, or look for your photos.',
         onThisPage: 'On this page',
         operator: {
-          body: 'This notice covers {{siteName}}. We choose which galleries to publish, who can open them, and how long to keep them. You can reach the person responsible for privacy through the details on our Contact page.',
+          body: 'This notice covers {{siteName}}. We choose which galleries to publish, who can open them, and how long to keep them.',
           title: 'Who runs this site',
         },
         overview: {
@@ -409,14 +409,14 @@ export const publicResources = {
           demoBody: 'This demonstration uses generated people and fictional contact details. Cloudflare hosts the site and still handles connection information, such as your IP address, to serve and protect it.',
           title: 'Information we receive',
         },
-        questionsBody: 'Use our Contact page to ask about a photo, request access or a correction, or ask us to remove information about you.',
+        questionsBody: 'Use the Contact page to reach the person responsible for privacy. You can ask about a photo, request access or a correction, or ask us to remove information about you.',
         questionsTitle: 'Want to get in touch?',
         retention: {
           body: 'There is no single expiry date for every gallery. When a deadline is shown, new access and downloads stop then. We keep the files until we delete them. We can also take a gallery offline sooner. Face-search data can have a separate expiry. When a gallery is deleted, access ends first; removal of its stored photos and search data follows and may take longer. Copies already downloaded by visitors cannot be recalled.',
           title: 'How long we keep things',
         },
         rights: {
-          body: 'You can choose not to use face search or the contact map. You can also decline or withdraw analytics consent. To ask about information we hold about you, request a correction or deletion, or raise a concern, contact us. We will review your request under the rules that apply where you live.',
+          body: 'You can choose not to use face search or the contact map. You can also decline or withdraw analytics consent. You may be entitled to access, correct or delete your personal information under the laws that apply where you live.',
           title: 'Your choices and requests',
         },
         security: {
@@ -424,8 +424,8 @@ export const publicResources = {
           title: 'Access to private galleries',
         },
         title: 'Privacy policy',
-        updated: 'Last updated September 26, 2026',
-        updatedDemo: 'Demo notice · Last updated September 26, 2026',
+        updated: 'Last updated December 31, 2026',
+        updatedDemo: 'Demo notice · Last updated December 31, 2026',
       },
     },
   },
@@ -493,7 +493,7 @@ export const publicResources = {
       unlockSecurityError: "La vérification de sécurité n'a pas pu être validée. Actualisez la page et réessayez.",
       unlockServiceError: 'Nous ne pouvons pas ouvrir cette galerie pour le moment. Réessayez dans un instant.',
       unlockRateLimitError: 'Trop de tentatives. Attendez une minute avant de réessayer.',
-      unavailable: 'Cette galerie n’est pas disponible pour le moment. Contactez-nous pour obtenir un nouveau lien.',
+      unavailable: 'Cette galerie est indisponible pour le moment. Vérifiez le lien reçu.',
       previousPhoto: 'Photo précédente',
       nextPhoto: 'Photo suivante',
       closeViewer: 'Fermer la visionneuse',
@@ -813,7 +813,7 @@ export const publicResources = {
       },
       privacyPage: {
         ai: {
-          body: 'Certaines galeries permettent de chercher les photos sur lesquelles vous pourriez apparaître. Vous choisissez un égoportrait sur votre appareil; la photo elle-même n’est pas envoyée. Une description numérique de votre visage sert à chercher dans cette galerie seulement. Des descriptions des visages présents sur les photos peuvent être conservées pour cette fonction. Les résultats peuvent se tromper, et la recherche ne donne pas accès à une autre galerie. Vous pouvez parcourir les photos sans l’utiliser.',
+          body: 'Certaines galeries permettent de chercher les photos sur lesquelles vous pourriez apparaître. Votre égoportrait reste sur votre appareil. Pour la recherche, le navigateur transmet une représentation numérique de votre visage au serveur du site et à Cloudflare Vectorize pour la comparer aux portraits de cette galerie. Des descriptions des visages présents sur les photos peuvent être conservées pour cette fonction. Les résultats peuvent se tromper, et la recherche ne donne pas accès à une autre galerie. Vous pouvez parcourir les photos sans l’utiliser.',
           title: 'Retrouver vos photos',
         },
         analytics: {
@@ -822,13 +822,13 @@ export const publicResources = {
         },
         eyebrow: 'Votre vie privée',
         gallery: {
-          body: 'Une galerie peut être publique, partagée par lien ou protégée par mot de passe. Les personnes qui y ont accès peuvent voir ses photos et les télécharger si cette option est activée. Un fichier original proposé au téléchargement peut encore contenir des informations sur l’appareil photo ou le lieu de prise de vue. Dans une galerie publique, les coups de cœur restent dans votre navigateur. Dans une galerie privée, les coups de cœur et les choix de retouche sont partagés : les autres personnes ayant accès peuvent les voir ou les modifier, et nous pouvons voir et télécharger les photos choisies.',
+          body: 'Même pour une galerie non répertoriée, toute personne qui ouvre le lien actif peut lire le titre, la date et la description. Le mot de passe, si nous en exigeons un, protège les photos. Les originaux proposés au téléchargement peuvent contenir des informations sur l’appareil et des coordonnées GPS. Dans une galerie publique, vos coups de cœur restent dans votre navigateur. Dans une galerie privée, tous les invités peuvent voir et modifier les coups de cœur. Ils voient aussi les choix de retouche et les notes et peuvent les modifier tant que la liste est ouverte. Si vous validez une liste, nous conservons les noms de fichiers et les notes dans son historique jusqu’à la suppression de la galerie.',
           title: 'Photos et choix partagés',
         },
         lead: 'Ce qui se passe quand vous visitez le site, ouvrez une galerie ou cherchez vos photos.',
         onThisPage: 'Sur cette page',
         operator: {
-          body: 'Cette politique concerne {{siteName}}. Nous choisissons les galeries publiées, les personnes qui peuvent y accéder et leur durée de conservation. Vous pouvez joindre la personne responsable de la protection des renseignements personnels avec les coordonnées de la page Contact.',
+          body: 'Cette politique concerne {{siteName}}. Nous choisissons les galeries publiées, les personnes qui peuvent y accéder et leur durée de conservation.',
           title: 'Qui gère ce site',
         },
         overview: {
@@ -836,14 +836,14 @@ export const publicResources = {
           demoBody: 'Cette démonstration utilise des personnes créées pour l’exemple et des coordonnées fictives. Cloudflare héberge le site et traite tout de même des données de connexion, comme votre adresse IP, pour l’afficher et le protéger.',
           title: 'Les informations que nous recevons',
         },
-        questionsBody: 'Utilisez la page Contact pour poser une question sur une photo, demander l’accès à vos renseignements, leur correction ou leur suppression.',
+        questionsBody: 'La page Contact permet de joindre la personne responsable de la confidentialité pour toute question sur une photo ou demande d’accès, de correction ou de suppression.',
         questionsTitle: 'Vous souhaitez nous joindre?',
         retention: {
           body: 'Toutes les galeries n’ont pas la même date d’expiration. À la date de fin affichée, les nouveaux accès et téléchargements cessent. Les fichiers restent stockés jusqu’à leur suppression. Nous pouvons aussi retirer une galerie avant cette date. Les données de recherche faciale peuvent avoir une date d’expiration distincte. Quand une galerie est supprimée, l’accès prend fin d’abord; la suppression des photos et des données de recherche conservées suit et peut prendre plus de temps. Nous ne pouvons pas récupérer les copies déjà téléchargées par les visiteurs.',
           title: 'Durée de conservation',
         },
         rights: {
-          body: 'Vous pouvez ne pas utiliser la recherche faciale ni la carte. Vous pouvez aussi refuser ou retirer votre accord pour la mesure des visites. Pour connaître les renseignements que nous détenons à votre sujet, demander une correction ou une suppression, ou signaler une inquiétude, contactez-nous. Nous examinerons votre demande selon les règles applicables à votre situation.',
+          body: 'Vous pouvez ne pas utiliser la recherche faciale ni la carte. Vous pouvez aussi refuser ou retirer votre accord pour la mesure des visites. Selon les règles applicables à votre situation, vous pouvez disposer de droits d’accès, de rectification et de suppression de vos renseignements personnels.',
           title: 'Vos choix et vos demandes',
         },
         security: {
@@ -851,8 +851,8 @@ export const publicResources = {
           title: 'Accès aux galeries privées',
         },
         title: 'Politique de confidentialité',
-        updated: 'Dernière mise à jour le 26 septembre 2026',
-        updatedDemo: 'Avis de démonstration · Dernière mise à jour le 26 septembre 2026',
+        updated: 'Dernière mise à jour le 31 décembre 2026',
+        updatedDemo: 'Avis de démonstration · Dernière mise à jour le 31 décembre 2026',
       },
     },
   },

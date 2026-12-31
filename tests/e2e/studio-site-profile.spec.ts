@@ -54,6 +54,12 @@ for (const language of ['fr', 'en']) {
     await page.goto(`/${language}/contact/`);
     await expect(page.locator('.contact-page .product-link')).toHaveAttribute('href', '/' + language);
     await expect(page.locator('.contact-page__expectations, .contact-page__unconfigured')).toHaveCount(0);
+    await page.goto(`/${language}/privacy/`);
+    await expect(page.locator('#privacy-operator')).toContainText(settings.siteName);
+    await expect(page.locator('#privacy-operator, #privacy-rights').filter({ hasText: /contact/i })).toHaveCount(0);
+    await expect(page.locator('a[href*="/contact"]')).toHaveCount(0);
+    await expect(page.locator('#privacy-gallery')).toContainText(/GPS/);
+    await expect(page.locator('#privacy-ai')).toContainText(/Cloudflare Vectorize/);
     await assertNoHorizontalOverflow(page);
   });
 
@@ -87,6 +93,8 @@ for (const language of ['fr', 'en']) {
     await dialog.locator('a').click();
     await expect(page.locator('.contact-list a[href^="mailto:"]')).toHaveAttribute('href', /^mailto:studio@example\.org\?subject=.+/u);
     await expect(page.locator('.contact-list a[href^="tel:"]')).toHaveAttribute('href', 'tel:+15145550130');
+    await page.goto(`/${language}/privacy/`);
+    await expect(page.locator('.privacy-page__contact a')).toHaveAttribute('href', `/${language}/contact`);
     await assertNoHorizontalOverflow(page);
   });
 }

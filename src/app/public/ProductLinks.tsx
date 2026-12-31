@@ -6,7 +6,7 @@ import { localizedMarketingPath } from './localizedMarketingPath';
 
 export function SetupGuide({ primary = false }: { primary?: boolean }) {
   const { t, i18n } = useTranslation();
-  const guide = i18n.language.startsWith('fr') ? 'demarrer-fr' : 'guided-windows-setup';
+  const guide = i18n.language.startsWith('fr') ? 'demarrer-fr' : 'deployment';
   return <a className={primary ? 'button button--primary' : 'product-link'} data-marketing-action="setup_guide"
     href={`https://github.com/lbouriez/Cadrora/blob/main/docs/${guide}.md`} rel="noreferrer" target="_blank">
     {t(primary ? 'gallery.stack.github' : 'gallery.stack.readGuide')} <ExternalLinkIcon />
