@@ -3,6 +3,7 @@ import {
   AdminSelectionUpdateSchema, SelectionUpdateSchema, SharedSelectionSchema,
   type SharedSelection, type SelectionUpdate, type AdminSelectionUpdate,
 } from '../../shared/schemas/selection';
+import { apiFetch } from '../apiFetch';
 import './resources';
 import './selection.css';
 
@@ -14,7 +15,7 @@ async function transfer(side: Side, id: string, change?: Change, historicalVersi
   const suffix = historicalVersion ? '?version=' + historicalVersion : '';
   const url = prefix + '/galleries/' + encodeURIComponent(id) + '/selection' + suffix;
   const schema = side === 'admin' ? AdminSelectionUpdateSchema : SelectionUpdateSchema;
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     cache: 'no-store', credentials: 'same-origin',
     ...(change ? {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },

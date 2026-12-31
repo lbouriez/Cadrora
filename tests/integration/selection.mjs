@@ -37,9 +37,146 @@ async function exportsFor(owner, expected) {
   }
 }
 
-async function submit(page) {
+async function submit(page, checkDialog) {
   await page.locator('.selection-board__submit').click();
+  if (checkDialog) checkDialog(await page.getByRole('dialog').innerText());
   return change(page, () => page.locator('[role=dialog] .confirm-dialog__actions button').last().click());
+}
+
+async function reopen(owner) {
+  await owner.locator('.selection-board').getByRole('button', { name: /Rouvrir la sélection|Reopen selection/iu }).click();
+  return change(owner, () => owner.locator('[role=dialog] .confirm-dialog__actions button').last().click());
+}
+
+async function checkShortage(page, language, mobile, expected) {
+  await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+  await page.evaluate(lang => localStorage.setItem('cadrora-language', lang), language);
+  await page.reload();
+  const notice = page.locator('.selection-board__notice');
+  assert.match(await notice.innerText(), expected);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+}
+
+async function exerciseModes(studio, owner) {
+  const password = randomBytes(20).toString('base64url');
+  const gallery = await createGallery(owner, { title: 'Petite galerie', password, downloads: false });
+  await importBatch(owner, 3);
+  await publish(owner, 'unlisted');
+  await owner.goto('/admin/galleries/' + gallery.id + '/selections');
+  const panel = owner.locator('.selection-board');
+  const quota = panel.locator('[name=quota]');
+  const configure = async (target = 3) => {
+    await quota.fill(String(target));
+    assert.equal(await panel.locator('.selection-board__notice').count(), target > 3 ? 1 : 0);
+    return change(owner, () => quota.press('Enter'));
+  };
+  assert.equal(await quota.inputValue(), '3');
+  const planned = await configure(12);
+  assert.equal(planned.capacity, 3);
+  assert.equal(planned.quota, 12);
+  await checkShortage(owner, 'fr', true, /3 photos publiées.+réduisez le quota/u);
+  await checkShortage(owner, 'en', false, /3 photos published.+lower the quota/u);
+  const guest = await studio.newPage(390, 844);
+  await visit(guest, gallery, password);
+  await checkShortage(guest, 'en', false, /3 photos published.+gallery is incomplete/u);
+  await checkShortage(guest, 'fr', true, /3 photos publiées.+galerie est incomplète/u);
+  const board = guest.locator('.selection-board');
+  const tile = (n) => guest.locator('.photo-tile__retouch[aria-label*="Photo ' + n + '.jpg"]');
+  for (const n of [1, 2, 3]) await change(guest, () => tile(n).click());
+  const path = '/api/v1/galleries/' + gallery.slug + '/selection';
+  const incomplete = (await request(guest, path)).body;
+  assert.equal(incomplete.photos.length, 3);
+  assert.equal(await board.locator('.selection-board__submit').isDisabled(), true);
+  assert.equal((await request(guest, path, 'PUT', {
+    action: 'submit', revision: incomplete.revision, eventRevision: incomplete.eventRevision,
+  })).status, 409);
+  assert.deepEqual((await request(guest, path)).body, incomplete);
+  await refresh(owner);
+  assert.deepEqual((await configure()).photos, incomplete.photos);
+  await refresh(guest);
+  await board.locator('.selection-board__notice').waitFor({ state: 'detached' });
+  assert.equal(await board.locator('.selection-board__submit').isEnabled(), true);
+  const item = board.locator('.selection-board__item').filter({ has: guest.getByRole('textbox', { name: /Photo 1\.jpg/u }) });
+  const note = 'Recadrer en carré pour le tirage.';
+  const edit = async (text) => {
+    await item.locator('textarea').fill(text);
+    return change(guest, () => item.locator('button').first().click());
+  };
+  const savedNote = (state) => state.photos.find(photo => photo.filename === 'Photo 1.jpg').note;
+  await board.locator('summary').click();
+  assert.equal(savedNote(await edit(note)), note);
+  await board.locator('summary').click();
+  const first = await submit(guest, text => assert.ok(text.includes(note)));
+  await refresh(owner);
+  await reopen(owner);
+  const free = await change(owner, () => panel.getByRole('button', { name: /Revenir au choix libre|Return to open selection/iu }).click());
+  assert.equal(free.quota, null);
+  await guest.reload();
+  await tile(1).waitFor();
+  assert.equal(await board.count(), 0);
+  const [removed] = await Promise.all([
+    guest.waitForResponse(r => r.url().endsWith('/retouch-selection') && r.request().method() === 'PUT'),
+    tile(1).click(),
+  ]);
+  assert.equal(removed.status(), 200);
+  assert.deepEqual(await removed.json(), { selected: false });
+  assert.equal((await configure()).photos.length, 2);
+  await guest.reload();
+  await board.locator('.selection-board__count').waitFor();
+  assert.equal(savedNote(await change(guest, () => tile(1).click())), '');
+  assert.equal(await board.locator('details').getAttribute('open'), null);
+  const second = await submit(guest, text => {
+    assert.ok(!text.includes(note));
+    assert.match(text, /Aucune note à transmettre|No notes to send/u);
+  });
+  assert.equal(savedNote(second), '');
+  await refresh(owner);
+  await exportsFor(owner, second);
+  await reopen(owner);
+  await refresh(guest);
+  await board.locator('summary').click();
+  await item.locator('textarea').fill('Brouillon');
+  await change(guest, () => tile(1).click());
+  await change(guest, () => tile(1).click());
+  assert.equal(await item.locator('textarea').inputValue(), '');
+  assert.equal(savedNote(await edit('Nouvelle note')), 'Nouvelle note');
+  assert.equal(savedNote(await edit('')), '');
+  const third = await submit(guest);
+  assert.equal(savedNote(third), '');
+  await refresh(owner);
+  await exportsFor(owner, third);
+  for (const receipt of [first, second]) {
+    await Promise.all([
+      owner.waitForResponse(r => r.url().endsWith('/selection?version=' + receipt.version)),
+      panel.locator('select').selectOption(String(receipt.version)),
+    ]);
+    await exportsFor(owner, receipt);
+  }
+  console.log('Open and shared selections, withdrawn choices, cleared notes and three independent receipts');
+
+  await refresh(owner);
+  await reopen(owner);
+  await configure(4);
+  await refresh(guest);
+  await board.locator('.selection-board__notice').waitFor();
+  await owner.goto('/admin/galleries/' + gallery.id + '/import');
+  await importBatch(owner, 1, 4);
+  assert.equal((await refresh(guest)).capacity, 3);
+  const added = owner.waitForResponse(r => r.url().endsWith('/publication') && r.request().method() === 'PUT');
+  await owner.locator('.publish-panel__additions button').click();
+  assert.equal((await added).status(), 200);
+  assert.equal((await refresh(guest)).capacity, 4);
+  await board.locator('.selection-board__notice').waitFor({ state: 'detached' });
+  const four = await change(guest, () => tile(4).click());
+  assert.equal(four.photos.length, 4);
+  const addedPhoto = four.photos.find(photo => photo.filename === 'Photo 4.jpg');
+  assert.equal((await request(owner, '/api/v1/admin/photos/' + addedPhoto.id, 'DELETE')).status, 204);
+  const reduced = await refresh(guest);
+  assert.equal(reduced.capacity, 3);
+  assert.deepEqual(reduced.photos, third.photos);
+  await board.locator('.selection-board__notice').waitFor();
+  assert.equal(await board.locator('.selection-board__submit').isDisabled(), true);
+  console.log('Small gallery, planned quota, later publication and removal reflected on refresh');
 }
 
 async function exercise(studio, owner) {
@@ -49,7 +186,7 @@ async function exercise(studio, owner) {
   await publish(owner, 'unlisted');
   await owner.goto('/admin/galleries/' + gallery.id + '/selections');
   const panel = owner.locator('.selection-board');
-  await panel.locator('[name=quota]').fill('12');
+  assert.equal(await panel.locator('[name=quota]').inputValue(), '12');
   const configured = await change(owner, () => panel.locator('button[type=submit]').click());
   assert.equal(configured.quota, 12);
   const first = await studio.newPage(390, 844);
@@ -102,8 +239,7 @@ async function exercise(studio, owner) {
   await second.locator('.photo-tile__retouch').first().waitFor({ state: 'detached' });
   assert.deepEqual((await refresh(owner)).photos, submitted.photos);
   await exportsFor(owner, submitted);
-  await panel.getByRole('button', { name: /Rouvrir la sélection|Reopen selection/iu }).click();
-  const reopened = await change(owner, () => owner.locator('[role=dialog] .confirm-dialog__actions button').last().click());
+  const reopened = await reopen(owner);
   assert.ok(reopened.reopenedAt);
   await refresh(second);
   await change(second, () => second.locator('.photo-tile__retouch[aria-pressed=true]').first().click());
@@ -131,7 +267,9 @@ async function requestFromFreshPage(page, path) {
 buildStudio();
 const studio = await openDeliveryStudio();
 try {
-  await exercise(studio, await studio.login());
+  const owner = await studio.login();
+  await exercise(studio, owner);
+  await exerciseModes(studio, owner);
   assert.deepEqual(studio.errors, []);
 } finally {
   await studio.close();

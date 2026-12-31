@@ -19,6 +19,8 @@ export const SelectionPhotoSchema = z.object({
 export const SharedSelectionSchema = z.object({
   ...fence,
   quota: SelectionQuotaSchema.nullable(),
+  // The largest quota guests can fill now. Legacy replies and receipts omit it.
+  capacity: z.number().int().min(0).max(MAX_SELECTION).optional(),
   version: revision,
   submittedAt: IsoDateTimeSchema.nullable(),
   reopenedAt: IsoDateTimeSchema.nullable(),

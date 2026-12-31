@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { MAX_SELECTION_NOTE, type SharedSelection } from '../../shared/schemas/selection';
 import { Button, ConfirmDialog, ProgressivePhoto, Textarea } from '../components';
 import { selectionFence, type SelectionControls } from './api';
+import { SelectionList } from './SelectionList';
 import { SelectionStatus } from './SelectionStatus';
 
 interface Props {
@@ -14,9 +15,18 @@ function Review({ controls, galleryId, board }: Props & { board: SharedSelection
   const { t } = useTranslation();
   const [confirm, setConfirm] = useState(false);
   const [notes, setNotes] = useState<Record<string, { base: string; draft: string }>>({});
+  // A grid toggle or a refresh can remove a photo outside this form. Discard
+  // only its draft so a later choice starts clean without losing other edits.
+  const selected = new Set(board.photos.map(photo => photo.id));
+  const drafts = Object.entries(notes);
+  if (drafts.some(([id]) => !selected.has(id))) {
+    setNotes(Object.fromEntries(drafts.filter(([id]) => selected.has(id))));
+  }
+  const annotated = board.photos.filter(photo => photo.note);
   const locked = !!board.submittedAt;
   const pending = !locked && board.photos.some((photo) => notes[photo.id] && notes[photo.id]?.draft !== photo.note);
-  const full = board.photos.length === board.quota;
+  const incomplete = board.capacity !== undefined && board.quota !== null && board.quota > board.capacity;
+  const full = !incomplete && board.photos.length === board.quota;
   const disabled = controls.busy || controls.conflict;
   const discard = (id: string) => setNotes((previous) => {
     const next = { ...previous };
@@ -26,6 +36,9 @@ function Review({ controls, galleryId, board }: Props & { board: SharedSelection
   const fence = selectionFence(board);
   return <>
     <SelectionStatus board={board} />
+    {!locked && incomplete ? <p role="status" className="selection-board__notice">
+      {t('selection.published', { count: board.capacity })} {t('selection.incomplete')}
+    </p> : null}
     {locked ? <p>{t('selection.frozen')}</p> : null}
     {board.photos.length > 0 ? <details className="selection-board__details">
       <summary>{t(locked ? 'selection.list' : 'selection.review')}</summary>
@@ -83,6 +96,10 @@ function Review({ controls, galleryId, board }: Props & { board: SharedSelection
       onCancel={() => setConfirm(false)}
       onConfirm={() => controls.change({ action: 'submit', ...fence }, { onSettled: () => setConfirm(false) })}>
       <p>{t('selection.verifyHelp')}</p>
+      {annotated.length ? <>
+        <strong>{t('selection.verifyNotes')}</strong>
+        <SelectionList photos={annotated} />
+      </> : <p>{t('selection.noNotes')}</p>}
     </ConfirmDialog>
   </>;
 }

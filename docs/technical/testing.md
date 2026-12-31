@@ -42,7 +42,7 @@ Use Node and dependencies from the release, then install Chromium with `npm run 
 | `npm run test:artifact` | Wrangler dry runs on two temporary copies of the Studio build, with and without the portrait bindings, literal test credentials and byte comparison of the Worker |
 | `npm run test:recovery` | Session interruption, import recovery, local source cleanup, interrupted acknowledgements and cancellation |
 | `npm run test:owner` | Cover and unsaved title, a second tab setting the deadline, two real ZIP downloads with 100 and 1 entries, cancellation, replacement retry after a 503 |
-| `npm run test:selection` | Two guests, conflicting writes, 12 choices, notes, versioned submissions and exact downloads |
+| `npm run test:selection` | Two guests, conflicting writes, open and fixed-size selection, notes, prior receipts and downloads, changes in gallery size before submission |
 | `npm run test:backup` | Independent photo and public settings saves with both introduction translations still unsaved, portfolio draft and photo, session booking link restored and removed, portable archive, separate restart, new grants, media equality, excluded data, corruption detection |
 | `npm run pilot:local -- --slot A --lang fr --check` | Headless readiness check for a supervised workspace, with one owner, two guest sessions and five decodable test images. Publishes the supplied homepage image and checks it in a guest browser on a disposable instance |
 | `npm run test:pilot` | Offline worksheet and the [five technical rehearsals](../pilot.md) |

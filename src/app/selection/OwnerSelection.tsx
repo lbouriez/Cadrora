@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { MAX_SELECTION, type SharedSelection } from '../../shared/schemas/selection';
 import type { Event } from '../../shared/schemas';
 import { Button, ConfirmDialog, Input, Select } from '../components';
-import { selectionFence, useSelection, useSelectionHistory } from './api';
+import { selectionFence, useSelection, useSelectionHistory, type SelectionControls } from './api';
 import { saveSelection, selectionExport } from './export';
+import { SelectionList } from './SelectionList';
 import { SelectionStatus } from './SelectionStatus';
 
 function Delivery({ board, slug }: { board: SharedSelection; slug: string }) {
@@ -35,11 +36,34 @@ function Delivery({ board, slug }: { board: SharedSelection; slug: string }) {
     </> : null}
     {board.photos.length > 0 ? <details className="selection-board__details">
       <summary>{t('selection.list')}</summary>
-      <ul className="selection-board__list">{board.photos.map((photo) => <li key={photo.id}>
-        <strong>{photo.filename}</strong>{photo.note ? <p>{photo.note}</p> : null}
-      </li>)}</ul>
+      <SelectionList photos={board.photos} />
     </details> : null}
   </div>;
+}
+
+function QuotaForm({ board, controls, selected }: { board: SharedSelection; controls: SelectionControls; selected: number }) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState<string | null>(null);
+  const disabled = controls.busy || controls.conflict;
+  const suggestion = board.capacity ? Math.min(board.capacity, Math.max(12, selected)) : '';
+  const value = draft ?? String(board.quota ?? suggestion);
+  const shortage = board.capacity !== undefined && Number(value) > board.capacity;
+  return <form className="selection-board__actions" onSubmit={(e) => {
+    e.preventDefault();
+    controls.change({ action: 'configure', ...selectionFence(board), quota: Number(value) });
+  }}>
+    <Input type="number" name="quota" disabled={disabled} min={Math.max(1, board.photos.length)}
+      max={MAX_SELECTION} value={value} onChange={e => setDraft(e.target.value)} required
+      label={t('selection.quota')} hint={t('selection.quotaHint', { max: MAX_SELECTION })} />
+    <Button type="submit" disabled={disabled}>{t('selection.configure')}</Button>
+    {board.quota ? <Button variant="secondary" disabled={disabled} onClick={() =>
+      controls.change({ action: 'configure', ...selectionFence(board), quota: null })}>
+      {t('selection.disable')}
+    </Button> : null}
+    {shortage || board.capacity === 0 ? <p role="status" className="selection-board__notice">
+      {t('selection.published', { count: board.capacity })} {t('selection.planAhead')}
+    </p> : null}
+  </form>;
 }
 
 export function OwnerSelection({ event }: { event: Event }) {
@@ -69,21 +93,8 @@ export function OwnerSelection({ event }: { event: Event }) {
         {Array.from({ length: board.version }, (_, index) => board.version - index).map((id) =>
           <option key={id} value={id}>{t('selection.version', { version: id })}</option>)}
       </Select> : null}
-      {version === null && !locked && event.retouchSelectionEnabled ? <form
-        key={board.quota ?? 'default'} className="selection-board__actions" onSubmit={(e) => {
-          e.preventDefault();
-          const quota = Number(new FormData(e.currentTarget).get('quota'));
-          controls.change({ action: 'configure', ...selectionFence(board), quota });
-        }}>
-        <Input type="number" name="quota" disabled={disabled} min={Math.max(1, board.photos.length)}
-          max={MAX_SELECTION} defaultValue={board.quota ?? 12} required
-          label={t('selection.quota')} hint={t('selection.quotaHint', { max: MAX_SELECTION })} />
-        <Button type="submit" disabled={disabled}>{t('selection.configure')}</Button>
-        {board.quota ? <Button variant="secondary" disabled={disabled} onClick={() =>
-          controls.change({ action: 'configure', ...selectionFence(board), quota: null })}>
-          {t('selection.disable')}
-        </Button> : null}
-      </form> : null}
+      {version === null && !locked && event.retouchSelectionEnabled ?
+        <QuotaForm key={board.quota ?? 'default'} board={board} controls={controls} selected={event.retouchSelectionCount ?? 0} /> : null}
       {display?.quota ? <Delivery key={version ?? 'current'} board={display} slug={event.slug} /> : null}
       {version !== null && history.isPending ? <p role="status">{t('selection.loading')}</p> : null}
       {locked && version === null ? <div>

@@ -1,5 +1,6 @@
 import { AdminEventListSchema, AdminEventSchema, ProtectedGalleryPreviewSchema, PublicEventListSchema, PublicEventSchema } from './gallery';
 import { PortfolioCollectionDetailSchema, PortfolioCollectionSchema } from './portfolio';
+import { SharedSelectionSchema } from './selection';
 import { ServiceCardSchema } from './services';
 
 /** Historical read models. Input has already passed the current, stricter
@@ -9,6 +10,7 @@ export const PreviousCards = PreviousCard.array();
 export const PreviousCollection = PortfolioCollectionDetailSchema.strip();
 export const PreviousCollections = PortfolioCollectionSchema.strip().array();
 export const PreviousPreview = ProtectedGalleryPreviewSchema.omit({ accessEndsAt: true, sessionDate: true }).strip();
+export const PreviousSelection = SharedSelectionSchema.omit({ capacity: true }).strip();
 export const PreviousGallery = PublicEventSchema.omit({
   accessEndsAt: true, faceSearchExpiresAt: true,
 }).strip().transform(({ selectionQuota, ...event }) => ({
