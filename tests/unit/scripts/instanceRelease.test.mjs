@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { renderSite } from '../../fixtures/instances/renderedSite.mjs';
 import { createStudioProfile } from '../../../scripts/setup/siteProfile.mjs';
 
 const folders = [];
@@ -23,7 +24,7 @@ function publish(scenario, change) {
     write('sites/studio/profile.json', JSON.stringify({ ...profile, name: "L'atelier", defaultLanguage: 'en' }));
   }
   write('node_modules/wrangler/bin/wrangler.js', 'throw new Error("offline only")');
-  write('dist/client/index.html', '<html></html>');
+
   write('dist/cadrora/index.js', 'export default {}');
   const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
   write('dist/cadrora/wrangler.json', JSON.stringify({ ...config, main: 'index.js', no_bundle: true,
@@ -40,6 +41,7 @@ function publish(scenario, change) {
       'scripts/instances/' + name + '.mjs', ...args], { cwd: root, encoding: 'utf8', env, timeout: 20_000 });
   if (scenario === 'interrupt') {
     const profile = createStudioProfile(root, { id: 'nova', name: 'Nova Studio', language: 'en' });
+    renderSite(root, profile, env.CADRORA_HOSTNAME);
     Object.assign(env, { GITHUB_ACTIONS: 'false', CADRORA_SITE: profile.id, CLOUDFLARE_API_TOKEN: 'fixture-token',
       CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), TURNSTILE_SECRET_KEY: 'private-key' });
     const directory = join(root, '.artifacts/instances/fixture');
@@ -67,9 +69,18 @@ function publish(scenario, change) {
     if (change !== 'same') expect(read('manifest.json')).toBe(saved);
     return { ...second, manifest: JSON.parse(read('manifest.json')), vars: JSON.parse(read('wrangler.json')).vars };
   }
+  renderSite(root, JSON.parse(readFileSync(join(root, 'sites/studio/profile.json'), 'utf8')), env.CADRORA_HOSTNAME);
   const preparation = run('artifact');
   if (scenario === 'missing-attempt') return preparation;
   expect(preparation.status, preparation.stderr).toBe(0);
+  if (scenario === 'assets-change' || scenario === 'config-change') {
+    cpSync(join(root, 'dist/client'), join(root, 'another-client'), { recursive: true });
+    write('another-client/index.html', '<html>unchecked</html>');
+    if (scenario === 'assets-change') {
+      config.assets.directory = './another-client';
+      write('wrangler.jsonc', JSON.stringify(config));
+    }
+  }
   if (scenario === 'tamper') write('dist/client/index.html', 'changed after tests');
   Object.assign(env, { CADRORA_VERIFIED_ARTIFACT: readFileSync(join(root, 'output'), 'utf8').trim().split('=')[1],
     CLOUDFLARE_API_TOKEN: 'fixture-token', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
@@ -87,6 +98,7 @@ describe.skipIf(process.platform === 'win32')('isolated CLI and offline Cloudfla
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout.match(/offline publish/gu)).toHaveLength(1);
     expect(result.stdout).toContain('offline public-check');
+    expect(result.stdout).toContain('offline public-home');
     expect(JSON.parse(readFileSync(result.receipt, 'utf8'))).toMatchObject({
       instance: 'fixture', commit: 'a'.repeat(40), run: '17', attempt: '2', domainId: 'domain',
     });
@@ -112,6 +124,21 @@ describe.skipIf(process.platform === 'win32')('isolated CLI and offline Cloudfla
     expect(result.stderr).toContain('full, active');
     expect(result.stdout).not.toMatch(/offline (write|d1-|publish)/u);
   });
+  it.each(['assets-change', 'config-change'])('refuses a substituted client with a copied marker (%s)', (scenario) => {
+    const result = publish(scenario);
+    expect(result.status, result.stderr).toBe(2);
+    expect(result.stderr).toContain('static assets directory');
+    expect(result.stdout).not.toContain('offline publish');
+    if (scenario === 'assets-change') expect(result.stdout).not.toMatch(/offline (write|d1-)/u);
+    expect(existsSync(result.receipt)).toBe(false);
+  }, 40_000);
+  it('rejects a matching marker with a different live site', () => {
+    const result = publish('wrong-home');
+    expect(result.status, result.stderr).toBe(2);
+    expect(result.stderr).toContain('not serving');
+    expect(result.stdout).toContain('offline public-home');
+    expect(existsSync(result.receipt)).toBe(false);
+  }, 40_000);
   it('refuses to prepare a GitHub release without its attempt', () => {
     const result = publish('missing-attempt');
     expect(result.status).not.toBe(0);

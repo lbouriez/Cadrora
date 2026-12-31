@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildEnvironment } from '../release/buildEnvironment.mjs';
 import { featureFlagVars } from '../config/featureFlags.mjs';
 import { loadSiteProfile, profileWorkerVars } from '../sites/loadProfile.mjs';
+import { assertSiteDocument, siteDocuments } from './siteDocument.mjs';
 import { parseInstanceArguments } from './instanceConfig.mjs';
 
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -12,7 +13,21 @@ const marker = 'client/cadrora-release.json';
 const configFile = 'cadrora/wrangler.json';
 const receipt = (root, target) => join(root, '.artifacts', 'instances', target.instance, 'artifact.json');
 
-async function treeDigest(root) {
+async function checkLayout(root) {
+  for (const path of ['dist', 'dist/client', 'dist/cadrora']) {
+    if (!(await lstat(join(root, path))).isDirectory()) throw new Error('Unexpected release output directory or symbolic link.');
+  }
+  for (const path of [configFile, 'cadrora/index.js', marker]) {
+    try {
+      if (!(await lstat(join(root, 'dist', path))).isFile()) throw new Error('Unexpected release output file or symbolic link.');
+    } catch (error) {
+      if (path !== marker || error.code !== 'ENOENT') throw error;
+    }
+  }
+}
+
+async function treeDigest(root, release) {
+  const documents = siteDocuments(release);
   const tree = createHash('sha256');
   async function digest(path) {
     const entries = await readdir(join(root, 'dist', path), { withFileTypes: true });
@@ -23,11 +38,19 @@ async function treeDigest(root) {
       }
       if (entry.isDirectory()) await digest(name);
       else if (!entry.isFile()) throw new Error('Unexpected file in the release output.');
-      else if (name !== marker) tree.update(JSON.stringify([name, hash(await readFile(join(root, 'dist', name)))]));
+      else if (name !== marker) {
+        const bytes = await readFile(join(root, 'dist', name));
+        if (documents.has(name)) {
+          assertSiteDocument(bytes.toString('utf8'), release, ...documents.get(name));
+          documents.delete(name);
+        }
+        tree.update(JSON.stringify([name, hash(bytes)]));
+      }
     }
   }
   await digest('client');
   await digest('cadrora');
+  if (documents.size) throw new Error('Missing localized release HTML: ' + documents.keys().next().value);
   return tree.digest('hex');
 }
 
@@ -45,10 +68,12 @@ function buildId(root, environment) {
 }
 
 async function describe(root, target, site, faces, environment) {
+  if (target.profile !== undefined && target.profile !== site.id) throw new Error('Wrong release profile for this target.');
   const release = {
-    schemaVersion: 1, hostname: target.hostname, instance: target.instance, profile: site.id, faces,
-    ...buildId(root, environment), digest: await treeDigest(root),
+    schemaVersion: 2, hostname: target.hostname, instance: target.instance, profile: site.id,
+    language: site.defaultLanguage ?? 'fr', faces, ...buildId(root, environment),
   };
+  release.digest = await treeDigest(root, release);
   return { ...release, id: hash(JSON.stringify(release)).slice(0, 32) };
 }
 
@@ -57,6 +82,7 @@ function publicMarker(release) {
 }
 
 export async function prepareArtifact(root, target, site, faces, environment = process.env) {
+  await checkLayout(root);
   const path = join(root, 'dist', configFile);
   const config = JSON.parse(await readFile(path, 'utf8'));
   if (config.main !== 'index.js' || config.no_bundle !== true || config.assets?.directory !== '../client') {
@@ -78,6 +104,7 @@ export async function prepareArtifact(root, target, site, faces, environment = p
 }
 
 export async function verifyArtifact(root, target, site, faces, environment = process.env) {
+  await checkLayout(root);
   const expected = JSON.parse(await readFile(receipt(root, target), 'utf8'));
   const release = await describe(root, target, site, faces, environment);
   if ((environment.GITHUB_ACTIONS === 'true' && release.id !== environment.CADRORA_VERIFIED_ARTIFACT)
@@ -94,6 +121,7 @@ export async function applyBuiltWorker(root, config, projectRootFromConfig) {
   delete vars.CADRORA_RESOURCE_ID;
   delete vars.CADRORA_MODEL_SET;
   if (built.main !== 'index.js' || built.no_bundle !== true || built.assets?.directory !== '../client'
+    || config.assets?.directory !== projectRootFromConfig + '/dist/client'
     || Object.keys(vars).some((key) => vars[key] !== built.vars[key])
     || Boolean(built.vectorize?.length) !== Boolean(config.vectorize?.length)) {
     throw new Error('Published Worker configuration differs from the preview.');

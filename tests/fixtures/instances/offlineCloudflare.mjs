@@ -2,7 +2,7 @@
 // escape to a live provider, including when the CLI changes unexpectedly.
 import childProcess from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import timers from 'node:timers/promises';
 
@@ -48,6 +48,10 @@ childProcess.spawnSync = (command, args, options) => {
       throw new Error('Unexpected or missing D1 settings file');
     }
     log('d1-' + args[2]);
+    if (process.env.SCENARIO === 'config-change' && args[2] === 'execute') {
+      config.assets.directory = '../../../another-client';
+      writeFileSync(args[args.indexOf('--config') + 1], JSON.stringify(config));
+    }
     if (process.env.SCENARIO === 'interrupt' && args[2] === 'execute') return { status: 1 };
     return success;
   }
@@ -82,6 +86,12 @@ globalThis.fetch = async (input, options) => {
     log('public-check');
     return Response.json(process.env.SCENARIO === 'stale' ? { release: 'old' }
       : JSON.parse(readFileSync('dist/client/cadrora-release.json', 'utf8')));
+  }
+  if (url.hostname === hostname && url.pathname === '/' && !options.headers) {
+    log('public-home');
+    const html = readFileSync('dist/client/index.html', 'utf8');
+    return new Response(process.env.SCENARIO === 'wrong-home' ? html.replace('data-site="studio"', 'data-site="other"') : html,
+      { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   }
   if (url.origin !== 'https://api.cloudflare.com' || options.headers.Authorization !== 'Bearer fixture-token') {
     throw new Error('Unexpected network target');

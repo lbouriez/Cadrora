@@ -123,6 +123,12 @@ export function assertSiteTarget(profile, target, showcaseEnabled = false, profi
   }
 }
 
+export function assertClientDirectory(baseConfig) {
+  if (baseConfig.assets?.directory !== './dist/client' && baseConfig.assets?.directory !== 'dist/client') {
+    throw new Error('The verified static assets directory must be dist/client.');
+  }
+}
+
 export function instanceWranglerConfig(baseConfig, names, databaseId, hostname, projectRootFromConfig, site, environment = {}, resources = {}) {
   const config = structuredClone(baseConfig);
   const fromProjectRoot = (path) => `${projectRootFromConfig}/${path.replace(/^\.\//u, '')}`;
@@ -131,7 +137,8 @@ export function instanceWranglerConfig(baseConfig, names, databaseId, hostname, 
   // Wrangler resolves these paths relative to the generated config, not the process cwd.
   config.$schema = fromProjectRoot(config.$schema);
   config.main = fromProjectRoot(config.main);
-  config.assets.directory = fromProjectRoot(config.assets.directory);
+  assertClientDirectory(baseConfig);
+  config.assets.directory = fromProjectRoot('dist/client');
   // The deploy command must never manage routes in unattended Wrangler.
   // The explicit host attachment is checked before and after publication.
   delete config.route;

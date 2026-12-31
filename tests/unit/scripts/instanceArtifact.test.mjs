@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderSite } from '../../fixtures/instances/renderedSite.mjs';
 import { prepareArtifact, applyBuiltWorker, verifyArtifact } from '../../../scripts/instances/artifact.mjs';
 import { instanceResourceNames, instanceWranglerConfig } from '../../../scripts/instances/instanceConfig.mjs';
 import { activeVersion, releaseMessage, verifyServing } from '../../../scripts/instances/releaseProof.mjs';
@@ -14,12 +15,13 @@ const base = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
 const paths = ['client/index.html', 'cadrora/index.js', 'client/cadrora-release.json', 'cadrora/wrangler.json'];
 const environment = { GITHUB_RUN_ID: '111', GITHUB_RUN_ATTEMPT: '2' };
 
-async function fixture() {
+async function fixture(edit) {
   const root = mkdtempSync(join(tmpdir(), 'cadrora-output-'));
   folders.push(root);
   mkdirSync(join(root, 'dist/cadrora'), { recursive: true });
   mkdirSync(join(root, 'dist/client'), { recursive: true });
-  writeFileSync(join(root, 'dist/client/index.html'), '<html lang="fr"></html>');
+  renderSite(root, site, target.hostname);
+  edit?.(root);
   writeFileSync(join(root, 'dist/cadrora/index.js'), 'export default {}');
   writeFileSync(join(root, 'dist/cadrora/wrangler.json'), JSON.stringify({ ...base,
     main: 'index.js', no_bundle: true, assets: { ...base.assets, directory: '../client' } }));
@@ -50,20 +52,47 @@ describe('tested release artifact', () => {
     await expect(verifyArtifact(root, target, site, true, environment)).rejects.toThrow('changed');
     await expect(verifyArtifact(root, target, site, false, { ...environment, GITHUB_RUN_ID: '112' })).rejects.toThrow('changed');
   });
+  it.each([
+    ['index.html', 'data-site="studio"', 'data-site="another"'],
+    ['index.html', 'lang="fr"', 'lang="en"'],
+    ['fr/contact/index.html', 'studio.example.com', 'another.example.com'],
+    ['en/index.html', '/en/', '/fr/'],
+  ])('rejects an inconsistent %s (%s) before preparing a receipt', async (path, original, replacement) => {
+    await expect(fixture((root) => {
+      const file = join(root, 'dist/client', path);
+      writeFileSync(file, readFileSync(file, 'utf8').replace(original, replacement));
+    })).rejects.toThrow('profile, language and origin');
+  });
+  it('rejects a client symlink or junction even when it resolves to the original bytes', async () => {
+    const { root, verify } = await fixture();
+    const path = join(root, 'dist/client');
+    renameSync(path, join(root, 'copy'));
+    symlinkSync(join(root, 'copy'), path, process.platform === 'win32' ? 'junction' : 'dir');
+    await expect(verify()).rejects.toThrow('symbolic link');
+  });
+  it('rejects another publication directory even with the same Worker', async () => {
+    const { root } = await fixture();
+    const config = instanceWranglerConfig(base, instanceResourceNames('studio'), 'db-id', target.hostname, '../../..', site);
+    config.assets.directory = '../../../another-client';
+    await expect(applyBuiltWorker(root, config, '../../..')).rejects.toThrow('differs');
+  });
   it.each(paths)('detects a changed file before deployment %s', async (path) => {
     const { root, verify } = await fixture();
     writeFileSync(join(root, 'dist', path), 'changed');
     await expect(verify()).rejects.toThrow('changed');
   });
   it('refuses an old successful HTTPS response without sending credentials', async () => {
-    const { release } = await fixture();
+    const { root, release } = await fixture();
     const fetcher = vi.fn(async () => Response.json({ release: 'previous' }));
     const pause = vi.fn();
     await expect(verifyServing(release, { fetcher, pause })).rejects.toThrow('not serving');
     expect(fetcher.mock.calls.every(([url, opts]) => url.startsWith('https://' + target.hostname + '/cadrora-release.json')
       && opts.redirect === 'error' && opts.headers === undefined)).toBe(true);
-    fetcher.mockResolvedValueOnce(Response.json({ release: release.id }));
+    fetcher.mockResolvedValueOnce(Response.json({ release: release.id }))
+      .mockResolvedValueOnce(new Response(readFileSync(join(root, 'dist/client/index.html')), { headers: { 'content-type': 'text/html' } }));
     await verifyServing(release, { fetcher, pause });
+    expect(fetcher.mock.calls.at(-1)).toEqual(['https://' + target.hostname + '/?release=' + release.id,
+      expect.objectContaining({ redirect: 'error', cache: 'no-store' })]);
   });
   it('requires a single active Cloudflare version carrying this artifact and commit', async () => {
     const { release } = await fixture();

@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  assertClientDirectory,
   assertSiteTarget,
   initialSettingsSql,
   instanceResourceNames,
@@ -136,6 +137,8 @@ try {
   }
   const release = await verifyArtifact(workspace, target, site, plan.faces);
   const message = releaseMessage(release);
+  const baseConfig = JSON.parse(await readFile(resolve(workspace, 'wrangler.jsonc'), 'utf8'));
+  assertClientDirectory(baseConfig);
   if (plan.faces) setupProgress('models');
   const prepared = await prepareModels(auth, plan, () => run(process.execPath, ['scripts/models/download.mjs'], { env: buildEnv }));
   await revalidateHostname(auth, host);
@@ -159,18 +162,27 @@ try {
     await revalidateHostname(auth, host);
     await inspectResources(auth, host, target, { expected: resources, faceSearch: String(resources.faces) });
   };
-  const baseConfig = JSON.parse(await readFile(resolve(workspace, 'wrangler.jsonc'), 'utf8'));
   const configPath = join(instanceDirectory, 'wrangler.json');
   const projectRootFromConfig = relative(dirname(configPath), workspace).replaceAll('\\', '/');
   const config = instanceWranglerConfig(baseConfig, names, resources.databaseId, target.hostname, projectRootFromConfig, site, process.env, resources);
   await applyBuiltWorker(workspace, config, projectRootFromConfig);
-  const writeConfig = () => writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf8');
+  const serializeConfig = () => JSON.stringify(config, null, 2) + '\n';
+  const writeConfig = () => writeFile(configPath, serializeConfig(), 'utf8');
+  const runWrangler = (args) => {
+    // A marker copied to another directory cannot redirect publication.
+    // Check the actual config immediately before each Wrangler invocation.
+    if (!lstatSync(configPath).isFile() || readFileSync(configPath, 'utf8') !== serializeConfig()
+      || realpathSync(resolve(realpathSync(instanceDirectory), config.assets.directory)) !== realpathSync(join(workspace, 'dist/client'))) {
+      throw new Error('The verified Wrangler configuration or static assets directory changed.');
+    }
+    wrangler([...args, '--config', configPath, '--env=']);
+  };
   await writeConfig();
   if (resources.faces) {
     await revalidate();
     config.vars.CADRORA_MODEL_SET = await syncModels(auth, resources, prepared, (bucket, key, filename) => {
-      wrangler(['r2', 'object', 'put', bucket + '/' + key, '--file', join('.artifacts/models', filename),
-        '--content-type', 'application/octet-stream', '--force', '--remote', '--config', configPath, '--env=']);
+      runWrangler(['r2', 'object', 'put', bucket + '/' + key, '--file', join('.artifacts/models', filename),
+        '--content-type', 'application/octet-stream', '--force', '--remote']);
     });
     await writeConfig();
   }
@@ -180,17 +192,16 @@ try {
   if (settings) await writeFile(settingsPath, settings, 'utf8');
   await revalidate();
   await checkInstanceUpgrade(auth, resources);
-  wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '--config', configPath, '--env=']);
+  runWrangler(['d1', 'migrations', 'apply', 'DB', '--remote']);
   if (settings) {
-    wrangler(['d1', 'execute', 'DB', '--remote', '--file', settingsPath, '--config', configPath, '--env=']);
+    runWrangler(['d1', 'execute', 'DB', '--remote', '--file', settingsPath]);
   }
   setupProgress('publish');
   await revalidate();
   const secrets = await prepareRemoteSecrets({ ADMIN_SECRET_HASH: credentials.adminHash, AUTH_PEPPER: credentials.authPepper,
     TURNSTILE_SECRET_KEY: turnstileSecret });
   try {
-    wrangler(['deploy', '--config', configPath, '--secrets-file', secrets.secretsPath,
-      '--tag', release.id, '--message', message, '--env=']);
+    runWrangler(['deploy', '--secrets-file', secrets.secretsPath, '--tag', release.id, '--message', message]);
   } finally {
     await secrets.cleanup();
   }

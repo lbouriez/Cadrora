@@ -289,13 +289,17 @@ Generated private material is ignored below `.artifacts/instances/<instance>/`. 
 If an installation stops after creating resources, keep its pending `manifest.json`, original administrator credentials, `CADRORA_SITE` selection and initial profile settings together. The installer checks a private local fingerprint of this combination before reusing those resources. A different pair, an omitted custom profile or an older pending manifest without this proof requires manual review. Restore the original files from backup. Regenerating credentials or removing the manifest cannot establish ownership.
 
 The selected release is built before the temporary Worker secrets are written.
-The local `artifact.json` identifies the checked Vite output. After publication,
+The local `artifact.json` identifies the checked Vite output. The root page
+and all twelve localized pages must identify the selected profile with the
+expected language, canonical address and social URL. Wrangler can serve
+only the verified `dist/client` directory. A changed static directory or
+generated configuration stops publication. After publication,
 `release.json` links its SHA-256 digest to the instance, Git revision, Worker
 version, deployment and domain. A local archive without Git records a null
 revision, so keep the original archive with its checksum. GitHub requires the
 exact checked-out commit and includes a receipt in the workflow summary.
 Publication stops if the active Worker is split, carries a different version
-tag or serves an old release marker. Check the current deployment and DNS
+tag, serves an old release marker or returns a different Home document. Check the current deployment and DNS
 before authorizing another attempt.
 
 The command deploys an empty customer instance and deliberately does not seed the official Cadrora showcase. `CADRORA_SITE` selects a checked-in presentation profile; if omitted, the neutral `studio` profile is built. Its initial SQL seeds a neutral name, bilingual descriptions and footer copy on a fresh or uncustomized row. Select `CADRORA_SITE=atelier-giulia` for that pinned deployment or `CADRORA_SITE=cadrora` explicitly for a Cadrora-branded standalone site. A profile may pin its instance/hostname in `sites/<id>/profile.json`, which the provisioner checks before touching Cloudflare. The hostname is exact: deploying `alice.cadrora.com` does not create a wildcard route and does not alter `cadrora.com`.
