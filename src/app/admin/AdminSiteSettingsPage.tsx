@@ -203,7 +203,7 @@ export function AdminSiteSettingsPage() {
           <legend>{t('admin.settings.websiteSection')}</legend>
           <Input defaultValue={settings.data.siteName} label={t('admin.settings.siteName')} maxLength={120} name="siteName" required />
           <p className="admin-card__description">{t('admin.settings.siteDescriptionHint')}</p>
-          <LocalizedTextField
+          <LocalizedTextField saveLabel={t('admin.settings.save')}
             enabledLanguages={enabledLanguages}
             label={t('admin.settings.siteDescription')}
             languages={LanguageSchema.options}
@@ -365,7 +365,7 @@ export function AdminSiteSettingsPage() {
         <fieldset className="admin-settings-section" id="admin-settings-footer">
           <legend>{t('admin.settings.footerSection')}</legend>
           <p className="admin-card__description">{t('admin.settings.footerHint')}</p>
-          <LocalizedTextField
+          <LocalizedTextField saveLabel={t('admin.settings.save')}
             enabledLanguages={enabledLanguages}
             label={t('admin.settings.footerTagline')}
             languages={LanguageSchema.options}

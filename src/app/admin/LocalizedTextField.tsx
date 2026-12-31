@@ -16,12 +16,13 @@ interface LocalizedTextFieldProps {
   onChange: (language: Language, value: string) => void;
   primaryLanguage: Language;
   required?: boolean;
+  saveLabel: string;
   values: LocalizedValues;
 }
 
 /** One visible admin field with a shared, locally edited translation dialog. The parent saves all values together. */
 export function LocalizedTextField({
-  enabledLanguages, label, languages, maxLength, multiline = false, onChange, primaryLanguage, required = false, values,
+  enabledLanguages, label, languages, maxLength, multiline = false, onChange, primaryLanguage, required = false, saveLabel, values,
 }: LocalizedTextFieldProps) {
   const { i18n, t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -65,7 +66,7 @@ export function LocalizedTextField({
         open={open}
         title={t('admin.settings.translationsFor', { field: label })}
       >
-        <p className="admin-card__description">{t('admin.settings.translationsHint')}</p>
+        <p className="admin-card__description">{t('admin.settings.translationsHint', { action: saveLabel })}</p>
         <div className="admin-localized-field__translations">
           {languages.map((language) => {
             const translatedProps = {

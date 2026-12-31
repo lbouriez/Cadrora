@@ -176,6 +176,7 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
   const label = card?.copy?.[primaryLanguage].title || (card?.isBuiltin
     ? translate(primaryLanguage, `gallery.servicesPage.${card.id}.title`)
     : copy[primaryLanguage].title || t('admin.serviceEditor.newService'));
+  const saveLabel = card ? t('admin.serviceEditor.save') : t('admin.serviceEditor.create');
   return <details className="admin-service-editor" open={!card}>
     <summary>{label}
       {siteProfile.home.layout === 'studio' && card?.isBuiltin ? <>
@@ -184,16 +185,16 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
       </> : null}
       {card && !card.enabled && !card.showOnHome ? ` · ${t('admin.serviceEditor.hidden')}` : ''}</summary>
     <div className="admin-service-editor__fields">
-      {(['title', 'shortDescription', 'description'] as const).map((field) => <LocalizedTextField
+      {(['title', 'shortDescription', 'description'] as const).map((field) => <LocalizedTextField saveLabel={saveLabel}
         enabledLanguages={enabledLanguages} key={field} label={t(`admin.serviceEditor.${field}`)}
         languages={LanguageSchema.options} maxLength={field === 'title' ? 120 : field === 'shortDescription' ? 180 : MAX_SERVICE_DESCRIPTION_LENGTH}
         multiline={field === 'description'} onChange={(language, value) => updateCopy(language, field, value)}
         primaryLanguage={primaryLanguage} values={{ fr: copy.fr[field], en: copy.en[field] }} />)}
-      {Array.from({ length: MAX_SERVICE_INCLUSIONS }, (_, index) => <LocalizedTextField enabledLanguages={enabledLanguages} key={index}
+      {Array.from({ length: MAX_SERVICE_INCLUSIONS }, (_, index) => <LocalizedTextField saveLabel={saveLabel} enabledLanguages={enabledLanguages} key={index}
         label={t('admin.serviceEditor.point', { number: index + 1 })} languages={LanguageSchema.options}
         maxLength={200} onChange={(language, value) => updateCopy(language, index, value)} primaryLanguage={primaryLanguage}
         values={{ fr: copy.fr.points[index] ?? '', en: copy.en.points[index] ?? '' }} />)}
-      {(['duration', 'priceRange', 'details'] as const).map((field) => <LocalizedTextField
+      {(['duration', 'priceRange', 'details'] as const).map((field) => <LocalizedTextField saveLabel={saveLabel}
         enabledLanguages={enabledLanguages} key={field} label={t(`admin.serviceEditor.${field}`)}
         languages={LanguageSchema.options} maxLength={field === 'duration' ? 120 : field === 'priceRange' ? 160 : 2000}
         multiline={field === 'details'} onChange={(language, value) => updateCopy(language, field, value)}
@@ -207,7 +208,7 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
         <p className="field__hint">{t('admin.serviceEditor.tariffsHint')}</p>
         {Array.from({ length: tariffCount }, (_, index) => <fieldset className="admin-service-framing" key={index}>
           <legend>{t('admin.serviceEditor.tariffNumber', { number: index + 1 })}</legend>
-          {(['name', 'price', 'summary'] as const).map((field) => <LocalizedTextField
+          {(['name', 'price', 'summary'] as const).map((field) => <LocalizedTextField saveLabel={saveLabel}
             key={field} enabledLanguages={enabledLanguages} languages={LanguageSchema.options} required
             label={t(`admin.serviceEditor.tariff${field === 'name' ? 'Name' : field === 'price' ? 'Price' : 'Summary'}`, { number: index + 1 })}
             maxLength={field === 'name' ? 120 : field === 'price' ? 160 : 600} multiline={field === 'summary'}
@@ -217,7 +218,7 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
         </fieldset>)}
         <Button variant="secondary" disabled={tariffCount >= MAX_SERVICE_TARIFFS} onClick={() => resizeTariffs()}>{t('admin.serviceEditor.addTariff')}</Button>
       </fieldset>
-      <LocalizedTextField enabledLanguages={enabledLanguages} languages={LanguageSchema.options}
+      <LocalizedTextField saveLabel={saveLabel} enabledLanguages={enabledLanguages} languages={LanguageSchema.options}
         label={t('admin.serviceEditor.goodToKnow')} maxLength={1000} multiline primaryLanguage={primaryLanguage}
         values={{ fr: copy.fr.goodToKnow ?? '', en: copy.en.goodToKnow ?? '' }}
         onChange={(language, value) => updateCopy(language, 'goodToKnow', value)} />
@@ -256,7 +257,7 @@ function EditableService({ card, enabledLanguages, primaryLanguage, readOnly, on
         {!card.isBuiltin && !card.imageRevision ? <p className="field__hint">{t('admin.serviceEditor.photoRequired')}</p> : null}
       </> : null}
       <div className="admin-service-editor__actions">
-        <Button disabled={busy || readOnly} onClick={() => { void save(); }}>{card ? t('admin.serviceEditor.save') : t('admin.serviceEditor.create')}</Button>
+        <Button disabled={busy || readOnly} onClick={() => { void save(); }}>{saveLabel}</Button>
         {card?.isBuiltin ? <Button disabled={busy || readOnly} onClick={() => { void reset(); }} variant="secondary">{t('admin.settings.restoreExample')}</Button> : null}
       </div>
       {error ? <p role="alert">{t('admin.serviceEditor.error')}</p> : null}

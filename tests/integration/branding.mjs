@@ -30,6 +30,22 @@ export async function editHome(owner) {
   await translations.last().fill(en);
   await owner.keyboard.press('Escape');
   await owner.locator('[role=dialog]').waitFor({ state: 'hidden' });
+  // A public settings save cannot publish or discard the independent bilingual draft.
+  const [general] = await Promise.all([
+    owner.waitForResponse((r) => r.url().endsWith('/api/v1/admin/site') && r.request().method() === 'PATCH'),
+    owner.getByRole('button', { name: 'Enregistrer les réglages publics', exact: true }).click(),
+  ]);
+  assert.equal(general.status(), 200);
+  await owner.getByText('Réglages publics enregistrés.', { exact: true }).waitFor();
+  const afterSettings = (await request(owner, '/api/v1/site')).body;
+  assert.notEqual(afterSettings.homeHeroCopy?.fr?.title, fr);
+  assert.notEqual(afterSettings.homeHeroCopy?.en?.title, en);
+  assert.equal(await title.locator('input').first().inputValue(), fr);
+  await title.locator('button').first().click();
+  assert.equal(await translations.last().inputValue(), en);
+  await owner.keyboard.press('Escape');
+  await owner.locator('[role=dialog]').waitFor({ state: 'hidden' });
+
   const [saved] = await Promise.all([
     owner.waitForResponse('**/api/v1/admin/site/home-hero'),
     editor.getByRole('button', { name: 'Enregistrer l’introduction', exact: true }).click(),
@@ -43,7 +59,7 @@ export async function editHome(owner) {
   assert.equal(await translations.last().inputValue(), en);
   await owner.keyboard.press('Escape');
   await verifyHome(owner);
-  console.log('Home image saved independently. Both localized titles verified after reload.');
+  console.log('Home image and public settings saved independently. Both localized titles verified after reload.');
 }
 
 export async function verifyHome(page) {

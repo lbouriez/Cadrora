@@ -72,12 +72,15 @@ describe('Home introduction editor', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Petit titre · Français' }), { target: { value: 'Histoires choisies' } });
     fireEvent.click(screen.getByRole('button', { name: 'Traductions : Petit titre' }));
     const dialog = screen.getByRole('dialog', { name: 'Traductions : Petit titre' });
+    expect(dialog).toHaveTextContent('« Enregistrer l’introduction »');
+    expect(dialog).not.toHaveTextContent('réglages du site');
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Anglais' }), { target: { value: 'Chosen stories' } });
     fireEvent.click(within(dialog).getAllByRole('button', { name: 'Fermer les traductions' }).at(-1)!);
     fireEvent.click(screen.getByRole('button', { name: 'Ajouter un bouton' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Texte du bouton 3 · Français' }), { target: { value: 'Voir les galeries' } });
     fireEvent.click(screen.getByRole('button', { name: /^Traductions : Texte du bouton 3/ }));
     const buttonDialog = screen.getByRole('dialog', { name: 'Traductions : Texte du bouton 3' });
+    expect(buttonDialog).toHaveTextContent('« Enregistrer l’introduction »');
     fireEvent.change(within(buttonDialog).getByRole('textbox', { name: 'Anglais' }), { target: { value: 'See galleries' } });
     fireEvent.click(within(buttonDialog).getAllByRole('button', { name: 'Fermer les traductions' }).at(-1)!);
     fireEvent.change(screen.getByRole('combobox', { name: 'Destination du bouton 3' }), { target: { value: '/galleries' } });

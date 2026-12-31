@@ -138,7 +138,7 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
     <summary>{t('admin.homeHero.sectionTitle')}</summary>
     <div className="admin-service-editor__fields">
       <p className="admin-card__description">{t('admin.homeHero.hint')}</p>
-      {fields.map(({ key, maxLength, multiline }) => <LocalizedTextField
+      {fields.map(({ key, maxLength, multiline }) => <LocalizedTextField saveLabel={t('admin.homeHero.save')}
         enabledLanguages={enabledLanguages} key={key} label={t(`admin.homeHero.${key}`)}
         languages={LanguageSchema.options} maxLength={maxLength} multiline={multiline ?? false}
         onChange={(language, value) => updateField(language, key, value)} primaryLanguage={primaryLanguage}
@@ -146,7 +146,7 @@ export function HomeHeroEditor({ settings, enabledLanguages, primaryLanguage, re
       <div className="admin-home-hero-buttons">
         <h3>{t('admin.homeHero.buttons')}</h3>
         {copy.buttons.map((button, index) => <div className="admin-home-hero-buttons__item" key={index}>
-          <LocalizedTextField enabledLanguages={enabledLanguages} label={t('admin.homeHero.buttonText', { number: index + 1 })}
+          <LocalizedTextField saveLabel={t('admin.homeHero.save')} enabledLanguages={enabledLanguages} label={t('admin.homeHero.buttonText', { number: index + 1 })}
             languages={LanguageSchema.options} maxLength={60} onChange={(language, value) => updateButton(index, { labels: { ...button.labels, [language]: value } })}
             primaryLanguage={primaryLanguage} required values={button.labels} />
           <Select disabled={busy || readOnly} label={t('admin.homeHero.buttonDestination', { number: index + 1 })}

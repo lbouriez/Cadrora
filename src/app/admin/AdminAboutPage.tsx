@@ -98,7 +98,7 @@ function AboutEditor({ settings, readOnly }: { settings: AdminSiteSettings; read
       {([{ field: 'title', label: 'pageTitle', maxLength: 120 },
         { field: 'body', label: 'body', maxLength: 2000, multiline: true },
         { field: 'imageAlt', label: 'imageAlt', maxLength: 180 }] as const).map(({ field, label, maxLength, ...rest }) => (
-        <LocalizedTextField enabledLanguages={settings.enabledLanguages} key={field} label={t(`admin.about.${label}`)}
+        <LocalizedTextField saveLabel={t('admin.about.save')} enabledLanguages={settings.enabledLanguages} key={field} label={t(`admin.about.${label}`)}
           languages={LanguageSchema.options} maxLength={maxLength} multiline={'multiline' in rest}
           onChange={(language, value) => changeField(language, field, value)} primaryLanguage={primaryLanguage}
           required={field !== 'imageAlt'} values={{ fr: copy.fr[field], en: copy.en[field] }} />
