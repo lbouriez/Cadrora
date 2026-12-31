@@ -14,6 +14,23 @@ if (showcaseDemo && site.allowShowcase !== true) throw new Error('This site prof
 
 export default defineConfig(({ command, isPreview }) => ({
   build: { sourcemap: true },
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              // Keep the shared React, router and validation code cacheable across owner and site changes.
+              groups: [{
+                name: 'web-runtime',
+                test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler|react-router|zod|@tanstack[\\/](?:query-core|react-query))[\\/]/u,
+              }],
+            },
+          },
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       '@site-definition': resolve('sites', siteId, 'site.ts'),

@@ -1,5 +1,7 @@
 import { createMiddleware } from 'hono/factory';
 
+import { immutableAssetPolicy, isHashedAsset } from '../http/assetCache';
+
 import type { Context } from 'hono';
 
 import type { AppEnv, CachePolicy } from '../types';
@@ -12,7 +14,7 @@ export function galleryCachePolicy(event: Pick<Event, 'access' | 'retentionDays'
 
 export const CACHE_CONTROL_BY_POLICY: Record<CachePolicy, string> = {
   admin: 'no-store',
-  asset: 'public, max-age=31536000, immutable',
+  asset: immutableAssetPolicy,
   'event-protected': 'private, no-store',
   'event-public': 'public, max-age=60',
   'gallery-expiring': 'private, no-store',
@@ -37,7 +39,7 @@ export const cacheHeaders = createMiddleware<AppEnv>(async (context, next) => {
 
   if (context.req.path.startsWith('/api/v1/admin/')) {
     context.header('Cache-Control', CACHE_CONTROL_BY_POLICY.admin);
-  } else if (/^\/assets\/[^/]+-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+$/u.test(context.req.path)) {
+  } else if (isHashedAsset(context.req.path)) {
     context.header('Cache-Control', CACHE_CONTROL_BY_POLICY.asset);
   } else if (context.req.path.startsWith('/api/') || context.req.path.startsWith('/media/') || context.req.path.startsWith('/service-media/') || context.req.path.startsWith('/portfolio-media/') || context.req.path.startsWith('/home-hero-image/') || context.req.path.startsWith('/about-hero-image/')) {
     // Unknown or missing event classification is always private/fail-closed.

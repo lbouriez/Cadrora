@@ -4,6 +4,22 @@ import { resolve } from 'node:path';
 test.skip(process.env.CADRORA_E2E_BUILD !== 'true', 'Requires the optimized build.');
 const atelier = process.env.CADRORA_SITE === 'atelier-giulia';
 
+test('versioned scripts and styles have a long cache lifetime even when served directly', async ({ request }) => {
+  const html = await (await request.get('/fr/')).text();
+  const assets = [...html.matchAll(/(?:href|src)="(\/assets\/[^"]+\.(?:js|css))"/gu)].map((match) => match[1]);
+  expect(assets.some((path) => path.endsWith('.js'))).toBe(true);
+  expect(assets.some((path) => path.endsWith('.css'))).toBe(true);
+  for (const path of new Set(assets)) {
+    const response = await request.head(path);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
+    expect(response.headers()['x-content-type-options']).toBe('nosniff');
+  }
+  const early = await request.head('/public-requests.js');
+  expect(early.status()).toBe(200);
+  expect(early.headers()['cache-control']).not.toContain('immutable');
+});
+
 test('only the opted-in Home document carries a public settings snapshot and photo hint', async ({ request }) => {
   for (const path of ['/', '/fr/', '/en/']) {
     const response = await request.get(path);

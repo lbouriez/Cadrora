@@ -81,7 +81,9 @@ Hono implements the error boundary through `app.onError`; its module occupies th
 | `/media/*/download` and `/media/*/original` | `private, no-store` | `private, no-store` |
 | Public event API | `public, max-age=60` keyed by revision | `private, no-store` |
 | Admin API | `no-store` | `no-store` |
-| Hashed app assets | `public, immutable` | `public, immutable` |
+| Hashed app assets | `public, max-age=31536000, immutable` | `public, max-age=31536000, immutable` |
+
+Workers Static Assets can serve build outputs without invoking the middleware. `scripts/build/cacheAssets.mjs` writes exact hashed asset paths to `dist/client/_headers`. The early `public-requests.js` script and unversioned images remain revalidatable.
 
 Published service-card images use versioned `/service-media/*` URLs. The default Worker resolves the current D1 variant on every request and uses the dedicated `ServiceMediaCache` entrypoint for a five-minute public edge copy, falling back to R2 on cache failure. They are unrelated to gallery grants and never make the private R2 bucket directly public.
 

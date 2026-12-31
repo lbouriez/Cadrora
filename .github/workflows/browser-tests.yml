@@ -41,3 +41,12 @@ jobs:
             specs+=(selected-site-profile editorial-site-profile studio-site-profile)
           fi
           npx playwright test "${specs[@]}" --project=desktop-chromium --project=mobile-chromium --reporter=dot
+      - name: Check the compiled public documents, photo hints and asset headers
+        env:
+          CADRORA_E2E_BUILD: 'true'
+          CADRORA_HOSTNAME: ${{ matrix.profile == 'cadrora' && 'cadrora.com' || 'studio.example.org' }}
+          VITE_APP_NAME: ${{ matrix.profile == 'cadrora' && 'Cadrora' || 'Studio photo' }}
+          VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA'
+        run: |
+          npm run build
+          npx playwright test tests/e2e/home-preload-build.spec.ts --project=desktop-chromium --reporter=dot
