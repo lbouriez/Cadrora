@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -302,8 +301,10 @@ describe('admin import routes', () => {
     const database = variantDatabase();
     const put = vi.fn(async (_key: string, body: ReadableStream<Uint8Array>) => {
       expect(fixedLengthBodies.get(body)).toBe(media.length);
-      // Compare every byte natively instead of walking 1.7 million numeric properties.
-      expect(Buffer.compare(new Uint8Array(await new Response(body).arrayBuffer()), media)).toBe(0);
+      // Avoid a deep object comparison of 1.7 million numeric properties.
+      const received = new Uint8Array(await new Response(body).arrayBuffer());
+      expect(received.length).toBe(media.length);
+      expect(received.every((byte, index) => byte === media[index])).toBe(true);
       return { size: media.length } as unknown as R2Object;
     });
     const response = await authorizedApp().request('/api/v1/admin/photos/photo-1/variants/download', {
