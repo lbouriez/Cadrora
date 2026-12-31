@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { resolve } from 'node:path';
+import { loadSiteProfile } from '../../scripts/sites/loadProfile.mjs';
 
 test.skip(process.env.CADRORA_E2E_BUILD !== 'true', 'Requires the optimized build.');
-const atelier = process.env.CADRORA_SITE === 'atelier-giulia';
+const profile = loadSiteProfile(process.env.CADRORA_SITE || 'cadrora');
+const preloads = profile.homeImagePreload === 'full-width';
 
 test('versioned scripts and styles have a long cache lifetime even when served directly', async ({ request }) => {
   const html = await (await request.get('/fr/')).text();
@@ -21,33 +23,37 @@ test('versioned scripts and styles have a long cache lifetime even when served d
 });
 
 test('only the opted-in Home document carries a public settings snapshot and photo hint', async ({ request }) => {
-  for (const path of ['/', '/fr/', '/en/']) {
+  for (const path of ['/', '/fr', '/fr/', '/en', '/en/']) {
     const response = await request.get(path);
+    expect(response.status()).toBe(200);
     const html = await response.text();
-    expect(html.includes('data-home-photo-preload')).toBe(!atelier);
-    expect(html.includes('id="cadrora-initial-site"')).toBe(!atelier);
+    expect(html.includes('data-home-photo-preload')).toBe(preloads);
+    expect(html.includes('id="cadrora-initial-site"')).toBe(preloads);
   }
-  expect(await (await request.get('/fr/contact/')).text()).not.toContain('data-home-photo-preload');
+  const contact = await (await request.get('/fr/contact/')).text();
+  expect(contact).not.toContain('data-home-photo-preload');
+  expect(contact).not.toContain('id="cadrora-initial-site"');
 });
 
 for (const width of [320, 390, 768, 1440]) {
   for (const dpr of [1, 2]) {
-    test(`owner photo preload is reused at ${width}px DPR ${dpr}`, async ({ browser, baseURL }) => {
-      test.skip(atelier, 'Atelier has no editorial photo hint.');
+    test(`owner photo from ${preloads ? 'the preload' : 'the settings API'} is reused at ${width}px DPR ${dpr}`, async ({ browser, baseURL }) => {
+      test.skip(profile.startupPresentation === 'media', 'The immersive presentation uses a slideshow.');
       const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: dpr });
       const page = await context.newPage();
       const images: string[] = [];
       let bundleReleased = false;
       let photoBeforeBundle = false;
       try {
-        await page.route('**/fr/', async route => {
+        const settings = await (await context.request.get(`${baseURL}/api/v1/site`)).json() as Record<string, unknown>;
+        const snapshot = { ...settings, siteName: 'Published owner', homeHeroImageRevision: 7,
+          homeHeroImageMediumWidth: 960, homeHeroImageLargeWidth: 1280 };
+        // A synthetic server hint is meaningful only for an opted-in document.
+        // Studio uses its actual HTML and obtains the owner revision from the API.
+        if (preloads) await page.route('**/fr/', async route => {
           const response = await route.fetch();
           const template = (await response.text()).replace(/<link data-home-photo-preload[^>]*>/gu, '')
             .replace(/<script id="cadrora-initial-site"[^>]*>[\s\S]*?<\/script>/gu, '');
-          // A server-output fixture; unit tests cover D1 selection and failure behavior.
-          const settings = await (await context.request.get(`${baseURL}/api/v1/site`)).json() as Record<string, unknown>;
-          const snapshot = { ...settings, siteName: 'Published owner', homeHeroImageRevision: 7,
-            homeHeroImageMediumWidth: 960, homeHeroImageLargeWidth: 1280 };
           const hint = '<link data-home-photo-preload rel="preload" as="image" fetchpriority="high" imagesrcset="/service-media/home-hero/7/preview 320w, /service-media/home-hero/7/small 640w, /service-media/home-hero/7/medium 960w, /service-media/home-hero/7/large 1280w" imagesizes="(max-width: 54rem) 95vw, (min-width: 82rem) 840px, 62vw">';
           const json = JSON.stringify(snapshot).replaceAll('<', '\\u003c');
           await route.fulfill({ response, body: template.replace('</head>', () => `${hint}<script id="cadrora-initial-site" type="application/json">${json}</script></head>`) });
@@ -57,7 +63,7 @@ for (const width of [320, 390, 768, 1440]) {
           bundleReleased = true;
           await route.continue();
         });
-        await page.route('**/api/v1/site', route => route.abort());
+        await page.route('**/api/v1/site', route => preloads ? route.abort() : route.fulfill({ json: snapshot }));
         await page.route('**/service-media/home-hero/7/*', route => {
           images.push(route.request().url());
           if (!bundleReleased) photoBeforeBundle = true;
@@ -70,8 +76,9 @@ for (const width of [320, 390, 768, 1440]) {
         const photo = page.locator('.site-hero__art .progressive-photo__optimized');
         await expect(photo).toBeVisible();
         const selected = await photo.evaluate((image: HTMLImageElement) => image.currentSrc);
-        expect(photoBeforeBundle).toBe(true);
-        expect(images[0]).toBe(selected);
+        expect(photoBeforeBundle).toBe(preloads);
+        if (preloads) expect(images[0]).toBe(selected);
+        expect(selected).toContain('/service-media/home-hero/7/');
         expect(images.filter(url => url === selected)).toHaveLength(1);
         expect(defaults).toEqual([]);
         await expect(photo).toHaveAttribute('sizes', '(max-width: 54rem) 95vw, (min-width: 82rem) 840px, 62vw');

@@ -36,6 +36,8 @@ Le serveur de developpement ne contient pas le HTML localise genere apres le bui
 
 La préparation de D1 s’applique aussi à l’aperçu après compilation.
 
+La suite `home-preload-build.spec.ts` vérifie les cinq adresses de l’accueil et le profil compilé. Cadrora active le préchargement de la photo et fournit les réglages dans le document. Studio demande les réglages à l’API avant de choisir sa photo. Les deux parcours vérifient le choix de la variante du propriétaire à quatre largeurs et deux densités de pixels, sans charger l’image par défaut. Le diaporama d’Atelier Giulia suit son propre parcours.
+
 Sur Atelier Giulia, elle retarde separement le JavaScript et le CSS du slider, les parametres, la grande photo et la police. Des mesures a chaque frame verifient que la photo conserve le meme noeud DOM et que sa premiere apparition comprend le texte et les points de navigation. Elle couvre aussi les echecs de photos et de chargement du slider. Les seuls etats finaux et captures apres stabilisation ne suffisent pas a detecter un remontage du premier slide.
 
 ```powershell
