@@ -16,7 +16,7 @@ export function SessionStoryContent({ card, heading = 'h2', immediate = false, o
   const Heading = heading;
   return <>
     <div className="session-story__visual" {...(!preview && photoZoom ? { 'data-swiper-parallax-scale': '1.08' } : {})}>
-      <ServicePhoto card={card} className="session-story__photo" immediate={immediate}
+      <ServicePhoto card={card} className="session-story__photo" immediate={immediate} measureCover
         onVisualReady={onVisualReady} visualReadyAt="display" priority={priority} sizes={preview ? '320px' : '100vw'} {...(preview ? { framing: 'mobile' as const } : {})} />
     </div>
     <div className="session-story__shade" />

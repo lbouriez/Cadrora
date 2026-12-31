@@ -6,6 +6,7 @@ interface BrandPhotoProps {
   className?: string;
   immediate?: boolean;
   lazyPreview?: boolean;
+  measureCover?: boolean;
   fit?: 'cover' | 'contain';
   width?: number;
   height?: number;
@@ -17,7 +18,7 @@ interface BrandPhotoProps {
 }
 
 /** Build-time brand photos use the same preview and responsive display path as gallery media. */
-export function BrandPhoto({ alt, className, fit = 'cover', height, immediate = false, lazyPreview = false, onVisualReady, visualReadyAt = 'preview', priority = false, sizes, src, width }: BrandPhotoProps) {
+export function BrandPhoto({ alt, className, fit = 'cover', height, immediate = false, lazyPreview = false, measureCover = false, onVisualReady, visualReadyAt = 'preview', priority = false, sizes, src, width }: BrandPhotoProps) {
   const photo = dimensions[src as keyof typeof dimensions];
   const frame = className === undefined ? {} : { className };
   if (!photo) return <ProgressivePhoto alt={alt} {...frame} fit={fit}
@@ -29,5 +30,5 @@ export function BrandPhoto({ alt, className, fit = 'cover', height, immediate = 
     url: `/brand/responsive/${basename}-${width}.webp`, width,
   }));
   sources.push({ url: src, width: photo.width });
-  return <ProgressivePhoto alt={alt} {...frame} fit={fit} height={photo.height} immediate={immediate} lazyPreview={lazyPreview} onVisualReady={onVisualReady} visualReadyAt={visualReadyAt} priority={priority} sizes={sizes} sources={sources} width={photo.width} />;
+  return <ProgressivePhoto alt={alt} {...frame} fit={fit} measureCover={measureCover} height={photo.height} immediate={immediate} lazyPreview={lazyPreview} onVisualReady={onVisualReady} visualReadyAt={visualReadyAt} priority={priority} sizes={sizes} sources={sources} width={photo.width} />;
 }

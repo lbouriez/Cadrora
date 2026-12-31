@@ -6,8 +6,8 @@ import { BrandPhoto } from './BrandPhoto';
 import { defaultServiceImage } from './serviceCatalog';
 
 /** Shared service-card image selection for Home and Services. */
-export function ServicePhoto({ card, className, sizes, immediate = false, onVisualReady, visualReadyAt = 'preview', priority = false, framing }: {
-  card: ServiceCard; className: string; sizes: string; immediate?: boolean; priority?: boolean;
+export function ServicePhoto({ card, className, sizes, measureCover = false, immediate = false, onVisualReady, visualReadyAt = 'preview', priority = false, framing }: {
+  card: ServiceCard; className: string; sizes: string; measureCover?: boolean; immediate?: boolean; priority?: boolean;
   framing?: 'desktop' | 'mobile'; onVisualReady?: (() => void) | undefined;
   visualReadyAt?: 'preview' | 'display';
 }) {
@@ -21,6 +21,6 @@ export function ServicePhoto({ card, className, sizes, immediate = false, onVisu
     if (!first && !source) onVisualReady?.();
   }, [first, onVisualReady, source]);
   if (first) return <ProgressivePhoto alt="" className={photoClass} height={first.height} immediate={immediate}
-    lazyPreview onVisualReady={onVisualReady} visualReadyAt={visualReadyAt} priority={priority} sizes={sizes} sources={card.imageSources} width={first.width} />;
-  return source ? <BrandPhoto alt="" className={photoClass} immediate={immediate} onVisualReady={onVisualReady} visualReadyAt={visualReadyAt} priority={priority} sizes={sizes} src={source} /> : null;
+    lazyPreview measureCover={measureCover} onVisualReady={onVisualReady} visualReadyAt={visualReadyAt} priority={priority} sizes={sizes} sources={card.imageSources} width={first.width} />;
+  return source ? <BrandPhoto alt="" className={photoClass} measureCover={measureCover} immediate={immediate} onVisualReady={onVisualReady} visualReadyAt={visualReadyAt} priority={priority} sizes={sizes} src={source} /> : null;
 }

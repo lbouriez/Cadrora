@@ -8,6 +8,18 @@ import { ProgressivePhoto } from '../../../src/app/components/ProgressivePhoto';
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('ProgressivePhoto', () => {
+  it.each([[1, 1280], [2, 1536], [3, 1536]])('sizes the covered area of a portrait slide at %ix', (dpr, width) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(844);
+    vi.stubGlobal('devicePixelRatio', dpr);
+    const sources = [320, 640, 1280, 1536].map(value => ({ width: value, url: '/' + value + '.webp' }));
+    const { container } = render(<ProgressivePhoto alt="Session" priority measureCover
+      width={320} height={241} sizes="100vw" sources={sources} />);
+    const display = container.querySelector('img[srcset]');
+    expect(display).toHaveAttribute('sizes', '1121px');
+    expect(display).toHaveAttribute('src', '/' + width + '.webp');
+  });
+
   it('does not measure static images or one-variant photos', () => {
     const measured = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get');
     const resizeObserver = vi.fn();

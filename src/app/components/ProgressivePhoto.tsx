@@ -11,6 +11,8 @@ interface CommonPhotoProps {
   /** Keep the reserved frame without requesting images until their owner-managed sources resolve. */
   enabled?: boolean;
   fit?: 'cover' | 'contain';
+  /** Account for the cropped width of a full-bleed cover in a tall frame. */
+  measureCover?: boolean;
   immediate?: boolean;
   lazyPreview?: boolean;
   maxQuality?: 'preview' | 'medium' | 'full';
@@ -30,7 +32,7 @@ export type ProgressivePhotoProps = CommonPhotoProps & (
 );
 
 /** Select a display-sized source after the preview, or render one unblurred local/static source. */
-export function ProgressivePhoto({ alt, className, enabled = true, fit = 'cover', height, immediate = false, lazyPreview = false, maxQuality = 'full', onVisualReady, visualReadyAt = 'preview', priority = false, sizes, responsiveSizes, sources, src, width }: ProgressivePhotoProps) {
+export function ProgressivePhoto({ alt, className, enabled = true, fit = 'cover', height, immediate = false, lazyPreview = false, maxQuality = 'full', measureCover = false, onVisualReady, visualReadyAt = 'preview', priority = false, sizes, responsiveSizes, sources, src, width }: ProgressivePhotoProps) {
   const frame = useRef<HTMLSpanElement>(null);
   const previewFailed = useRef(false);
   const optimizedFailed = useRef(false);
@@ -63,7 +65,9 @@ export function ProgressivePhoto({ alt, className, enabled = true, fit = 'cover'
     if (!target) return;
     const measure = () => {
       // Let the browser account for DPR; sizes describes CSS pixels, not physical pixels.
-      setDisplayWidth(Math.ceil(target.clientWidth));
+      const coveredWidth = measureCover && fit === 'cover' && width && height
+        ? target.clientHeight * width / height : 0;
+      setDisplayWidth(Math.ceil(Math.max(target.clientWidth, coveredWidth)));
       setPixelRatio(window.devicePixelRatio || 1);
     };
     measure();
@@ -74,7 +78,7 @@ export function ProgressivePhoto({ alt, className, enabled = true, fit = 'cover'
     const observer = new ResizeObserver(measure);
     observer.observe(target);
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
-  }, [measureEnabled]);
+  }, [measureEnabled, measureCover, fit, height, width]);
 
   useEffect(() => {
     if (!observeNearby) return;
