@@ -263,7 +263,7 @@ function Invoke-SetupGitHubPublication {
         }
         Set-SetupStep 'github-publication' 'completed' "$($run.commit)|$($run.runId)"
         $release = "github|$($config.repository)|$($run.commit)|$($run.runId)|$($run.runAttempt)"
-        $proof = Get-SetupDeploymentProof $Cloud $Hostname $Instance
+        $proof = Get-SetupDeploymentProof $Cloud $Hostname $Instance $run
         if (-not $proof) { throw (Get-SetupText 'deploymentUnverified') }
         $previous = $script:SetupSession.State.publication
         $legacyRelease = "github|$($config.repository)|$($run.commit)|$($run.runId)"

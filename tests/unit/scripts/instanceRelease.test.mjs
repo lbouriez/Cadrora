@@ -1,0 +1,64 @@
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+
+const folders = [];
+afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }); });
+
+function publish(scenario) {
+  const root = mkdtempSync(join(tmpdir(), 'cadrora-cli-test-'));
+  folders.push(root);
+  for (const path of ['scripts/instances', 'scripts/config', 'scripts/release', 'scripts/models/manifest.json',
+    'scripts/sites', 'sites/studio', 'wrangler.jsonc']) cpSync(path, join(root, path), { recursive: true });
+  for (const path of ['dist/client', 'dist/cadrora', 'node_modules/wrangler/bin']) mkdirSync(join(root, path), { recursive: true });
+  const write = (path, value) => writeFileSync(join(root, path), value);
+  write('node_modules/wrangler/bin/wrangler.js', 'throw new Error("offline only")');
+  write('dist/client/index.html', '<html></html>');
+  write('dist/cadrora/index.js', 'export default {}');
+  const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
+  write('dist/cadrora/wrangler.json', JSON.stringify({ ...config, main: 'index.js', no_bundle: true,
+    assets: { ...config.assets, directory: '../client' } }));
+  const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: tmpdir(), TMP: tmpdir(),
+    GITHUB_ACTIONS: 'true', GITHUB_SHA: 'a'.repeat(40), GITHUB_OUTPUT: join(root, 'output'),
+    GITHUB_RUN_ID: '17', GITHUB_RUN_ATTEMPT: '2', GITHUB_STEP_SUMMARY: join(root, 'summary'),
+    CADRORA_INSTANCE: 'fixture', CADRORA_HOSTNAME: 'photos.example.org', CADRORA_SITE: 'studio',
+    CADRORA_FACE_SEARCH: String(scenario === 'download'), VITE_TURNSTILE_SITE_KEY: 'public', SCENARIO: scenario };
+  const run = (name, ...args) => spawnSync(process.execPath,
+    ['--import', new URL('../../../tests/fixtures/instances/offlineCloudflare.mjs', import.meta.url).href,
+      'scripts/instances/' + name + '.mjs', ...args], { cwd: root, encoding: 'utf8', env, timeout: 20_000 });
+  const preparation = run('artifact');
+  expect(preparation.status, preparation.stderr).toBe(0);
+  if (scenario === 'tamper') write('dist/client/index.html', 'changed after tests');
+  Object.assign(env, { CADRORA_VERIFIED_ARTIFACT: readFileSync(join(root, 'output'), 'utf8').trim().split('=')[1],
+    CLOUDFLARE_API_TOKEN: 'fixture-token', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
+    ADMIN_SECRET_HASH: 'hmac-sha256$fixture$salted', AUTH_PEPPER: 'p'.repeat(40), TURNSTILE_SECRET_KEY: 'private-key' });
+  const result = run('deploy', '--instance', env.CADRORA_INSTANCE, '--hostname', env.CADRORA_HOSTNAME, '--confirm');
+  expect(result.stdout + result.stderr).not.toMatch(/fixture-token|private-key|hmac-sha256|p{40}/u);
+  return { ...result, root, receipt: resolve(root, '.artifacts/instances/fixture/release.json') };
+}
+
+// The real Windows ACL subprocess is exercised by remoteSecrets.test.mjs.
+// This fixture forbids every external process, including Windows PowerShell.
+describe.skipIf(process.platform === 'win32')('isolated CLI and offline Cloudflare', () => {
+  it('deploys exactly the verified build once, then records the active release', () => {
+    const result = publish('ready');
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.match(/offline publish/gu)).toHaveLength(1);
+    expect(result.stdout).toContain('offline public-check');
+    expect(JSON.parse(readFileSync(result.receipt, 'utf8'))).toMatchObject({
+      instance: 'fixture', commit: 'a'.repeat(40), run: '17', attempt: '2', domainId: 'domain',
+    });
+    expect(readFileSync(join(result.root, 'summary'), 'utf8')).toContain('Worker version');
+  }, 40_000);
+  it.each(['download', 'tamper', 'stale', 'version'])('refuses %s and never reports success', (scenario) => {
+    const result = publish(scenario);
+    expect(result.status, result.stderr).toBe(2);
+    expect(existsSync(result.receipt)).toBe(false);
+    if (scenario === 'download' || scenario === 'tamper') expect(result.stdout).not.toMatch(/offline (write|d1-|publish)/u);
+    if (scenario === 'download') expect(result.stdout).toContain('offline download');
+    if (scenario === 'stale') expect(result.stderr).toContain('not serving');
+    if (scenario === 'version') expect(result.stdout).not.toContain('offline write records');
+  }, 40_000);
+});

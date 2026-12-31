@@ -13,7 +13,7 @@ export async function inspectInstance(target, auth, siteId, root) {
   assertSiteTarget(profile, target, false, listSiteProfiles(root));
   const host = await inspectHostname(auth, target.hostname, instanceResourceNames(target.instance).worker);
   if (!host.domainId) throw new Error('This hostname is not attached to the expected Worker.');
-  const resources = await inspectResources(auth, host, target);
+  const resources = await inspectResources(auth, host, { ...target, profile: siteId });
   const base = JSON.parse(await readFile(join(root, 'wrangler.jsonc'), 'utf8'));
   const config = instanceWranglerConfig(base, resources.names, resources.databaseId, target.hostname, '../../..', profile, {}, resources);
   const directory = join(root, '.artifacts', 'instances', target.instance);

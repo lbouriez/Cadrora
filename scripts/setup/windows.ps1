@@ -509,13 +509,33 @@ function Confirm-SetupDependencies {
 }
 
 function Get-SetupDeploymentProof {
-    param([hashtable]$Cloud, [string]$Hostname, [string]$Instance)
+    param([hashtable]$Cloud, [string]$Hostname, [string]$Instance, [hashtable]$Run = @{})
     $prefix = "accounts/$($Cloud.Account)/workers"
     $deployment = Invoke-SetupCloudflareRead "$prefix/scripts/cadrora-$Instance/deployments" $Cloud.Token
     if (-not $deployment.ok) { return '' }
     try {
         $latest = $deployment.result.deployments[0]
         if ($latest.id -cnotmatch '^[a-f0-9-]{36}$') { return '' }
+        if ($Run.ContainsKey('verifiedArtifact') -and $Run.verifiedArtifact) {
+            if ($latest.versions.Count -ne 1 -or $latest.versions[0].percentage -ne 100) { return '' }
+            $versionId = $latest.versions[0].version_id
+            if ($versionId -cnotmatch '^[a-f0-9-]{36}$') { return '' }
+            $version = Invoke-SetupCloudflareRead "$prefix/scripts/cadrora-$Instance/versions/$versionId" $Cloud.Token
+            if (-not $version.ok -or $version.result.id -ne $versionId) { return '' }
+            $annotations = $version.result.annotations
+            $message = '^Cadrora ' + [regex]::Escape($Instance + ' ' + $Run.commit) + ' [a-f0-9]{64} ' + [regex]::Escape("$($Run.runId).$($Run.runAttempt)") + '$'
+            if ($annotations.'workers/tag' -cnotmatch '^[a-f0-9]{32}$' -or $annotations.'workers/message' -cnotmatch $message) { return '' }
+        } elseif (-not $Run.Count -and $script:SetupSession) {
+            $receiptPath = Join-Path (Split-Path $script:SetupSession.Path) 'release.json'
+            if (Test-Path -LiteralPath $receiptPath) {
+                $receipt = Get-Content -LiteralPath $receiptPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($receipt.hostname -ne $Hostname -or $receipt.instance -ne $Instance) { return '' }
+                $prior = $script:SetupSession.State.publication
+                if ($receipt.deploymentId -ne $latest.id -and (-not $prior.ContainsKey('proof') -or -not $prior.proof)) { return '' }
+                if ($receipt.deploymentId -eq $latest.id -and ($latest.versions.Count -ne 1 -or
+                    $latest.versions[0].version_id -ne $receipt.versionId -or $latest.versions[0].percentage -ne 100)) { return '' }
+            }
+        }
         $domains = Invoke-SetupCloudflareRead "$prefix/domains?hostname=$Hostname&service=cadrora-$Instance" $Cloud.Token
         if (-not $domains.ok -or $domains.result -isnot [array]) { return '' }
         foreach ($domain in $domains.result) {

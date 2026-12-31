@@ -44,6 +44,7 @@ jobs:
       CADRORA_ENVIRONMENT: ${{ inputs.environment }}
       CADRORA_LEGACY_TARGET: ${{ inputs.legacy_profile != '' }}
       CADRORA_SEED_DEMO: 'false'
+      FEATURE_PUBLIC_MEDIA_CACHE: ${{ vars.FEATURE_PUBLIC_MEDIA_CACHE || 'true' }}
       VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
     steps:
       - uses: actions/checkout@v4
@@ -64,17 +65,22 @@ jobs:
         run: npm run build
         env:
           CADRORA_SITE: cadrora
+          CADRORA_HOSTNAME: cadrora.com
           CADRORA_SEED_DEMO: 'true'
           VITE_APP_NAME: Cadrora
       - name: Check the shared first frame
         run: npx playwright test tests/e2e/startup-build.spec.ts --reporter=dot
         env:
           CADRORA_SITE: cadrora
+          CADRORA_HOSTNAME: cadrora.com
           CADRORA_SEED_DEMO: 'true'
           CADRORA_E2E_BUILD: 'true'
           VITE_APP_NAME: Cadrora
       - name: Build the selected profile
-        run: npm run build
+        id: artifact
+        run: |
+          npm run build
+          node scripts/instances/artifact.mjs
       - name: Check the selected first frame
         run: npx playwright test tests/e2e/startup-build.spec.ts tests/e2e/selected-site-profile.spec.ts --reporter=dot
         env:
@@ -89,7 +95,7 @@ jobs:
       - name: Publish the selected site
         run: npm run deploy:instance -- --instance "$CADRORA_INSTANCE" --hostname "$CADRORA_HOSTNAME" --confirm
         env:
-          FEATURE_PUBLIC_MEDIA_CACHE: ${{ vars.FEATURE_PUBLIC_MEDIA_CACHE || 'true' }}
+          CADRORA_VERIFIED_ARTIFACT: ${{ steps.artifact.outputs.id }}
           CLOUDFLARE_ACCOUNT_ID: ${{ inputs.legacy_profile != '' && secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ADMIN_SECRET_HASH: ${{ secrets.ADMIN_SECRET_HASH }}

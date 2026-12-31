@@ -43,7 +43,7 @@ export async function checkInstallation({ target, environment = process.env, wor
   }
   const worker = instanceResourceNames(target.instance).worker;
   const host = await inspectHostname({ accountId, token, fetcher }, target.hostname, worker);
-  const plan = await inspectResources({ accountId, token, fetcher }, host, target, {
+  const plan = await inspectResources({ accountId, token, fetcher }, host, { ...target, profile: environment.CADRORA_SITE }, {
     manifest, hasCredentials, faceSearch: environment.CADRORA_FACE_SEARCH || undefined,
   });
   return { host, plan };

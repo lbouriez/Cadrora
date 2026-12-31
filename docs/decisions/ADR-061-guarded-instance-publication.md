@@ -80,3 +80,20 @@ in the Worker. Matching object inventories avoid repeat transfers. Changed
 metadata requires verifying the bytes again. A changed immutable object or
 a failed download stops publication. The showcase also prepares its demo
 models before D1 migration.
+
+## Verified output and live version
+
+The selected profile is built once per workflow. Prepare its public Worker
+settings before browser tests, digest both Vite output trees, and pass the
+release ID as a GitHub step output. The publication step rechecks the bytes
+and context, then uses the compiled module directly with Wrangler
+`no_bundle`. D1, R2 and Vectorize identifiers, resource fingerprints and
+secrets are supplied at publication. No generated Worker route is accepted.
+
+The ID covers the commit, profile, exact host, instance, face capability,
+run, attempt and artifact digest. Publish only this opaque ID in a static
+marker excluded from the tree digest to avoid circularity. Verify the marker
+separately before each publication. Compare its live HTTPS response and the
+single active Cloudflare version's tag and message, then retain a receipt.
+A local source archive without Git is identified by its artifact digest.
+This proves release consistency, not trustworthiness of the fork or code.

@@ -270,6 +270,16 @@ This ownership boundary matters for forks. Your account can create `toto.cadrora
 
 Generated private material is ignored below `.artifacts/instances/<instance>/`. Open `admin-credentials.env` in a trusted local editor and store `ADMIN_PASSWORD` in the customer's password manager. The temporary Turnstile deployment-secret file is removed even when deployment fails. The retained manifest and generated Wrangler file contain resource identifiers but no secret values.
 
+The selected release is built before the temporary Worker secrets are written.
+The local `artifact.json` identifies the checked Vite output. After publication,
+`release.json` links its SHA-256 digest to the instance, Git revision, Worker
+version, deployment and domain. A local archive without Git records a null
+revision, so keep the original archive with its checksum. GitHub requires the
+exact checked-out commit and includes a receipt in the workflow summary.
+Publication stops if the active Worker is split, carries a different version
+tag or serves an old release marker. Check the current deployment and DNS
+before authorizing another attempt.
+
 The command deploys an empty customer instance and deliberately does not seed the official Cadrora showcase. `CADRORA_SITE` selects a checked-in presentation profile; if omitted, the neutral `studio` profile is built. Its initial SQL seeds a neutral name, bilingual descriptions and footer copy on a fresh or uncustomized row. Select `CADRORA_SITE=atelier-giulia` for that pinned deployment or `CADRORA_SITE=cadrora` explicitly for a Cadrora-branded standalone site. A profile may pin its instance/hostname in `sites/<id>/profile.json`, which the provisioner checks before touching Cloudflare. The hostname is exact: deploying `alice.cadrora.com` does not create a wildcard route and does not alter `cadrora.com`.
 
 This is a local Wrangler provisioning/deployment flow, not a new Workers Builds Git integration. A later customer release is published by updating that fork or checkout and rerunning the same instance command. The optional Atelier Giulia workflow below invokes the same provisioner in GitHub Actions with its own protected secrets; the guided Windows installer configures the generic GitHub Actions pipeline for new customers.
