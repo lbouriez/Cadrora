@@ -1,6 +1,6 @@
 import { cloudflare } from '@cloudflare/vite-plugin';
 import react from '@vitejs/plugin-react';
-import { writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig, type ViteDevServer } from 'vite';
 import { serveGuides } from './scripts/build/guides.mjs';
@@ -15,9 +15,10 @@ export default defineConfig(async ({ command, isPreview }) => {
   const local = await previewProfile(process.env, isPreview);
   const { profile: site, metadata } = local;
   const siteId = site.id;
-  // A preview serves the original compiled identifier, even in another month.
-  const release = isPreview ? null : buildVersion();
-  const publicVersion = site.showFooterVersion ? release?.display ?? null : null;
+  // Preview serves the compiled identifier. Unversioned profiles can still
+  // build from a local source archive without a Git checkout.
+  const release = site.showFooterVersion && !isPreview ? buildVersion() : null;
+  const publicVersion = release?.display ?? null;
   if (showcaseDemo && site.allowShowcase !== true) throw new Error('This site profile does not allow the showcase demo.');
   if (command === 'serve' && !process.env.CADRORA_E2E_STATE) await prepareLocalProfile(local);
   return {
@@ -61,9 +62,12 @@ export default defineConfig(async ({ command, isPreview }) => {
       {
         name: 'cadrora-site-document',
         async writeBundle() {
-          if (this.environment.name !== 'client' || !release) return;
-          // Keep branch, revision and dates outside the published asset directory.
-          await writeFile('dist/build-info.json', JSON.stringify(release, null, 2) + '\n');
+          if (this.environment.name !== 'client') return;
+          // Vite cleans the client and Worker subdirectories only. Do not keep
+          // another profile's diagnostic metadata when switching profiles.
+          const path = 'dist/build-info.json';
+          if (release) await writeFile(path, JSON.stringify(release, null, 2) + '\n');
+          else await rm(path, { force: true });
         },
         transformIndexHtml: { order: 'pre', handler(html: string) {
           const icon = site.document.icon;

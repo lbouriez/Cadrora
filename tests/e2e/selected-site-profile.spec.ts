@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
 import { buildMetadata, loadSiteProfile } from '../../scripts/sites/loadProfile.mjs';
 import { assertNoHorizontalOverflow } from './fixtures';
 
@@ -88,6 +89,20 @@ for (const language of ['fr', 'en']) {
     await page.goto(`/${language}/contact/`);
     await expect(page.locator('.public-brand')).toContainText(profile.name);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const version = page.locator('.public-footer__version');
+    const generator = page.locator('meta[name="generator"]');
+    if (!profile.showFooterVersion) {
+      await expect(version).toHaveCount(0);
+      await expect(generator).toHaveCount(0);
+      if (process.env.CADRORA_E2E_BUILD === 'true') expect(existsSync('dist/build-info.json')).toBe(false);
+    } else if (process.env.CADRORA_E2E_BUILD === 'true') {
+      const info = JSON.parse(readFileSync('dist/build-info.json', 'utf8')) as { display: string; commitSha: string };
+      await expect(version).toBeVisible();
+      await expect(version).toHaveText('v' + info.display);
+      await expect(generator).toHaveAttribute('content', 'Cadrora ' + info.display);
+      expect(existsSync('dist/client/build-info.json')).toBe(false);
+      expect(await page.content()).not.toContain(info.commitSha);
+    }
     await assertNoHorizontalOverflow(page);
     await expect(page.locator('iframe')).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('contact.png'), fullPage: true });

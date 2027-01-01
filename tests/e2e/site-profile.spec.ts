@@ -125,6 +125,13 @@ test('Atelier Giulia inherits the shared site without demo journeys or invented 
   await assertNoHorizontalOverflow(page);
   expect(await signatureAlignment()).toBe(true);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  const footer = page.locator('.public-footer');
+  await expect(credit.locator('data')).toBeVisible();
+  expect(await footer.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  expect(await credit.locator('data').evaluate(el => el.getClientRects().length)).toBe(1);
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/about');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rencontrez Giulia');
   await expect(page.getByText('Derrière l’objectif')).toHaveCount(0);
@@ -475,6 +482,7 @@ test('even strong wheel or finger gestures settle on exactly one session', async
   await settledAt(2);
   await expect(footer).toBeVisible();
   await expect(footer).toBeInViewport();
+  await expect(footer.locator('.public-footer__credit data')).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
   if (testInfo.project.name === 'mobile-chromium') {
     await page.setViewportSize({ width: 390, height: 600 });

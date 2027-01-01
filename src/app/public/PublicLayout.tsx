@@ -123,7 +123,7 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
   const footerTagline = siteProfile.demo.enabled ? t('gallery.footerTagline')
     : settings.data?.siteCopy?.[language].footerTagline ?? t('gallery.footerTagline');
   const footerVersion = siteProfile.publicVersion ? <>
-    {'\u00a0'}<data className="public-footer__version" value={siteProfile.publicVersion}>
+    {' '}<data className="public-footer__version" value={siteProfile.publicVersion}>
       {t('gallery.footerVersion', { version: siteProfile.publicVersion })}
     </data>
   </> : null;

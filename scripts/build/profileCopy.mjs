@@ -28,7 +28,7 @@ export function requiredProfileKeys(site) {
     'contactAddress', 'contactEmail', 'contactPhone', 'contactCopyEmail', 'contactCopied', 'contactCopyFailed',
     'contactServiceArea', 'contactLoading', 'contactLoadFailed', 'backHome', 'contactExpectation1', 'contactExpectation2', 'contactExpectation3', 'contactExpectationEyebrow', 'contactExpectationTitle',
     'heroEyebrow', 'heroTitle', 'heroLead', 'heroArtCaption', 'heroImageAlt', 'services', 'about', 'portfolio', 'events',
-    'primaryNavigation', 'skipContent', 'openMenu', 'closeMenu', 'footerNavigation', 'footerCredit', 'themeDark', 'themeLight', 'privacy', 'installCadrora',
+    'primaryNavigation', 'skipContent', 'openMenu', 'closeMenu', 'footerNavigation', 'footerCredit', 'footerVersion', 'themeDark', 'themeLight', 'privacy', 'installCadrora',
     ...prefix('aboutPage', ['body', 'title', 'imageAlt']),
     ...prefix('portfolioPage', ['title', 'lead', 'emptyCollections', 'unavailable']),
     ...prefix('servicesPage', ['booking', 'bookingSite', 'closeDetails', 'contactAction', 'contactContext', 'descriptionLabel',

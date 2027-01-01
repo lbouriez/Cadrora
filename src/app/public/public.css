@@ -174,15 +174,19 @@
 }
 
 .public-footer__version {
-  font-size: min(0.75rem, 1em);
+  font-size: min(0.75rem, 0.92em);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  opacity: 0.91;
 }
 
-.public-footer__credit .public-footer__version {
-  opacity: 0.82;
+/* Let the tagline use the credit's existing touch height on compact screens.
+   With enlarged text the credit can move below it and wrap before the version. */
+.public-footer__signature:has(.public-footer__credit .public-footer__version) > p {
+  flex: 1 1 8rem;
+  max-width: max-content;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .public-footer__credit {
@@ -194,6 +198,10 @@
   text-decoration: none;
   white-space: nowrap;
   gap: var(--space-1);
+}
+
+.public-footer__credit:has(.public-footer__version) {
+  white-space: normal;
 }
 
 .public-footer__logo {
@@ -1741,6 +1749,10 @@
   .public-footer__signature {
     font-size: 0.6875rem;
     column-gap: var(--space-1);
+  }
+
+  .public-footer__signature:has(.public-footer__version) {
+    letter-spacing: -0.01em;
   }
 
   .public-footer__credit {
