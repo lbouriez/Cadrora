@@ -12,6 +12,7 @@ function optionalValue(value: string | undefined): string | null {
  */
 export const siteProfile = {
   id: activeSite.id,
+  publicVersion: __CADRORA_PUBLIC_VERSION__,
   siteName: optionalValue(import.meta.env.VITE_APP_NAME) ?? activeSite.name,
   seoOrigin: __CADRORA_BUILD_METADATA__?.origin ?? activeSite.seoOrigin,
   shareImageUrl: __CADRORA_BUILD_METADATA__.shareImage,

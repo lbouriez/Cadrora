@@ -8,6 +8,7 @@ export default defineConfig({
     'cloudflare:workers': resolve('tests', 'stubs', 'cloudflareWorkers.ts'),
   } },
   define: {
+    __CADRORA_PUBLIC_VERSION__: JSON.stringify('27.01.1-12250'),
     __CADRORA_SHOWCASE_DEMO__: false,
     __CADRORA_BUILD_METADATA__: JSON.stringify(buildMetadata(loadSiteProfile('cadrora'))),
     __CADRORA_SITE_ID__: JSON.stringify('cadrora'),

@@ -122,6 +122,11 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
     : settings.data?.siteCopy?.[language].description ?? siteProfile.siteDescription[language];
   const footerTagline = siteProfile.demo.enabled ? t('gallery.footerTagline')
     : settings.data?.siteCopy?.[language].footerTagline ?? t('gallery.footerTagline');
+  const footerVersion = siteProfile.publicVersion ? <>
+    {'\u00a0'}<data className="public-footer__version" value={siteProfile.publicVersion}>
+      {t('gallery.footerVersion', { version: siteProfile.publicVersion })}
+    </data>
+  </> : null;
   const galleryDirectoryEnabled = settings.data?.galleryDirectoryEnabled === true;
   const links = useStudioLinks(settings.data, settings.isPending);
   const reserveMasthead = editorial && marketingPath !== '/';
@@ -360,12 +365,12 @@ export function PublicLayout({ children, compactHeader = false, fullBleed = fals
       <footer className="public-footer" inert={immersiveHome && !immersiveFooterVisible}>
         <div className="public-footer__identity">
           <div className="public-footer__signature">
-            <p>© {siteName}{footerTagline ? ` · ${footerTagline}` : ''}</p>
+            <p>© {siteName}{siteProfile.demo.enabled ? footerVersion : null}{footerTagline ? ` · ${footerTagline}` : ''}</p>
             {!siteProfile.demo.enabled ? (
               <a className="public-footer__credit" href="https://cadrora.com/">
                 <span>{t('gallery.footerCredit')} </span>
                 <BrandPhoto alt="" className="public-footer__logo" fit="contain" sizes="20px" src={siteImages.credit} />
-                <span>Cadrora</span>
+                <span>Cadrora{footerVersion}</span>
               </a>
             ) : null}
           </div>

@@ -1,4 +1,4 @@
-import { expect, test, assertNoHorizontalOverflow, publicEvent, publicPhoto } from './fixtures';
+import { expect, test, assertNoHorizontalOverflow, expectFooterVersion, publicEvent, publicPhoto } from './fixtures';
 import { simulateMissingHomeSnapshot } from './homeDocument';
 
 test.skip(process.env.CADRORA_SITE === 'studio', 'Studio has its own owner-site checks.');
@@ -40,6 +40,8 @@ for (const language of ['fr', 'en'] as const) {
     const consent = page.getByRole('button', { name: /nécessaire seulement|necessary only/i });
     if (await consent.isVisible()) await consent.click();
     await assertNoHorizontalOverflow(page);
+    const version = await expectFooterVersion(page, atelier ? 'credit' : 'copyright');
+    if (!atelier) await expect(page.locator('.public-footer__signature > p')).toContainText('© Cadrora ' + version + ' ·');
     if (atelier) {
       await expect(page.locator('.session-story')).toBeVisible();
       // ADR-055 keeps Atelier's introduction in the page metadata, outside the slide.

@@ -46,7 +46,9 @@
     "test:volume": "node --experimental-strip-types tests/integration/volume.mjs",
     "test:studio": "node --experimental-strip-types tests/integration/delivery.mjs",
     "test:watch": "vitest",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "version:show": "node scripts/build/version.mjs",
+    "version:bump": "node scripts/build/version.mjs --bump-release"
   },
   "cloudflare": {
     "bindings": {

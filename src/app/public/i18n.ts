@@ -278,6 +278,7 @@ export const publicResources = {
       contactCalloutAction: 'Contact us',
       footerTagline: 'Photographs made to be remembered.',
       footerCredit: 'by',
+      footerVersion: 'v{{version}}',
       footerDemo: 'Product demonstration · No real client information',
       adminDemo: 'Admin demo',
       consent: {
@@ -734,6 +735,7 @@ export const publicResources = {
       contactCalloutAction: 'Nous contacter',
       footerTagline: 'Des photographies faites pour durer.',
       footerCredit: 'par',
+      footerVersion: 'v{{version}}',
       footerDemo: 'Démonstration du produit · Aucune donnée de vrai client',
       adminDemo: 'Démo admin',
       consent: {

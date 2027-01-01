@@ -3,6 +3,18 @@ import type { Page, Route } from '@playwright/test';
 
 export const NOW = '2026-09-20T16:00:00.000Z';
 
+export async function expectFooterVersion(page: Page, position: 'copyright' | 'credit') {
+  const footer = page.locator('.public-footer');
+  const version = footer.locator('data.public-footer__version');
+  await expect(version).toHaveCount(1);
+  await expect(version).toHaveAttribute('value', /^\d{2}\.(?:0[1-9]|1[0-2])\.[1-9]\d*-[1-9]\d*$/u);
+  const value = await version.getAttribute('value');
+  await expect(version).toHaveText('v' + value);
+  await expect(footer.locator(position === 'copyright' ? 'p .public-footer__version' : 'a.public-footer__credit .public-footer__version')).toHaveCount(1);
+  await expect(page.locator('meta[name="generator"]')).toHaveAttribute('content', 'Cadrora ' + value);
+  return 'v' + value;
+}
+
 /** Studio's accessible action identifies the session when several cards share a page. */
 export function sessionButtonName(language: 'fr' | 'en', title: string) {
   if (process.env.CADRORA_SITE === 'studio') {

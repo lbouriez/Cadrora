@@ -173,6 +173,18 @@
   margin: 0;
 }
 
+.public-footer__version {
+  font-size: min(0.75rem, 1em);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0.91;
+}
+
+.public-footer__credit .public-footer__version {
+  opacity: 0.82;
+}
+
 .public-footer__credit {
   display: inline-flex;
   min-height: var(--control-min-size);
