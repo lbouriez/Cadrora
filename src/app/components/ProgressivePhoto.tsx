@@ -20,7 +20,7 @@ interface CommonPhotoProps {
   maxQuality?: 'preview' | 'medium' | 'full';
   /** Notify a photo-backed hero after its first image decodes, or after every source fails. */
   onVisualReady?: (() => void) | undefined;
-  /** An immersive first frame can wait for the display-sized image instead of the preview. */
+  /** Keep the preview visible until the display image decodes, then report the first frame. */
   visualReadyAt?: 'preview' | 'display';
   priority?: boolean;
   sizes: string;
@@ -106,17 +106,8 @@ export function ProgressivePhoto({ alt, className, enabled = true, fit = 'cover'
     visualReported.current = true;
     onVisualReady?.();
   }, [onVisualReady]);
-  const reportDecoded = useCallback((image: HTMLImageElement, optimized = false) => {
-    if (!onVisualReady || visualReported.current) return;
-    const decoded = () => {
-      if (!optimized) previewDecoded.current = true;
-      if (visualReadyAt === 'preview' || optimized || sourceCount <= 1 || optimizedFailed.current) reportVisualReady();
-    };
-    if (typeof image.decode !== 'function') { decoded(); return; }
-    void image.decode().catch(() => undefined).then(decoded);
-  }, [onVisualReady, reportVisualReady, sourceCount, visualReadyAt]);
   const settleImage = useCallback((image: HTMLImageElement, optimized: boolean, failed = false) => {
-    if (failed) {
+    const fail = () => {
       if (optimized) {
         optimizedFailed.current = true;
         setOptimizedReady(false);
@@ -126,12 +117,30 @@ export function ProgressivePhoto({ alt, className, enabled = true, fit = 'cover'
         setPreviewReady(true);
         if (sourceCount <= 1 || optimizedFailed.current) reportVisualReady();
       }
-      return;
+    };
+    if (failed) { fail(); return; }
+    // "load" may precede the first paint by several frames. Hiding the
+    // preview immediately would briefly expose the empty viewer underneath.
+    const waitForDisplay = optimized && visualReadyAt === 'display';
+    if (optimized) {
+      optimizedFailed.current = false;
+      if (!waitForDisplay) setOptimizedReady(true);
+    } else {
+      previewFailed.current = false;
+      setPreviewReady(true);
     }
-    if (optimized) setOptimizedReady(true);
-    else setPreviewReady(true);
-    reportDecoded(image, optimized);
-  }, [reportDecoded, reportVisualReady, sourceCount]);
+    if (!waitForDisplay && (!onVisualReady || visualReported.current)) return;
+    const source = image.currentSrc;
+    const current = () => image.isConnected && image.currentSrc === source;
+    const decoded = () => {
+      if (!current() || (optimized ? optimizedFailed.current : previewFailed.current)) return;
+      if (waitForDisplay) setOptimizedReady(true);
+      if (!optimized) previewDecoded.current = true;
+      if (visualReadyAt === 'preview' || optimized || sourceCount <= 1 || optimizedFailed.current) reportVisualReady();
+    };
+    if (typeof image.decode !== 'function') { decoded(); return; }
+    void image.decode().then(decoded, () => { if (current()) fail(); });
+  }, [onVisualReady, reportVisualReady, sourceCount, visualReadyAt]);
 
   useEffect(() => {
     // A cached image may complete before its load handler runs. Settle the same

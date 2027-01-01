@@ -155,9 +155,29 @@ describe('ProgressivePhoto', () => {
     const display = container.querySelector('.progressive-photo__optimized') as HTMLImageElement;
     Object.defineProperty(display, 'decode', { value: () => decoding });
     fireEvent.load(display);
+    expect(container.firstElementChild).not.toHaveClass('progressive-photo--ready');
     expect(onVisualReady).not.toHaveBeenCalled();
     await act(() => { finishDecode(); return decoding; });
+    expect(container.firstElementChild).toHaveClass('progressive-photo--ready');
     expect(onVisualReady).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the viewer preview when a delayed display decode finishes after a load failure', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    const { container } = render(<ProgressivePhoto alt="Gallery" height={853} width={1280} immediate
+      visualReadyAt="display" sizes="100vw"
+      sources={[{ url: '/preview.webp', width: 320 }, { url: '/large.webp', width: 1280 }]} />);
+    fireEvent.load(screen.getByRole('img'));
+    const display = container.querySelector('.progressive-photo__optimized') as HTMLImageElement;
+    let finish = () => {};
+    const decoding = new Promise<void>(resolve => { finish = resolve; });
+    Object.defineProperty(display, 'decode', { value: () => decoding });
+    fireEvent.load(display);
+    expect(container.firstElementChild).not.toHaveClass('progressive-photo--ready');
+    fireEvent.error(display);
+    await act(() => { finish(); return decoding; });
+    expect(container.firstElementChild).not.toHaveClass('progressive-photo--ready');
+    expect(screen.getByRole('img')).toHaveAttribute('src', '/preview.webp');
   });
 
   it.each(['preview-first', 'display-fails-first'])('falls back to a decoded preview when the display image fails: %s', async (order) => {

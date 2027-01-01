@@ -161,6 +161,19 @@ for (const language of ['fr', 'en'] as const) {
 
 if (!atelier) {
   test('the 500-photo demo shows the published total while only four pages are loaded', async ({ page }) => {
+    await page.addInitScript(() => {
+      const firstFrame = () => {
+        const slide = document.querySelector('.photo-viewer__slide[aria-hidden=false]');
+        const frame = document.querySelector('.photo-viewer__viewport');
+        if (!slide || !frame?.clientWidth) {
+          requestAnimationFrame(firstFrame);
+          return;
+        }
+        const offset = slide.getBoundingClientRect().left - frame.getBoundingClientRect().left;
+        performance.mark(Math.abs(offset) < 1 ? 'viewer-start-aligned' : 'viewer-start-misaligned');
+      };
+      requestAnimationFrame(firstFrame);
+    });
     const gallery = { ...publicEvent, id: 'demo-parks', slug: 'parcs-500', retentionDays: null,
       faceSearchEnabled: false, nearbySearchEnabled: false, allowDownloads: false };
     const api = '**/api/v1/galleries/parcs-500';
@@ -195,6 +208,8 @@ if (!atelier) {
     }
     const viewer = page.getByRole('dialog');
     await expect(viewer).toHaveAccessibleName(/^Photo 121 (sur|of) 500$/u, { timeout: 15_000 });
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByType('mark')
+      .find(entry => entry.name.startsWith('viewer-start-'))?.name)).toBe('viewer-start-aligned');
     const progress = viewer.locator('.photo-viewer__progress');
     await expect(progress).toHaveAttribute('aria-valuenow', '121');
     await expect(progress).toHaveAttribute('aria-valuemax', '500');

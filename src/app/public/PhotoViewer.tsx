@@ -54,7 +54,11 @@ export function PhotoViewer<Photo extends ViewerPhoto>({ favoriteEnabled, retouc
   const activeThumbnail = useRef<HTMLButtonElement>(null);
   const previous = index > 0 ? photos[index - 1] : undefined;
   const next = index >= 0 ? photos[index + 1] : undefined;
-  const [carouselRef, carousel] = useEmblaCarousel({ align: 'center', loop: false });
+  // A deep link can open far from the only slides with images. Position the
+  // strip before Embla measures it, then let Embla own the transform. Keep the
+  // initial option stable so a swipe doesn't rebuild the carousel.
+  const [startIndex] = useState(() => Math.max(0, index));
+  const [carouselRef, carousel] = useEmblaCarousel({ align: 'center', loop: false, startIndex });
   const capturedAt = formatCapturedAt(photo.capturedAt ?? null, i18n.language, timezone);
   const aspectRatio = photo.width / photo.height;
 
@@ -88,7 +92,7 @@ export function PhotoViewer<Photo extends ViewerPhoto>({ favoriteEnabled, retouc
     return () => observer.disconnect();
   }, [index, photo.id]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!carousel) return undefined;
     const selectPhoto = () => {
       const selected = photos[carousel.selectedScrollSnap()];
@@ -114,13 +118,15 @@ export function PhotoViewer<Photo extends ViewerPhoto>({ favoriteEnabled, retouc
       title={label}>
       <div className="photo-viewer">
         <div className="photo-viewer__viewport" ref={carouselRef}>
-          <div className="photo-viewer__container">
+          <div className="photo-viewer__container" style={{ transform: `translate3d(${-100 * startIndex}%, 0, 0)` }}>
             {photos.map((candidate, candidateIndex) => {
               const selected = candidate.id === photo.id;
               const nearby = Math.abs(candidateIndex - index) <= 1;
               return (
                 <div aria-hidden={!selected} className="photo-viewer__slide" key={`${candidate.id}:${candidate.revision}`}>
-                  <ProgressivePhoto alt={selected ? candidate.filename : ''} className="photo-viewer__image" enabled={nearby} height={candidate.height} immediate={nearby} maxQuality={selected ? 'full' : 'medium'} sizes="100vw" sources={candidate.sources} width={candidate.width} />
+                  {nearby ? <ProgressivePhoto alt={selected ? candidate.filename : ''} className="photo-viewer__image"
+                    height={candidate.height} immediate maxQuality={selected ? 'full' : 'medium'} priority={selected}
+                    sizes="100vw" sources={candidate.sources} visualReadyAt="display" width={candidate.width} /> : null}
                 </div>
               );
             })}

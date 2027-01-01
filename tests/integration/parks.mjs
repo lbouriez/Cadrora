@@ -85,7 +85,15 @@ async function exercise(site, width, height, language) {
     assert.equal(await bar.getAttribute('aria-valuemax'), '500');
     assert.ok(Math.abs(await bar.locator('span').evaluate(span => parseFloat(span.style.width)) - number / 5) < 0.01);
     await page.waitForURL(url => url.pathname.includes('/photo/park-' + String(number).padStart(3, '0') + '-'));
-    await page.locator('.photo-viewer__slide[aria-hidden=false] .progressive-photo--ready').waitFor();
+    await page.waitForFunction(n => {
+      const slide = document.querySelector('.photo-viewer__slide[aria-hidden=false]');
+      const frame = document.querySelector('.photo-viewer__viewport');
+      const image = slide?.querySelector('.progressive-photo--ready .progressive-photo__optimized');
+      return frame && image?.naturalWidth && image.currentSrc.includes('/park-' + String(n).padStart(3, '0') + '-')
+        && getComputedStyle(image).opacity === '1'
+        && Math.abs(slide.getBoundingClientRect().left - frame.getBoundingClientRect().left) < 1;
+    }, number);
+    await page.locator('.photo-viewer__slide[aria-hidden=false] .progressive-photo__optimized').evaluate(image => image.decode());
     if (width >= 1024) {
       await page.waitForFunction(() => {
         const active = document.querySelector('.photo-viewer__rail [aria-current=true]');
