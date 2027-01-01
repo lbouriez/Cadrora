@@ -66,8 +66,10 @@
 .gallery-stats table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .gallery-stats caption { padding: var(--space-2); text-align: start; }
 .gallery-stats :is(td,th) { padding: var(--space-2); white-space: nowrap; text-align: end; border-bottom: 1px solid var(--color-border); }
-.gallery-stats th:first-child { text-align: start; }
-.gallery-stats thead { position: sticky; top: 0; background: var(--color-surface-raised); }
+/* Keep each UTC date visible as narrower screens scroll to the file totals. */
+.gallery-stats th:first-child { position: sticky; left: 0; text-align: start; background: var(--color-surface); }
+.gallery-stats thead th:first-child { background: var(--color-surface-raised); }
+.gallery-stats thead { position: sticky; top: 0; z-index: 1; background: var(--color-surface-raised); }
 @media (max-width: 58rem) {
   .gallery-stats { grid-template-columns: minmax(0,1fr); }
   .gallery-stats .admin-card { padding: var(--space-4); }

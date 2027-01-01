@@ -188,7 +188,9 @@ export function GalleryPage() {
     }
     retouch.mutate({ photo, selected: !photo.selectedForRetouch });
   };
-  const { fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = photos;
+  const { fetchNextPage, hasNextPage, isFetching } = photos;
+  // A failed refresh of the loaded pages also leaves the next cursor untrusted.
+  const pageError = photos.isFetchNextPageError || (photos.isRefetchError && hasNextPage);
   const unlock = useMutation({
     mutationFn: async () => {
       const token = turnstile.current
@@ -240,7 +242,8 @@ export function GalleryPage() {
     return searchResults.nearbyPhotoIds.filter((id) => !matched.has(id));
   }, [event.data?.nearbySearchEnabled, faceSearchActive, matchedPhotoIds, searchResults.nearbyPhotoIds]);
   const foundPhotoIds = useMemo(() => [...matchedPhotoIds, ...nearbyPhotoIds], [matchedPhotoIds, nearbyPhotoIds]);
-  const matchesView = searchParams.get('view') === 'matches' && foundPhotoIds.length > 0;
+  const matchesView = searchParams.get('view') === 'matches' && foundPhotoIds.length > 0
+    && (!photoId || foundPhotoIds.includes(photoId));
   const photosById = useMemo(() => new Map(allPhotos.map((photo) => [photo.id, photo])), [allPhotos]);
   const matchedPhotos = useMemo(() => matchedPhotoIds.flatMap((id) => {
     const photo = photosById.get(id);
@@ -250,20 +253,18 @@ export function GalleryPage() {
     const photo = photosById.get(id);
     return photo ? [photo] : [];
   }), [nearbyPhotoIds, photosById]);
-  const visiblePhotos = useMemo(() => {
-    if (!matchesView) return allPhotos;
-    const byId = new Map(allPhotos.map((photo) => [photo.id, photo]));
-    return foundPhotoIds.flatMap((id) => {
-      const photo = byId.get(id);
-      return photo ? [photo] : [];
-    });
-  }, [allPhotos, foundPhotoIds, matchesView]);
+  const visiblePhotos = useMemo(() => matchesView ? [...matchedPhotos, ...nearbyPhotos] : allPhotos,
+    [allPhotos, matchedPhotos, matchesView, nearbyPhotos]);
+  const published = photos.data?.pages[0]?.totalPublished;
+  const galleryTotal = !hasNextPage ? allPhotos.length
+    : published !== undefined && published > allPhotos.length ? published : null;
+  const pendingMatches = matchesView && hasNextPage && visiblePhotos.length < foundPhotoIds.length;
   const returnToFind = searchParams.get('return') === 'find';
   const viewerSearch = new URLSearchParams();
   if (matchesView) viewerSearch.set('view', 'matches');
   if (returnToFind) viewerSearch.set('return', 'find');
   const viewerQuery = viewerSearch.size > 0 ? `?${viewerSearch.toString()}` : '';
-  const selected = photoId ? allPhotos.find((photo) => photo.id === photoId) : undefined;
+  const selected = photoId ? photosById.get(photoId) : undefined;
   const selectedPhotos = useMemo(() => allPhotos.filter((photo) => selectedIds.has(photo.id) && photo.downloadUrl), [allPhotos, selectedIds]);
   const downloadablePhotos = useMemo(() => visiblePhotos.filter((photo) => photo.downloadUrl), [visiblePhotos]);
   const supportsFolder = supportsSeparatePhotoDownloads();
@@ -400,16 +401,22 @@ export function GalleryPage() {
     </form>
   );
 
+  // A failed automatic page stays paused until an explicit retry. A cursor
+  // from an older gallery revision must be replaced by rereading page one.
+  const loadMore = () => {
+    if (isFetching) return;
+    if (photos.isRefetchError || (photos.error instanceof GalleryApiError && photos.error.status === 409)) {
+      void event.refetch({ cancelRefetch: false });
+      void photos.refetch({ cancelRefetch: false });
+      return;
+    }
+    void fetchNextPage({ cancelRefetch: false });
+  };
+  const needsViewerPage = Boolean(photoId) && (!selected || (!matchesView && allPhotos.slice(-3).includes(selected)));
+  const canLoadPage = hasNextPage && !isFetching && !photos.isError && !event.isError;
   useEffect(() => {
-    const selectedIsLast = selected?.id === allPhotos.at(-1)?.id;
-    if (!photoId || (!selectedIsLast && selected) || !hasNextPage || isFetchingNextPage) return;
-    void fetchNextPage();
-  }, [allPhotos, fetchNextPage, hasNextPage, isFetchingNextPage, photoId, selected]);
-
-  useEffect(() => {
-    if (!matchesView || visiblePhotos.length >= foundPhotoIds.length || !hasNextPage || isFetchingNextPage) return;
-    void fetchNextPage();
-  }, [fetchNextPage, foundPhotoIds.length, hasNextPage, isFetchingNextPage, matchesView, visiblePhotos.length]);
+    if (canLoadPage && (needsViewerPage || pendingMatches)) void fetchNextPage({ cancelRefetch: false });
+  }, [canLoadPage, fetchNextPage, needsViewerPage, pendingMatches, photos.data]);
 
   const lockedCopy = lockedPreview ? galleryText(lockedPreview, i18n.language) : null;
   const eventCopy = event.data ? galleryText(event.data, i18n.language) : null;
@@ -418,7 +425,7 @@ export function GalleryPage() {
   const now = useDeadlineClock([deadline]);
   if (deadline !== null && now >= deadline) return <PublicLayout><p role="alert">{t('gallery.unavailable')}</p></PublicLayout>;
   if (event.isPending) return <PublicLayout wide><Spinner label={t('gallery.loading')} /></PublicLayout>;
-  if (accessRequired && !event.data) return <PublicLayout wide>
+  if (accessRequired) return <PublicLayout wide>
     {lockedPreview ? <header className="gallery-heading">
       <BackLink to={backDestination}>{backLabel}</BackLink>
       <div className="gallery-heading__hero gallery-heading__hero--compact">
@@ -432,7 +439,15 @@ export function GalleryPage() {
     </header> : null}
     {unlockForm}
   </PublicLayout>;
-  if (event.isError || !event.data) return <PublicLayout><p role="alert">{t('gallery.unavailable')}</p></PublicLayout>;
+  if (event.isError || !event.data || (photos.error instanceof GalleryApiError && [403, 404].includes(photos.error.status))) return <PublicLayout><p role="alert">{t('gallery.unavailable')}</p></PublicLayout>;
+  // A direct link may span several pages. Avoid mounting cards, loading
+  // their previews and reflowing the grid for each intermediate response.
+  if (photoId && !selected && !photos.isError && (photos.isPending || hasNextPage)) {
+    return <PublicLayout wide>
+      <BackLink to={`/e/${event.data.slug}`}>{t('gallery.browsePhotos')}</BackLink>
+      <Spinner label={t('gallery.loading')} />
+    </PublicLayout>;
+  }
 
   return (
     <PublicLayout wide>
@@ -476,18 +491,14 @@ export function GalleryPage() {
         ) : null}
       </header>
 
-      {boardEnabled && !accessRequired && !photos.isError ? (
+      {boardEnabled && !photos.isError ? (
         <GuestSelection key={event.data.id} galleryId={event.data.id} controls={controls} />
       ) : null}
       {favorite.isError ? <p role="alert">{t('gallery.favorite.error')}</p> : null}
       {retouch.isError ? <p role="alert">{t('gallery.retouch.error')}</p> : null}
 
-      {accessRequired ? (
-        unlockForm
-      ) : null}
-
       {photos.isPending ? <Spinner label={t('gallery.loading')} /> : null}
-      {!accessRequired && photos.isError ? <p role="alert">{t('gallery.unavailable')}</p> : null}
+      {photos.isError && !pageError ? <p role="alert">{t('gallery.unavailable')}</p> : null}
       {photos.isSuccess && allPhotos.length === 0 ? <p>{t('gallery.empty')}</p> : null}
       {selectionMode && event.data.allowDownloads ? (
         <section aria-label={t('gallery.downloadSelection.label')} className="gallery-download-selection" ref={selectionToolbar}>
@@ -547,11 +558,11 @@ export function GalleryPage() {
           ) : null}
         </>
       ) : <GalleryPhotoGrid {...gridFavorites} downloadHelpId={downloadHelpId} onToggleSelection={toggleSelection} onUnavailablePhoto={() => setShowDownloadHelp(true)} photos={allPhotos} selectedIds={selectedIds} selectionMode={selectionMode} slug={event.data.slug} viewerQuery={viewerQuery} />}
-      {matchesView && photos.hasNextPage && visiblePhotos.length < foundPhotoIds.length ? <Spinner label={t('gallery.photoFilter.loading')} /> : null}
-      {parksDemo && photos.isSuccess ? <p className="gallery-park-count">{t('gallery.demo.parksCount', { shown: allPhotos.length })}</p> : null}
-      {!matchesView ? <InfiniteLoadMore error={isFetchNextPageError} hasMore={Boolean(photos.hasNextPage)}
-        loadLabel={t('gallery.loadMore')} loading={photos.isFetchingNextPage} loadingLabel={t('gallery.loading')}
-        onLoadMore={() => void photos.fetchNextPage()} /> : null}
+      {pendingMatches && !photos.isError ? <Spinner label={t('gallery.photoFilter.loading')} /> : null}
+      {parksDemo && photos.isSuccess && galleryTotal !== null ? <p className="gallery-park-count">{t('gallery.demo.parksCount', { shown: allPhotos.length, total: galleryTotal })}</p> : null}
+      {!selected && (!matchesView || pageError) ? <InfiniteLoadMore error={pageError} hasMore={Boolean(photos.hasNextPage)}
+        errorLabel={t('gallery.partialLoad')} loadLabel={t('gallery.loadMore')} loading={isFetching} loadingLabel={t('gallery.loading')}
+        onLoadMore={loadMore} /> : null}
       {matchesView && !photos.hasNextPage && visiblePhotos.length === 0 ? <p>{t('gallery.photoFilter.empty')}</p> : null}
       </section>
       {photoId && !selected && !photos.hasNextPage && !photos.isPending ? <p role="alert">{t('gallery.unavailable')}</p> : null}
@@ -562,7 +573,11 @@ export function GalleryPage() {
           }}
           onSelect={(photo) => { void navigate(`/e/${event.data.slug}/photo/${photo.id}${viewerQuery}`); }}
           photo={selected}
-          photos={matchesView ? visiblePhotos : allPhotos}
+          photos={visiblePhotos}
+          total={matchesView ? pendingMatches ? foundPhotoIds.length : visiblePhotos.length : galleryTotal}
+          position={pendingMatches ? foundPhotoIds.indexOf(selected.id) + 1 : undefined}
+          onRailEnd={canLoadPage && !matchesView ? loadMore : undefined}
+          onRetryPage={pageError && !isFetching ? loadMore : undefined}
           favoriteEnabled
           retouchEnabled={retouchEnabled}
           favoritePending={favorite.isPending}

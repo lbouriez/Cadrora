@@ -251,7 +251,7 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
         />
       ) : null}
       {!replacementPhotoId && !recoveryMode && localJournal && !active && !canResume
-        ? <LightroomImport gallery={galleryTitle} key={eventId} onFiles={start} /> : null}
+        ? <LightroomImport gallery={galleryTitle} keepOriginals={keepOriginals} key={eventId} onFiles={start} /> : null}
       {snapshot.state !== 'idle' ? (
         <div className="admin-import__progress">
           <ProgressBar label={t('adminImport.progress')} max={snapshot.totalPhotos} value={snapshot.completedPhotos} valueText={progressText} />

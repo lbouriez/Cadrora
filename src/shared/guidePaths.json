@@ -1,6 +1,7 @@
 {
   "setup": { "fr": "/fr/guides/installation/", "en": "/en/guides/setup/" },
   "delivery": { "fr": "/fr/guides/livraison-privee/", "en": "/en/guides/private-delivery/" },
+  "lightroom": { "fr": "/fr/guides/lightroom/", "en": "/en/guides/lightroom/" },
   "hosting": "/guides/hosting/",
   "advanced": "/en/guides/deployment/",
   "license": "/en/guides/license/"

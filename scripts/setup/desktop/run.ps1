@@ -13,17 +13,6 @@ try {
     $result = 'stopped'
 } catch {
     $result = 'error'
-    # Display only failures produced by the installer's translated messages.
-    $message = $_.Exception.Message
-    $known = $false
-    $github = Get-Content -LiteralPath (Join-Path $Root ('scripts/setup/messages.github.' + $Options.Language + '.json')) -Raw -Encoding UTF8 | ConvertFrom-Json
-    foreach ($catalog in @($script:SetupText, $github)) {
-        foreach ($entry in $catalog.PSObject.Properties) {
-            $prefix = ([string]$entry.Value -split '\{[0-9]+\}')[0]
-            if ($prefix.Length -gt 8 -and $message.StartsWith($prefix)) { $known = $true; break }
-        }
-    }
-    if ($known) { Send-SetupCard $message 'Yellow' }
-    else { Send-SetupCard $Labels.fallback 'Yellow' }
+    Send-SetupCard (Get-SetupFailureMessage $_.Exception) 'Yellow'
 }
 $Events.Add(@{ Kind = 'Finish'; Result = $result })

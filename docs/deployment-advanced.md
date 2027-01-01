@@ -14,6 +14,29 @@ They stop if an older Worker may still depend on the column removed in
 or inconsistent history also needs review. A newly provisioned instance
 without a previous Worker can apply every migration in order.
 
+<a id="windows-console"></a>
+## Windows command line (optional)
+
+For the graphical wizard, open **Install Cadrora.cmd** in your cloned fork. The launcher starts the Windows interface and runs the setup engine in the background. There is no second step in a terminal.
+
+For a console-only installation, review [the script](../setup.ps1) and run **one** of these commands in your cloned fork. Both use the same engine, permissions and saved installation files as the graphical wizard.
+
+**Français** · Pour utiliser uniquement la console, ouvrez PowerShell dans le dossier cloné et lancez la commande en français.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Language fr
+```
+
+**English** · Run the English command in PowerShell from the cloned folder.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Language en
+```
+
+At the publication prompt, enter the exact hostname to publish or press Enter on an empty line to save and pause. For offline sample screens use `-Preview`. For a prerequisite check use `-Diagnose`. The optional `-FaceSearch` switch provisions portrait resources for a new installation. Read the [privacy requirements](face-search.md) first. **`-PublishFromPC` publishes live from this PC.** See the [Windows reference](guided-windows-setup.md) for recovery and advanced options.
+
+À la confirmation, saisissez le nom d’hôte exact pour publier ou appuyez sur Entrée sans rien saisir pour enregistrer et suspendre. `-Preview` affiche des écrans fictifs hors ligne. `-Diagnose` vérifie les prérequis. L’option `-FaceSearch` ajoute les ressources de recherche par portrait à une nouvelle installation. [Lisez les précautions](livraison-privee.md#donnees) au préalable. **`-PublishFromPC` publie réellement sur Cloudflare depuis ce PC.**
+
 ## Before you start
 
 Have these ready:

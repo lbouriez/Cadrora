@@ -8,7 +8,7 @@ The French setup and delivery documents existed in the checkout while their link
 
 ## Decision
 
-Build seven static reading pages from the same checkout as the product sections. A fixed list associates the two beginner guides, two first-delivery guides, advanced setup, hosting costs and licence with their published paths. The navigation and the product links share these paths. Guide-to-guide links, including fragments, stay on the same origin. Links to project files outside this set and to providers remain external. Profiles with no product sections, including Studio and Atelier Giulia, receive no guide bundle.
+Build nine static reading pages from the same checkout as the product sections. A fixed list associates the two beginner guides, two first-delivery guides, two Lightroom Classic beta guides, advanced setup, hosting costs and licence with their published paths. The navigation and the product links share these paths. Guide-to-guide links, including fragments, stay on the same origin. Links to project files outside this set and to providers remain external. Profiles with no product sections, including Studio and Atelier Giulia, receive no guide bundle.
 
 Use `marked` 18.4.5 as an exact development dependency. Its GitHub-flavoured Markdown support preserves lists, tables, links and code examples without maintaining a second copy of the guides in HTML. It has no transitive dependencies in this lockfile. It runs in the build and in the development server only. No parser, extra request handler or JavaScript bundle is shipped to the Worker or the reading pages.
 

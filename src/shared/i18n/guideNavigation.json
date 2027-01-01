@@ -4,7 +4,8 @@
     "skip": "Lire le guide",
     "title": "Guides de Cadrora",
     "setup": "Installation",
-    "delivery": "Première livraison",
+    "delivery": "Livraison",
+    "lightroom": "Lightroom (bêta)",
     "top": "Haut de page"
   },
   "en": {
@@ -13,6 +14,7 @@
     "title": "Cadrora guides",
     "setup": "Setup",
     "delivery": "First delivery",
+    "lightroom": "Lightroom (beta)",
     "top": "Back to top"
   }
 }

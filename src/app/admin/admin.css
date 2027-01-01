@@ -851,5 +851,6 @@
   padding-block: var(--space-3);
   overflow-wrap: anywhere;
 }
-.admin-import__lightroom summary { cursor: pointer; color: var(--color-primary); font-weight: 700; }
+.admin-import__lightroom .button { white-space: normal; max-inline-size: 100%; }
+.admin-import__lightroom summary { min-block-size: 44px; align-content: center; cursor: pointer; color: var(--color-primary); font-weight: 700; }
 .admin-import__lightroom p { margin: var(--space-3) 0; line-height: 1.55; }

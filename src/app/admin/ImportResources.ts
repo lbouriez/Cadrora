@@ -4,9 +4,11 @@ export const adminImportResources = {
     translation: {
       adminImport: {
         lightroom: {
-          title: 'Import from Lightroom Classic',
-          how: 'Unzip the plug-in and add Cadrora.lrplugin in Plug-in Manager. Select originals in the Library and run “Prepare JPEGs for Cadrora” from Plug-in Extras. Choose the resulting folder here. Check the count before sending.',
-          plugin: 'Download plug-in (.zip)', choose: 'Choose Lightroom folder', busy: 'Preparing…',
+          title: 'Import from Lightroom Classic (BETA)',
+          how: 'Unzip the archive and add Cadrora.lrplugin in File → Plug-in Manager. Test with a few originals with distinct names, excluding videos and virtual copies. In Library → Plug-in Extras, choose “Prepare JPEGs for Cadrora (BETA)”. Select the new folder here. Publish separately after import.',
+          fallback: 'This browser cannot select folders. Add just the exported JPEGs above after checking the count.',
+          originals: 'This gallery offers original files. Visitors can download the exported JPEGs with any remaining metadata. Your RAW files stay on this device.',
+          plugin: 'Download BETA plug-in (.zip)', choose: 'Choose Lightroom folder', busy: 'Preparing…',
           folderError: 'Choose the exact folder created by the plug-in with Cadrora.txt and all JPEGs. If your browser cannot select a folder, add the JPEGs above.',
           pluginError: 'The plug-in could not be downloaded. Try again.',
           confirm: 'Send {{count}} JPEGs from “{{folder}}” to “{{gallery}}”? The receipt stays on this device.',
@@ -105,9 +107,11 @@ export const adminImportResources = {
     translation: {
       adminImport: {
         lightroom: {
-          title: 'Importer depuis Lightroom Classic',
-          how: 'Décompressez le module et ajoutez Cadrora.lrplugin dans le gestionnaire de modules externes. Dans Bibliothèque, sélectionnez les originaux et lancez « Préparer des JPEG pour Cadrora » dans les modules externes. Choisissez ici le dossier obtenu et vérifiez le nombre de photos.',
-          plugin: 'Télécharger le module (.zip)', choose: 'Choisir le dossier Lightroom', busy: 'Préparation…',
+          title: 'Importer depuis Lightroom Classic (BÊTA)',
+          how: 'Décompressez le ZIP et ajoutez Cadrora.lrplugin dans Fichier → Gestionnaire de modules externes. Testez avec quelques originaux aux noms distincts, sans vidéo ni copie virtuelle. Dans Bibliothèque → Module externe - Extras, lancez « Préparer des JPEG pour Cadrora (BÊTA) ». Choisissez ici le nouveau dossier. Publiez séparément après l’import.',
+          fallback: 'Ce navigateur ne permet pas de sélectionner un dossier. Vérifiez le nombre de photos puis ajoutez uniquement les JPEG exportés ci-dessus.',
+          originals: 'Cette galerie propose les originaux. Les visiteurs pourront télécharger les JPEG exportés avec leurs éventuelles métadonnées. Vos RAW restent sur cet appareil.',
+          plugin: 'Télécharger le module BÊTA (.zip)', choose: 'Choisir le dossier Lightroom', busy: 'Préparation…',
           folderError: 'Choisissez le dossier créé par le module avec Cadrora.txt et tous les JPEG. Si la sélection de dossier est indisponible, ajoutez les JPEG ci-dessus.',
           pluginError: 'Téléchargement du module impossible. Réessayez.',
           confirm: 'Envoyer les {{count}} JPEG du dossier « {{folder}} » vers « {{gallery}} » ? La liste restera sur cet appareil.',

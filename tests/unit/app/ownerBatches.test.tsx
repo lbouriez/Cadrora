@@ -94,7 +94,8 @@ it('releases the old archive without aborting the new one, and honours manual ca
   await screen.findByText('photo-95.jpg');
   fireEvent.click(more);
   await screen.findByText('photo-100.jpg');
-  const batch = (first: number, last: number) => screen.getByText(i18n.t('admin.favorites.saveZip', { first, last }));
+  const batch = (first: number, last: number) => screen.getByText(i18n.t('admin.favorites.saveZip', { first, last, count: last - first + 1 }));
+  expect(batch(101, 101)).toHaveTextContent(/photo 101$/u);
   fireEvent.click(batch(1, 100));
   release[0]!();
   expect(await screen.findByText(i18n.t('admin.favorites.downloadZip'))).toHaveAttribute('download', 'test-photos-1-100.zip');

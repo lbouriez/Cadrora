@@ -1,40 +1,37 @@
 import { SlugSchema } from '../../shared/schemas/primitives';
-import { getFavoritePhotos } from '../admin/adminEventsApi';
+import {
+  LIGHTROOM_BYTES, LIGHTROOM_COUNT, LightroomFilenameSchema, LightroomSnapshotSchema, lightroomHeader,
+} from '../../shared/schemas/lightroom';
+import { apiFetch } from '../apiFetch';
 
 export type LightroomKind = 'favorites' | 'retouch' | `v${number}`;
 type FileName = { filename: string };
-const maxCount = 10_000;
 
 /** Private, data-only manifest. Never export notes, credentials, URLs or paths. */
 export function lightroomManifest(slug: string, kind: LightroomKind, photos: readonly FileName[], language: string) {
   const names = photos.map(photo => photo.filename);
   if (!SlugSchema.safeParse(slug).success || !/^(favorites|retouch|v[1-9]\d*)$/u.test(kind)
-      || !names.length || names.length > maxCount || names.some(name =>
-        !name.length || name.length > 512 || /^\.{1,2}$/u.test(name) || /[\p{Cc}/\\]/u.test(name))) {
+      || !names.length || names.length > LIGHTROOM_COUNT || names.some(name => !LightroomFilenameSchema.safeParse(name).success)) {
     throw new Error('Invalid Lightroom selection');
   }
-  const header = ['CADRORA/1', language.startsWith('fr') ? 'fr' : 'en', slug, kind, names.length].join('\t');
-  const file = [header, ...names, ''].join('\n');
-  if (new TextEncoder().encode(file).length > 4_194_304) throw new Error('Lightroom selection too large');
+  const file = lightroomHeader(slug, kind, names.length, language) + names.join('\n') + '\n';
+  if (new TextEncoder().encode(file).length > LIGHTROOM_BYTES) throw new Error('Lightroom selection too large');
   return file;
 }
 
-/** Open lists are paged independently of the visible thumbnails. Fail closed
- * on a changed total, a page overlap or a malformed continuation. */
-export async function currentChoices(eventId: string, view: 'retouch' | 'favorites', total: number, signal: AbortSignal) {
-  const items = new Map<string, FileName>();
-  if (total < 1 || total > maxCount) throw new Error('Invalid selection size');
-  while (items.size < total) {
-    signal.throwIfAborted();
-    const page = await getFavoritePhotos(eventId, items.size, view, signal);
-    if (page.total !== total || !page.photos.length) throw new Error('Selection changed');
-    for (const photo of page.photos) {
-      if (photo.eventId !== eventId || items.has(photo.id)) throw new Error('Selection changed');
-      items.set(photo.id, { filename: photo.filename });
-    }
-    if (items.size > total || page.nextOffset !== (items.size === total ? null : items.size)) {
-      throw new Error('Selection changed');
-    }
+export class SnapshotUnavailable extends Error {}
+
+/** Never reconstruct a changing list from thumbnail pages, even on an old Worker. */
+export async function currentChoices(eventId: string, slug: string, view: 'retouch' | 'favorites', total: number, signal: AbortSignal) {
+  if (total < 1 || total > LIGHTROOM_COUNT) throw new Error('Invalid selection size');
+  signal.throwIfAborted();
+  const path = '/api/v1/admin/galleries/' + encodeURIComponent(eventId) + '/selections/lightroom?view=' + view;
+  const response = await apiFetch(path, { credentials: 'same-origin', signal });
+  if ([409, 413, 422].includes(response.status)) throw new Error('Invalid selection');
+  if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new SnapshotUnavailable();
+  const snapshot = LightroomSnapshotSchema.parse(await response.json());
+  if (snapshot.eventId !== eventId || snapshot.slug !== slug || snapshot.view !== view || snapshot.names.length !== total) {
+    throw new Error('Selection changed');
   }
-  return Array.from(items.values());
+  return snapshot.names.map(filename => ({ filename }));
 }

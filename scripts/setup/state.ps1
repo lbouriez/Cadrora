@@ -42,7 +42,9 @@ function Write-SetupJson {
         # Keep even an ambiguous replacement's temporary file for recovery.
         # Never delete the destination or fall back to a non-atomic overwrite.
         if ($script:SetupSession) { $script:SetupSession.WriteFailed = $true }
-        throw [IO.IOException]::new(((Get-SetupText 'stateWriteFailed') -f $Path, $temporary), $_.Exception)
+        $failure = [IO.IOException]::new(((Get-SetupText 'stateWriteFailed') -f $Path, $temporary), $_.Exception)
+        $failure.Data['CadroraFormattedMessage'] = $true
+        throw $failure
     }
 }
 
@@ -156,6 +158,23 @@ function Assert-SetupState {
             ($step.attempts -isnot [int] -and $step.attempts -isnot [long]) -or
             $step.attempts -lt 0 -or $step.evidence -isnot [string]) { throw (Get-SetupText 'stateInvalid') }
     }
+}
+
+# Keep an explicit PC publication on the same path before the first deployment
+# checkpoint exists. Older progress files have no mode flag.
+function Resolve-SetupGitHubMode {
+    param([string]$Directory, [bool]$FromPC)
+    $state = $script:SetupSession.State
+    $github = (Get-SetupAnswer 'githubRepository') -or (Get-SetupAnswer 'profile') -or
+        (Get-SetupAnswer 'profilePendingId') -or (Test-Path -LiteralPath (Join-Path $Directory 'github-state.json'))
+    if ($state.ContainsKey('publishFromPC') -and $state.publishFromPC -isnot [bool]) { throw (Get-SetupText 'stateInvalid') }
+    $savedPC = $state.ContainsKey('publishFromPC') -and $state.publishFromPC
+    if ($github -and ($FromPC -or $savedPC)) { throw (Get-SetupText 'githubTargetChanged') }
+    if ($FromPC -and -not $savedPC) {
+        $state.publishFromPC = $true
+        Save-SetupProgress
+    }
+    return -not ($FromPC -or $savedPC) -and ($github -or $state.publication.Count -eq 0)
 }
 
 function Start-SetupSession {

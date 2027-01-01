@@ -42,7 +42,7 @@
   "stopped": "Installation en pause",
   "ready": "Votre site est en ligne",
   "error": "Une étape à vérifier",
-  "fallback": "L’assistant s’est arrêté. Revenez à l’accueil pour reprendre ou utilisez setup.ps1 pour le diagnostic.",
+  "fallback": "L’assistant s’est arrêté. Revenez à l’accueil pour vérifier ce PC ou reprendre avec le même nom d’installation.",
   "windows": "Ouvrez Install Cadrora.cmd sous Windows.",
   "language": "Langue",
   "stage": "ÉTAPE {0} SUR 5",
@@ -63,6 +63,20 @@
     "dependenciesLocked": "Un fichier est bloqué\nFermez les aperçus, les tests et les programmes qui utilisent le dossier suivant, puis vérifiez à nouveau.\n{0}\\node_modules\n\nVos réponses et vos clés sont enregistrées.",
     "dependenciesFailed": "Installation des outils interrompue\nVérifiez votre connexion et le dossier suivant, puis réessayez. Vos réponses et vos clés sont enregistrées.\n{0}",
     "confirm": "Recopiez exactement {0} sans https://, puis cliquez sur « Publier sur ce domaine ». Pour faire une pause, choisissez « Reprendre plus tard ».",
-    "firstLogin": "Connectez-vous à votre site\n1. Cliquez sur « Ouvrir le fichier privé » pour retrouver votre mot de passe dans le fichier suivant.\n{0}\n2. Copiez uniquement la valeur après ADMIN_PASSWORD= et gardez-la dans votre gestionnaire de mots de passe. Conservez le fichier intact.\n3. Collez le mot de passe sur la page de connexion de votre site et terminez le contrôle de sécurité.\n4. Revenez ici une fois le tableau de bord affiché. En cas de problème, choisissez « Reprendre plus tard »."
+    "firstLogin": "Connectez-vous à votre site\n1. Cliquez sur « Ouvrir le fichier privé » pour retrouver votre mot de passe dans le fichier suivant.\n{0}\n2. Copiez uniquement la valeur après ADMIN_PASSWORD= et gardez-la dans votre gestionnaire de mots de passe. Conservez le fichier intact.\n3. Collez le mot de passe sur la page de connexion de votre site et terminez le contrôle de sécurité.\n4. Revenez ici une fois le tableau de bord affiché. En cas de problème, choisissez « Reprendre plus tard ».",
+    "willInstall": "absent ou incompatible. L’assistant vous aidera à l’installer.",
+    "reserved": "Ce nom d’installation ou ce domaine est réservé. Choisissez un autre nom ou ouvrez les options de l’installation pour corriger la cible avant publication.",
+    "githubWatching": "GitHub publie votre site\nLes vérifications peuvent prendre plusieurs minutes. Copiez le lien ci-dessous pour suivre leur progression. Vous pourrez choisir « Reprendre plus tard » à la prochaine question. GitHub poursuivra la publication.",
+    "githubForkRequired": "Créez votre propre fork GitHub, clonez-le puis ouvrez Install Cadrora.cmd dans ce dossier.",
+    "githubCheckoutRequired": "Clonez votre fork, sélectionnez sa branche puis ouvrez Install Cadrora.cmd dans ce dossier. Une archive ZIP ne permet pas les mises à jour automatiques.",
+    "githubAuthentication": "GitHub ne reconnaît plus votre connexion. Revenez à l’accueil et reprenez avec le même nom d’installation pour vous reconnecter.",
+    "recoveryHint": "Pour corriger la cible avant la publication ou remplacer le jeton API, choisissez « Reprendre plus tard », puis ouvrez les options de l’installation à l’accueil.",
+    "editTargetLocked": "La publication a déjà commencé. Conservez ce dossier et son mot de passe. Choisissez un nouveau nom d’installation pour un autre compte ou une autre adresse. Pour remplacer uniquement le jeton API, ouvrez les options de l’installation à l’accueil.",
+    "editTargetRestart": "Revenez à l’accueil et reprenez avec le même nom d’installation pour corriger vos réponses.",
+    "rotateAfterSetup": "Si le premier jeton accorde Workers Admin, remplacez-le via les options de l’installation à l’accueil. Révoquez le premier jeton après une publication réussie avec les droits réduits.",
+    "dependenciesInvalid": "Les paquets installés n’ont pas pu être vérifiés. Reprenez avec le même nom d’installation pour réparer cette étape.",
+    "commandFailed": "L’opération s’est arrêtée avec le code {1}. Reprenez avec le même nom d’installation. Pour connaître les détails, ouvrez ce journal.\n{0}",
+    "stateWriteFailed": "Windows ne peut pas enregistrer votre progression ou vos clés dans ce fichier.\n{0}\nFermez les programmes qui utilisent ce fichier ou sa sauvegarde .bak. Attendez quelques secondes, puis reprenez avec le même nom. Gardez ces fichiers et le fichier temporaire éventuel pour le dépannage.\n{1}",
+    "done": "Votre site est installé\nhttps://{0}\nVous avez confirmé votre connexion sur https://{0}/admin/login. Conservez le fichier de mot de passe en lieu sûr.\n{1}\nDans les réglages du site, ajoutez votre nom, vos coordonnées et vos séances. Testez une galerie protégée en étant déconnecté avant de la partager. Consultez docs/livraison-privee.md. Cette installation couvre uniquement l’adresse indiquée, sans www ni mises à jour GitHub. Conservez ce dossier et reprenez avec le même nom d’installation."
   }
 }

@@ -94,6 +94,14 @@ Portrait search is optional. If it is unavailable, you can import and publish no
 3. Check the stored and published counts. An empty index gives visitors no search button. If photos are ready but unpublished, publish them. Verify the result using a guest session.
 4. To remove the data, choose **Purge portrait index** and confirm. This turns off search immediately. Refresh the status and check **Maintenance** until cleanup finishes. Simply unchecking the gallery option stops search while keeping stored patterns.
 
+## Lightroom Classic (beta)
+
+Under **Galleries**, open an import and expand **Import from Lightroom Classic (BETA)** for the local plug-in ZIP. The browser asks you to review a folder of JPEGs before uploading. A protected gallery’s **Selections** page exports a versioned or current list for the return trip. [Follow the three-photo test](lightroom.md) in a test catalog before a client delivery. The plug-in still needs verification in Lightroom Classic itself.
+
+## Gallery statistics
+
+Open **Statistics** for a gallery as its owner. View 7, 30 or 90 UTC days and expand the daily table to export a CSV. Opens count eligible gallery responses. Downloads count individual files served, including each file fetched for a ZIP. Counts are approximate and cannot measure unique visitors or confirm saved files. [Interpret the figures](after-deployment.md#review-gallery-activity).
+
 ## Import and publication sequence
 
 The mounted browser import screen follows this server sequence; any compatible API client must follow it too:

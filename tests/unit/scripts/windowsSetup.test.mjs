@@ -46,11 +46,15 @@ describe('Windows guided setup', () => {
     for (const language of ['en', 'fr']) {
       const base = Object.assign({}, ...['', 'github.'].map(scope =>
         JSON.parse(readFileSync('scripts/setup/messages.' + scope + language + '.json', 'utf8'))));
-      const guidance = read(language).guidance;
+      const { guidance, publish } = read(language);
+      expect(guidance.confirm).toContain(publish);
+      for (const key of ['githubWatching', 'githubForkRequired', 'githubCheckoutRequired', 'reserved', 'done',
+        'commandFailed', 'dependenciesInvalid', 'recoveryHint', 'editTargetLocked', 'editTargetRestart',
+        'stateWriteFailed', 'rotateAfterSetup']) expect(guidance[key]).toBeTruthy();
       expect(Object.keys(guidance).sort()).toEqual(Object.keys(read('en').guidance).sort());
       for (const [key, text] of Object.entries(guidance)) {
         expect(text.match(/\{\d+\}/gu)).toEqual(base[key].match(/\{\d+\}/gu));
-        expect(text).not.toMatch(/press enter|Entrée/iu);
+        expect(text).not.toMatch(/press enter|Entrée|setup\.ps1|-EditAnswers|-ReplaceToken|Ctrl\+C/iu);
       }
     }
     expect(readFileSync('Install Cadrora.cmd', 'utf8')).toContain('-STA -ExecutionPolicy Bypass -File "%~dp0setup-ui.ps1"');

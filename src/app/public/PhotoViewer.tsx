@@ -1,9 +1,9 @@
 import useEmblaCarousel from 'embla-carousel-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { galleryDateTimeFormat } from '../../shared/galleryDate';
-import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, FavoriteButton, IconButton, InfoIcon, Modal, ProgressivePhoto, RetouchButton } from '../components';
+import { Button, ChevronLeftIcon, ChevronRightIcon, DownloadIcon, FavoriteButton, IconButton, InfoIcon, Modal, ProgressivePhoto, RetouchButton } from '../components';
 
 export interface ViewerPhoto {
   id: string;
@@ -29,6 +29,11 @@ interface PhotoViewerProps<Photo extends ViewerPhoto> {
   onToggleRetouch: (photo: Photo) => void;
   photo: Photo;
   photos: Photo[];
+  /** A missing prop means a complete collection. Null means an older paginated response. */
+  total?: number | null;
+  position?: number | undefined;
+  onRailEnd?: (() => void) | undefined;
+  onRetryPage?: (() => void) | undefined;
   showMetadata: boolean;
   timezone: string;
 }
@@ -38,12 +43,15 @@ function formatCapturedAt(value: string | null, language: string, timezone: stri
   return galleryDateTimeFormat(language, timezone, { dateStyle: 'long', timeStyle: 'long' }).format(new Date(value));
 }
 
-export function PhotoViewer<Photo extends ViewerPhoto>({ favoriteEnabled, retouchEnabled, favoritePending, retouchPending, onClose, onSelect, onToggleFavorite, onToggleRetouch, photo, photos, showMetadata, timezone }: PhotoViewerProps<Photo>) {
+export function PhotoViewer<Photo extends ViewerPhoto>({ favoriteEnabled, retouchEnabled, favoritePending, retouchPending, onClose, onSelect, onToggleFavorite, onToggleRetouch, photo, photos, showMetadata, timezone, total = photos.length, position, onRailEnd, onRetryPage }: PhotoViewerProps<Photo>) {
   const { i18n, t } = useTranslation();
   const metadataId = useId();
   const [metadataState, setMetadataState] = useState({ open: false, photoId: photo.id });
   const metadataOpen = metadataState.photoId === photo.id && metadataState.open;
   const index = photos.findIndex((candidate) => candidate.id === photo.id);
+  const current = position ?? index + 1;
+  const label = total === null ? t('gallery.photoNumber', { current }) : t('gallery.photoOf', { current, total });
+  const activeThumbnail = useRef<HTMLButtonElement>(null);
   const previous = index > 0 ? photos[index - 1] : undefined;
   const next = index >= 0 ? photos[index + 1] : undefined;
   const [carouselRef, carousel] = useEmblaCarousel({ align: 'center', loop: false });
@@ -63,10 +71,22 @@ export function PhotoViewer<Photo extends ViewerPhoto>({ favoriteEnabled, retouc
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [next, onClose, onSelect, previous]);
 
-  useEffect(() => {
-    if (!carousel || index < 0) return;
-    carousel.scrollTo(index, true);
-  }, [carousel, index]);
+  useLayoutEffect(() => {
+    const button = activeThumbnail.current;
+    const rail = button?.parentElement;
+    if (!button || !rail) return;
+    const reveal = () => {
+      const bounds = rail.getBoundingClientRect();
+      const thumbnail = button.getBoundingClientRect();
+      if (thumbnail.left < bounds.left || thumbnail.right > bounds.right) {
+        rail.scrollLeft += thumbnail.left - bounds.left + (thumbnail.width - bounds.width) / 2;
+      }
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(rail);
+    return () => observer.disconnect();
+  }, [index, photo.id]);
 
   useEffect(() => {
     if (!carousel) return undefined;
@@ -74,11 +94,16 @@ export function PhotoViewer<Photo extends ViewerPhoto>({ favoriteEnabled, retouc
       const selected = photos[carousel.selectedScrollSnap()];
       if (selected && selected.id !== photo.id) onSelect(selected);
     };
+    // The route may resolve before Embla has measured newly appended slides.
+    const sync = () => carousel.scrollTo(index, true);
+    sync();
+    carousel.on('reInit', sync);
     carousel.on('select', selectPhoto);
     return () => {
+      carousel.off('reInit', sync);
       carousel.off('select', selectPhoto);
     };
-  }, [carousel, onSelect, photo.id, photos]);
+  }, [carousel, index, onSelect, photo.id, photos]);
 
   return (
     <Modal backdropClassName="modal-backdrop--photo-viewer" className="modal--photo-viewer" closeLabel={t('gallery.closeViewer')} onClose={onClose} open
@@ -86,7 +111,7 @@ export function PhotoViewer<Photo extends ViewerPhoto>({ favoriteEnabled, retouc
         width: `min(var(--photo-viewer-max-width), calc(var(--photo-viewer-max-height) * ${aspectRatio}))`,
         height: `min(var(--photo-viewer-max-height), calc(var(--photo-viewer-max-width) / ${aspectRatio}))`,
       }}
-      title={t('gallery.photoOf', { current: index + 1, total: photos.length })}>
+      title={label}>
       <div className="photo-viewer">
         <div className="photo-viewer__viewport" ref={carouselRef}>
           <div className="photo-viewer__container">
@@ -103,6 +128,9 @@ export function PhotoViewer<Photo extends ViewerPhoto>({ favoriteEnabled, retouc
         </div>
         <IconButton aria-label={t('gallery.previousPhoto')} className="photo-viewer__arrow photo-viewer__arrow--previous" disabled={!previous} onClick={() => carousel?.scrollPrev()}><ChevronLeftIcon /></IconButton>
         <IconButton aria-label={t('gallery.nextPhoto')} className="photo-viewer__arrow photo-viewer__arrow--next" disabled={!next} onClick={() => carousel?.scrollNext()}><ChevronRightIcon /></IconButton>
+        {onRetryPage ? <div className="photo-viewer__retry" role="alert">
+          <Button onClick={onRetryPage}>{t('gallery.retryPhotos')}</Button>
+        </div> : null}
         {showMetadata && metadataOpen ? (
           <aside className="photo-viewer__metadata" id={metadataId}>
             <h3>{t('gallery.metadata.title')}</h3>
@@ -114,9 +142,10 @@ export function PhotoViewer<Photo extends ViewerPhoto>({ favoriteEnabled, retouc
           </aside>
         ) : null}
         <div className="photo-viewer__controls">
-          <div aria-label={t('gallery.photoOf', { current: index + 1, total: photos.length })} className="photo-viewer__progress">
-            <span style={{ width: `${((index + 1) / photos.length) * 100}%` }} />
-          </div>
+          {total !== null ? <div aria-label={label} className="photo-viewer__progress" role="progressbar"
+            aria-valuemin={1} aria-valuemax={total} aria-valuenow={current}>
+            <span style={{ width: `${(current / total) * 100}%` }} />
+          </div> : null}
           {showMetadata ? (
             <IconButton
               aria-controls={metadataId}
@@ -139,10 +168,12 @@ export function PhotoViewer<Photo extends ViewerPhoto>({ favoriteEnabled, retouc
             label={t(photo.selectedForRetouch ? 'gallery.retouch.remove' : 'gallery.retouch.add', { filename: photo.filename })}
             onToggle={() => onToggleRetouch(photo)} selected={Boolean(photo.selectedForRetouch)} /> : null}
           {photo.downloadUrl ? <a aria-label={t('gallery.download')} className="icon-button icon-button--secondary photo-viewer__download" download href={photo.downloadUrl} title={t('gallery.download')}><DownloadIcon /></a> : null}
-          <div aria-label={t('gallery.photoOf', { current: index + 1, total: photos.length })} className="photo-viewer__rail">
+          <div aria-label={label} className="photo-viewer__rail" role="group" onScroll={({ currentTarget: rail }) => {
+            if (rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1) onRailEnd?.();
+          }}>
             {photos.map((candidate) => {
               return (
-                <button aria-current={candidate.id === photo.id ? 'true' : undefined} aria-label={t('gallery.selectPhoto', { filename: candidate.filename })} key={candidate.id} onClick={() => onSelect(candidate)} type="button">
+                <button ref={candidate.id === photo.id ? activeThumbnail : undefined} aria-current={candidate.id === photo.id ? 'true' : undefined} aria-label={t('gallery.selectPhoto', { filename: candidate.filename })} key={candidate.id} onClick={() => onSelect(candidate)} type="button">
                   <ProgressivePhoto alt="" height={candidate.height} lazyPreview maxQuality="preview" sizes="44px" sources={candidate.sources} width={candidate.width} />
                 </button>
               );

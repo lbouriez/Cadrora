@@ -13,9 +13,12 @@ type Delivery = { bytes: number; original: boolean };
 /** Record only issued metadata responses and attachment starts. An outage in
  * this optional write must never change the delivery or delay the R2 stream. */
 export function recordGalleryActivity(context: Context<AppEnv>, eventId: string, file?: Delivery) {
-  if (context.req.method !== 'GET' || context.get('auth')?.admin || context.req.header('DNT') === '1'
-    || context.req.header('Sec-GPC') === '1' || context.req.header('Sec-Fetch-Site') === 'cross-site'
-    || [context.req.header('Purpose'), context.req.header('Sec-Purpose')].some(purpose => purpose?.includes('prefetch'))) return;
+  if (context.req.method !== 'GET' || context.get('auth')?.admin) return;
+  // Intermediaries can combine repeated fields. Honor any opt-out in the list.
+  const hasSignal = (name: string, signal: string) =>
+    context.req.header(name)?.split(',').some(value => value.trim().toLowerCase() === signal);
+  if (hasSignal('DNT', '1') || hasSignal('Sec-GPC', '1') || hasSignal('Sec-Fetch-Site', 'cross-site')
+    || [context.req.header('Purpose'), context.req.header('Sec-Purpose')].some(purpose => purpose?.toLowerCase().includes('prefetch'))) return;
   const db = context.env?.DB;
   if (!db) return;
   const day = new Date().toISOString().slice(0, 10);

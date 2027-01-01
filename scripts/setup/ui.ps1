@@ -22,6 +22,11 @@ function Split-SetupLines {
     }
 }
 
+function Get-SetupFailureMessage {
+    param([Exception]$Exception)
+    return $Exception.Message
+}
+
 function Write-SetupAddress {
     param([string]$Url)
     Write-Host $Url -ForegroundColor Cyan
@@ -69,7 +74,7 @@ function Write-SetupQuestion {
 }
 
 function Read-SetupPrompt {
-    param([string]$Text, [string]$Default = '', [string]$DefaultLabel = '', [switch]$AsSecureString)
+    param([string]$Text, [string]$Default = '', [string]$DefaultLabel = '', [switch]$AsSecureString, [string]$ConfirmHost = '')
     if (-not $DefaultLabel) { $DefaultLabel = $Default }
     Write-SetupQuestion $Text $DefaultLabel
     if ($AsSecureString) { return Read-Host '  >' -AsSecureString }

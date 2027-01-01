@@ -57,6 +57,7 @@ export const routeContracts = {
   'POST /api/v1/admin/galleries/:eventId/originals/abandon-imports': [['IdSchema'], ['AdminOriginalsStatusSchema']],
   'GET /api/v1/admin/galleries/:eventId/cover-photos': [['AdminCoverPhotoQuerySchema'], ['AdminCoverPhotosSchema']],
   'GET /api/v1/admin/galleries/:eventId/cover-photos/:photoId': [['IdSchema'], ['image']],
+  'GET /api/v1/admin/galleries/:eventId/selections/lightroom': [['IdSchema', 'LightroomQuerySchema'], ['LightroomSnapshotSchema']],
   'GET /api/v1/admin/galleries/:eventId/selections': [['AdminFavoritePhotosQuerySchema'], ['AdminFavoritePhotosSchema']],
   'GET /api/v1/admin/galleries/:eventId/photos/:photoId/download': [['IdSchema'], ['image']],
   'POST /api/v1/admin/galleries/:eventId/photos/:photoId/replace': [['ReplacePhotoRequestSchema'], ['ReplacePhotoResponseSchema']],

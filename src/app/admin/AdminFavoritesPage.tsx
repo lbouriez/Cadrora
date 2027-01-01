@@ -96,7 +96,7 @@ export function AdminFavoritesPage({ event }: { event: Event }) {
         {Array.from({ length: Math.ceil(photos.length / MAX_ZIP_PHOTOS) }, (_, index) => {
           const batch = photos.slice(index * MAX_ZIP_PHOTOS, (index + 1) * MAX_ZIP_PHOTOS);
           return <Button disabled={progress !== null} key={index} onClick={() => void save(batch, 'zip', index * MAX_ZIP_PHOTOS)} variant={canSaveFolder ? 'secondary' : 'primary'}>
-            {t('admin.favorites.saveZip', { first: index * MAX_ZIP_PHOTOS + 1, last: index * MAX_ZIP_PHOTOS + batch.length })}
+            {t('admin.favorites.saveZip', { count: batch.length, first: index * MAX_ZIP_PHOTOS + 1, last: index * MAX_ZIP_PHOTOS + batch.length })}
           </Button>;
         })}
         {progress !== null ? <p role="status">{t('admin.favorites.progress', { count: progress })}</p> : null}

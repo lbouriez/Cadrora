@@ -104,11 +104,27 @@ if (Get-SetupDeploymentProof $cloud 'photos.example.com' 'studio' $expected) { t
 # Job links may only point to the reviewed repository, even for a matrix.
 $script:opened = ''
 function Get-SetupAnswer { param($Name) if ($Name -eq 'githubRepository') { return 'owner/Cadrora' } }
-function Start-Process { param($Url, $WindowStyle) $script:opened = $Url }
+function Start-Process {
+    param($Url, $WindowStyle)
+    if ($env:CLOUDFLARE_API_TOKEN -or $env:TURNSTILE_SECRET_KEY) { throw 'Browser received publication secrets' }
+    $script:opened = $Url
+}
 function Write-SetupText { param($Text, $Color) }
 $expectedUrl = 'https://github.com/owner/Cadrora/actions/runs/42/job/182'
-Open-SetupGitHubRun $expectedUrl
-if ($script:opened -cne $expectedUrl) { throw 'Missing matrix job link' }
+$savedToken = $env:CLOUDFLARE_API_TOKEN
+$savedWidget = $env:TURNSTILE_SECRET_KEY
+try {
+    $env:CLOUDFLARE_API_TOKEN = 'fixture-token'
+    $env:TURNSTILE_SECRET_KEY = 'fixture-widget'
+    Open-SetupGitHubRun $expectedUrl
+    if ($script:opened -cne $expectedUrl) { throw 'Missing matrix job link or secret inherited by browser' }
+    if ($env:CLOUDFLARE_API_TOKEN -cne 'fixture-token' -or $env:TURNSTILE_SECRET_KEY -cne 'fixture-widget') {
+        throw 'Publication environment lost after browser launch'
+    }
+} finally {
+    $env:CLOUDFLARE_API_TOKEN = $savedToken
+    $env:TURNSTILE_SECRET_KEY = $savedWidget
+}
 foreach ($url in @($expectedUrl.Replace('owner', 'other'), ($expectedUrl + '/extra'), ($expectedUrl + "`n"))) {
     $script:opened = ''
     $rejected = $false

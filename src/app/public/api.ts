@@ -14,7 +14,7 @@ import {
   ProtectedGalleryPreviewSchema,
   UnlockEventResponseSchema,
 } from '../../shared/schemas/gallery';
-import type { PublicEvent, PublicPhoto } from '../../shared/schemas/gallery';
+import type { PublicEvent } from '../../shared/schemas/gallery';
 import type { SiteSettings } from '../../shared/schemas/site';
 import { identifyLegacyTariffs } from './sessionTariffs';
 import { takeInitialPublicRequest } from './initialPublicRequests';
@@ -93,11 +93,7 @@ export async function getProtectedGalleryPreview(locator: string) {
   return validatedFetch(`/api/v1/galleries/${encodeURIComponent(locator)}/preview`, ProtectedGalleryPreviewSchema);
 }
 
-export async function getPublicPhotos(locator: string, cursor?: string): Promise<{
-  eventRevision: number;
-  photos: PublicPhoto[];
-  nextCursor: string | null;
-}> {
+export async function getPublicPhotos(locator: string, cursor?: string) {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
   return validatedFetch(`/api/v1/galleries/${encodeURIComponent(locator)}/photos${query}`, PublicPhotoPageSchema);
 }

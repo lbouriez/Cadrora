@@ -24,7 +24,7 @@ import {
   DeleteGalleryResponseSchema,
   UpdateEventRequestSchema,
 } from '../../../shared/schemas/gallery';
-import { IdSchema } from '../../../shared/schemas';
+import { IdSchema, LIGHTROOM_COUNT, LIGHTROOM_BYTES, LightroomQuerySchema, LightroomSnapshotSchema } from '../../../shared/schemas';
 import type { AppEnv } from '../../types';
 import { eventGrantCookie, isAuthPepper } from '../../auth';
 import { applyCachePolicy } from '../../middleware/cacheHeaders';
@@ -327,6 +327,43 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
       'Content-Type': variant.content_type,
       'X-Content-Type-Options': 'nosniff',
     } });
+  });
+
+  routes.get('/galleries/:eventId/selections/lightroom', async (context) => {
+    applyCachePolicy(context, 'admin');
+    requireAdmin(context);
+    if (context.get('auth').admin?.access !== 'manage') throw new ApiException('DEMO_READ_ONLY', 'errors.demoReadOnly', 403);
+    const eventId = IdSchema.safeParse(context.req.param('eventId'));
+    const query = LightroomQuerySchema.safeParse(context.req.query());
+    if (!eventId.success || !query.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
+    const { view } = query.data;
+    const column = view === 'favorites' ? 'liked' : 'selected_for_retouch';
+    // One SQLite snapshot for the access fence, size check and ordered names.
+    // On overflow only the summary crosses the D1 boundary. Do not aggregate
+    // names into a single JSON value, which could exceed D1's per-row limit.
+    const { results } = await context.env.DB.prepare(
+      `WITH chosen AS (
+         SELECT id, sort_key, filename FROM photos
+         WHERE event_id = ?1 AND state = 'published' AND ${column} = 1
+         ORDER BY sort_key, id LIMIT ?2
+       ), totals AS (
+         SELECT COUNT(*) AS n, SUM(length(CAST(filename AS BLOB)) + 1) AS bytes FROM chosen
+       )
+       SELECT e.slug, t.n, p.filename FROM events e CROSS JOIN totals t
+       LEFT JOIN chosen p ON t.n <= ?3 AND t.bytes <= ?4
+       WHERE e.id = ?1 AND e.access = 'protected' AND e.deleting_at IS NULL
+       ORDER BY p.sort_key, p.id`,
+    ).bind(eventId.data, LIGHTROOM_COUNT + 1, LIGHTROOM_COUNT, LIGHTROOM_BYTES)
+      .all<{ slug: string; n: number; filename: string | null }>();
+    const first = results[0];
+    if (!first) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
+    if (first.n === 0) throw new ApiException('SELECTION_CHANGED', 'errors.invalidRequest', 409);
+    if (first.n > LIGHTROOM_COUNT || first.filename === null) throw new ApiException('SELECTION_TOO_LARGE', 'errors.invalidRequest', 413);
+    const snapshot = LightroomSnapshotSchema.safeParse({
+      eventId: eventId.data, slug: first.slug, view, names: results.map(row => row.filename),
+    });
+    if (results.length !== first.n || !snapshot.success) throw new ApiException('INVALID_SELECTION', 'errors.invalidRequest', 422);
+    return context.json(snapshot.data);
   });
 
   routes.get('/galleries/:eventId/selections', async (context) => {

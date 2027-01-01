@@ -178,6 +178,7 @@ export const PhotoRetouchRequestSchema = z.object({ selected: z.boolean() }).str
 export const PhotoRetouchResponseSchema = z.object({ selected: z.boolean() }).strict();
 
 export const PublicPhotoPageSchema = z.object({
+  totalPublished: z.number().int().nonnegative().optional(),
   eventRevision: z.number().int().nonnegative(),
   photos: z.array(PublicPhotoSchema),
   nextCursor: z.string().min(1).nullable(),

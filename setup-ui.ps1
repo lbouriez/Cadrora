@@ -63,6 +63,7 @@ function Set-DesktopPhase {
 function Show-DesktopHome {
     $session.Phase = -1
     $session.Result = ''
+    $session.Mode = ''
     Set-DesktopPhase 0
     $ui.Kicker.Text = $labels.eyebrow
     $ui.Heading.Text = $labels.intro
@@ -102,6 +103,7 @@ function Set-DesktopLanguage {
 function Set-DesktopBusy {
     $session.Waiting = $false
     $session.Clear = $true
+    if ($session.Mode -eq 'confirm') { $ui.Heading.Text = $labels.steps[$session.Phase] }
     $ui.Question.Visibility = 'Collapsed'
     $ui.Pause.Visibility = 'Collapsed'
     $ui.Submit.Visibility = 'Collapsed'
@@ -138,6 +140,7 @@ function Send-DesktopAnswer {
         elseif ($session.Mode -eq 'choices') { return }
         else { $value = $ui.Field.Text.Trim() }
     }
+    if (-not $Pause -and $session.Mode -eq 'confirm' -and $value -cne $session.ConfirmHost) { return }
     $ui.Secret.Clear()
     $ui.Field.Clear()
     Set-DesktopBusy
@@ -184,6 +187,8 @@ function Add-DesktopCard {
 function Show-DesktopPrompt {
     param($Message)
     $session.Mode = $Message.Mode
+    $session.ConfirmHost = $Message['ConfirmHost']
+    $ui.Submit.IsEnabled = $session.Mode -ne 'confirm'
     $session.Waiting = $true
     $session.LastCard = ''
     $ui.Busy.Visibility = 'Collapsed'
@@ -270,6 +275,9 @@ $ui.Start.Add_Click({ Start-DesktopSetup $false })
 $ui.Diagnose.Add_Click({ Start-DesktopSetup $true })
 $ui.Pause.Add_Click({ Send-DesktopAnswer -Pause })
 $ui.Submit.Add_Click({ Send-DesktopAnswer })
+$ui.Field.Add_TextChanged({
+    if ($session.Mode -eq 'confirm') { $ui.Submit.IsEnabled = $ui.Field.Text.Trim() -ceq $session.ConfirmHost }
+})
 $ui.Field.Add_KeyDown({ param($sender,$e)
     if ($e.Key -eq 'Return' -and $session.Mode -eq 'text') { $e.Handled = $true; Send-DesktopAnswer }
 })

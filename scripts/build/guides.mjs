@@ -11,6 +11,8 @@ const guides = [
   ['docs/deployment.md', paths.setup.en, 'en'],
   ['docs/livraison-privee.md', paths.delivery.fr, 'fr'],
   ['docs/after-deployment.md', paths.delivery.en, 'en'],
+  ['docs/lightroom-fr.md', paths.lightroom.fr, 'fr'],
+  ['docs/lightroom.md', paths.lightroom.en, 'en'],
   ['docs/deployment-advanced.md', paths.advanced, 'en'],
   ['docs/free-tier.md', paths.hosting, 'fr'],
   ['LICENSE.md', paths.license, 'en'],
@@ -30,7 +32,7 @@ function guideLink(file, href) {
 }
 
 // No raw HTML, scripts, embedded media or external styles in the reading view.
-// Keep explicit source anchors and GitHub-style fragment links across the seven guides.
+// Keep explicit source anchors and GitHub-style fragment links across the guides.
 export function guideArticle(file, markdown) {
   const ids = new Set();
   let heading;
@@ -77,7 +79,10 @@ async function documentFor([file, path, language]) {
     if (!body.includes(boundary)) throw new Error('Missing English hosting section');
     body = body.replace(boundary, '<section lang="en" id="budget-en">') + '</section>';
   }
-  const navigation = lang => `<nav lang="${lang}" aria-label="${escape(labels[lang].title)}">${link(paths.setup[lang], labels[lang].setup)}${link(paths.delivery[lang], labels[lang].delivery)}</nav>`;
+  const navigation = lang => {
+    const destinations = ['setup', 'delivery', 'lightroom'].map(key => link(paths[key][lang], labels[lang][key]));
+    return `<nav lang="${lang}" aria-label="${escape(labels[lang].title)}">${destinations.join('')}</nav>`;
+  };
   return `<!doctype html>
 <html lang="${language}" data-site="cadrora"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

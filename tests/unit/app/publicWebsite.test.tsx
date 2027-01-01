@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { i18n } from '../../../src/app/i18n';
 import { ContactPage } from '../../../src/app/public/InfoPage';
 import { PrivacyPage } from '../../../src/app/public/InfoPage';
-import { ProductInstallation } from '../../../src/app/public/ProductSections';
+import { ProductFaq, ProductInstallation } from '../../../src/app/public/ProductSections';
 import { HomePage } from '../../../src/app/public/HomePage';
 import { ServicesPage } from '../../../src/app/public/ShowcasePages';
 import { AboutPage } from '../../../src/app/public/AboutPage';
@@ -71,6 +71,15 @@ describe('public photographer website', () => {
     expect(container.querySelector('#installation a.button'))
       .toHaveAttribute('href', language === 'fr' ? '/fr/guides/installation/' : '/en/guides/setup/');
     expect(screen.getByRole('link', { name: /macOS/ })).toHaveAttribute('href', '/en/guides/deployment/');
+  });
+
+  it.each(['fr', 'en'])('links to the localized Lightroom Classic beta guide in the %s FAQ', async language => {
+    await i18n.changeLanguage(language);
+    const { container } = renderPage(<ProductFaq gallery={null} />);
+    const link = container.querySelector(`.product-faq details a[href="/${language}/guides/lightroom/"]`);
+    const label = language === 'fr' ? /Lightroom Classic.*bêta/iu : /Lightroom Classic.*beta/iu;
+    expect(link).toHaveTextContent(label);
+    expect(link?.closest('details')?.querySelector('summary')).toHaveTextContent(label);
   });
 
   it('keeps Home sessions while removing disabled page links', async () => {

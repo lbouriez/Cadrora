@@ -76,12 +76,16 @@ export function ProductInstallation() {
 }
 
 export function ProductFaq({ gallery }: { gallery: string | null }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language = i18n.language.startsWith('fr') ? 'fr' : 'en';
   return <MotionReveal as="section" className="site-section product-faq" labelledBy="product-faq-title">
     <h2 id="product-faq-title">{t('gallery.faq.title')}</h2>
     <div>{(['hosting', 'lightroom', 'statistics', 'search', 'editing', 'updates'] as const).map(key => <details key={key}>
       <summary>{t(`gallery.faq.${key}.question`)}<span aria-hidden="true">+</span></summary>
       <p>{t(`gallery.faq.${key}.answer`)}</p>
+      {key === 'lightroom' ? <a className="product-link" href={guidePaths.lightroom[language]} target="_blank" rel="noreferrer">
+        {t('gallery.faq.lightroom.guide')} <ExternalLinkIcon />
+      </a> : null}
     </details>)}
       <div className="site-actions">
         {gallery ? <Link className="button button--primary" data-marketing-action="demo_public" to={gallery}>{t('gallery.stack.openGallery')}</Link> : null}

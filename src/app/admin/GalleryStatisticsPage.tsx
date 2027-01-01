@@ -44,8 +44,9 @@ function Activity({ stats }: { stats: GalleryStatistics }) {
   const { t, i18n } = useTranslation();
   const [length, setLength] = useState(30);
   const [metric, setMetric] = useState<'opens' | 'downloads'>('opens');
+  const [exportFailed, setExportFailed] = useState(false);
   const { totals, rows, latest } = activityPeriod(stats, length);
-  const peak = Math.max(1, ...rows.map(row => row[metric]));
+  const peak = Math.max(0, ...rows.map(row => row[metric]));
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' });
   const short = new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const number = new Intl.NumberFormat(i18n.language);
@@ -54,8 +55,13 @@ function Activity({ stats }: { stats: GalleryStatistics }) {
   const exportDays = () => {
     const content = [labels.join(','), ...rows.map(row =>
       [row.day, row.opens, row.downloads, row.originals, row.bytes].join(','))].join('\r\n');
-    saveFile(new Blob(['\uFEFF', content, '\r\n'], { type: 'text/csv;charset=utf-8' }),
-      stats.slug + '-' + stats.asOf.slice(0, 10) + '-' + length + 'd.csv');
+    try {
+      saveFile(new Blob(['\uFEFF', content, '\r\n'], { type: 'text/csv;charset=utf-8' }),
+        stats.slug + '-' + rows[length - 1]!.day + '-' + length + 'd.csv');
+      setExportFailed(false);
+    } catch {
+      setExportFailed(true);
+    }
   };
 
   return <section className="admin-card gallery-stats__activity">
@@ -78,7 +84,7 @@ function Activity({ stats }: { stats: GalleryStatistics }) {
       <div><span>{t('admin.stats.bytes')}</span><strong>{storage.amount} {t('admin.settings.storageUnits.' + storage.unit)}</strong></div>
     </div>
     {latest ? <>
-      <div className="gallery-stats__line"><strong>{t('admin.stats.' + metric)}</strong><span>{number.format(peak)}</span></div>
+      <div className="gallery-stats__line"><strong>{t('admin.stats.' + metric)}</strong><span>{t('admin.stats.peak', { value: number.format(peak) })}</span></div>
       <div className="gallery-stats__plot" aria-hidden="true">
         {rows.map(row => <div key={row.day} title={date.format(new Date(row.day)) + ' · ' + number.format(row[metric])}>
           <span style={{ height: row[metric] ? 'max(3px, ' + (100 * row[metric] / peak) + '%)' : '0' }} />
@@ -92,6 +98,7 @@ function Activity({ stats }: { stats: GalleryStatistics }) {
     <details>
       <summary>{t('admin.stats.details')}</summary>
       <Button variant="secondary" onClick={exportDays}>{t('admin.stats.csv')}</Button>
+      {exportFailed && <p role="alert">{t('admin.stats.exportError')}</p>}
       <div className="gallery-stats__table" role="region" aria-label={t('admin.stats.table')} tabIndex={0}>
         <table>
           <caption>{t('admin.stats.table')}</caption>
@@ -120,7 +127,7 @@ export function GalleryStatisticsPage({ eventId }: { eventId: string }) {
       <BackLink to="/admin/galleries">{t('admin.events.back')}</BackLink>
       <p className="admin-demo-intro__eyebrow">{t('admin.stats.preface')}</p>
       <div className="gallery-stats__line">
-        <h1>{readOnly ? t('admin.stats.title') : query.data?.title ?? t('admin.stats.title')}</h1>
+        <h1>{readOnly || query.isError ? t('admin.stats.title') : query.data?.title ?? t('admin.stats.title')}</h1>
         {!readOnly && <Button variant="secondary" disabled={query.isFetching} onClick={() => void query.refetch()}>
           {t(query.isError ? 'admin.stats.retry' : 'admin.stats.refresh')}
         </Button>}

@@ -87,6 +87,7 @@ async function discover(site, lang, width, height) {
   guest.on('response', r => { if (r.status() >= 400) rejected.push([r.status(), new URL(r.url()).pathname]); });
   const setup = fr ? '/fr/guides/installation/' : '/en/guides/setup/';
   const delivery = fr ? '/fr/guides/livraison-privee/' : '/en/guides/private-delivery/';
+  const lightroom = '/' + lang + '/guides/lightroom/';
   const read = guest.locator('#installation a.button');
   assert.equal(await read.getAttribute('href'), setup);
   const [popup, landing] = await Promise.all([
@@ -97,6 +98,9 @@ async function discover(site, lang, width, height) {
   assert.equal(landing.status(), 200);
   await popup.getByRole('heading', { level: 1, name: fr ? 'Installer Cadrora sur Windows' : 'Install your photography website' }).waitFor();
   assert.equal(popup.url(), site.origin + setup);
+  const instructions = await popup.locator('article').innerText();
+  assert.match(instructions, /Install Cadrora\.cmd/u);
+  assert.doesNotMatch(instructions, /powershell|setup\.ps1/iu);
   // Follow the actual document link. No route or fixture substitutes the guide.
   const [reply] = await Promise.all([
     popup.waitForResponse(r => r.url() === site.origin + delivery && r.request().isNavigationRequest()),
@@ -106,8 +110,24 @@ async function discover(site, lang, width, height) {
   await popup.getByRole('heading', { level: 1, name: fr ? 'Première livraison privée' : 'Make the site yours after deployment' }).waitFor();
   assert.equal(await popup.locator('html').getAttribute('lang'), lang);
   assert.ok(await popup.locator('body').evaluate(el => el.scrollWidth <= innerWidth));
+  const beta = fr ? /bêta/iu : /beta/iu;
+  const docLink = popup.locator('article a[href="' + lightroom + '"]');
+  assert.match(await docLink.innerText(), beta);
+  const [guide] = await Promise.all([
+    popup.waitForResponse(r => r.url() === site.origin + lightroom && r.request().isNavigationRequest()),
+    docLink.click(),
+  ]);
+  assert.equal(guide.status(), 200);
+  assert.match(await popup.getByRole('heading', { level: 1 }).innerText(), beta);
+  assert.equal(await popup.locator('html').getAttribute('lang'), lang);
+  assert.equal(await popup.locator('nav [aria-current="page"]').getAttribute('href'), lightroom);
+  assert.ok(await popup.locator('body').evaluate(el => el.scrollWidth <= innerWidth));
+  const faq = guest.locator('.product-faq details').filter({ hasText: 'Lightroom Classic' });
+  await faq.locator('summary').click();
+  const linkToGuide = faq.getByRole('link', { name: beta });
+  assert.equal(await linkToGuide.getAttribute('href'), lightroom);
   assert.deepEqual(rejected, []);
-  console.log(lang, 'five-second exposure and packaged setup and delivery guides verified');
+  console.log(lang, 'five-second exposure, graphical setup, private delivery and Lightroom beta guides verified');
   await guest.context().close();
 }
 

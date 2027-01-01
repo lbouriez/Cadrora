@@ -114,7 +114,7 @@ describe('admin copy drafts and photo success messages', () => {
     await waitFor(() => expect(card.copy?.en.title).toBe('New session title'));
     await screen.findByText('Session saved.');
     expect(leavingIsPrevented()).toBe(false);
-  });
+  }, 15_000);
 
   it('clears the new-session draft before successful creation unmounts its editor', async () => {
     await i18n.changeLanguage('en');

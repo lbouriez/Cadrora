@@ -85,6 +85,9 @@ describe('daily gallery activity', () => {
     await client('owner')(media + 'download');
     for (const path of [gallery, media + 'original']) {
       await client('guest')(path, { method: 'HEAD' });
+      for (const [name, value] of Object.entries({ DNT: '0, 1', 'Sec-GPC': '1, 1', Purpose: 'Prefetch', 'Sec-Purpose': 'Prefetch;prerender' })) {
+        await client('guest')(path, { headers: { [name]: value } });
+      }
       for (const [name, value] of Object.entries({ DNT: '1', 'Sec-GPC': '1', 'Sec-Purpose': 'prefetch', 'Sec-Fetch-Site': 'cross-site' })) {
         await client('guest')(path, { headers: { [name]: value } });
       }
@@ -105,6 +108,22 @@ describe('daily gallery activity', () => {
     expect((await read()).days).toEqual([]);
     await purgeAppHistory(data.db);
     expect(data.sqlite.prepare('SELECT * FROM gallery_activity').get()).toBeUndefined();
+  });
+
+  it('bounds maintenance, hides future rows and cascades on permanent deletion', async () => {
+    data.sqlite.exec(`WITH RECURSIVE dates(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM dates WHERE n < 1001)
+      INSERT INTO gallery_activity(event_id,day,opens)
+      SELECT 'event-1', date('2020-01-01', '+' || n || ' days'), 1 FROM dates;
+      INSERT INTO gallery_activity(event_id,day,opens) VALUES ('event-1','2030-03-10',4);`);
+    await client('guest')(gallery);
+    const remaining = () => data.sqlite.prepare('SELECT count(*) AS n FROM gallery_activity').get()?.n;
+    await purgeAppHistory(data.db);
+    expect(remaining()).toBe(3);
+    expect((await read()).days).toEqual([{ day: '2030-03-09', opens: 1, downloads: 0, originals: 0, bytes: 0 }]);
+    await purgeAppHistory(data.db);
+    expect(remaining()).toBe(2);
+    data.sqlite.exec('DELETE FROM event_credentials; DELETE FROM photo_variants; DELETE FROM photos; DELETE FROM imports; DELETE FROM events');
+    expect(remaining()).toBe(0);
   });
 
   it('never blocks viewing or downloading when activity storage fails', async () => {

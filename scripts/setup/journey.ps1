@@ -142,7 +142,11 @@ function Confirm-SetupFirstLogin {
             }
             { $_ -in @('open', 'ouvrir') } { Open-SetupPage "https://$Hostname/admin/login" }
             { $_ -in @('password', 'motdepasse') } {
-                try { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $credentialPath + '"') -WindowStyle Normal -ErrorAction Stop | Out-Null }
+                try {
+                    Invoke-SetupWithoutSecrets {
+                        Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $credentialPath + '"') -WindowStyle Normal -ErrorAction Stop | Out-Null
+                    }
+                }
                 catch { Write-SetupText ((Get-SetupText 'passwordOpenFailed') -f $credentialPath) }
             }
             'stop' { Write-SetupText (Get-SetupText 'paused'); return $false }

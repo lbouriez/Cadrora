@@ -16,6 +16,7 @@ This catalogue groups product features by area. Many site and gallery settings l
 | Feature | Description |
 | --- | --- |
 | Publication and access | Choose directory listing and password protection separately. Even an unlisted link can reveal a locked preview with the title, date and description. Taking a gallery offline or reaching its deadline stops new reads while retaining the files. [Public gallery guide](technical/public-gallery.md) |
+| Gallery activity | Owners can review daily opens and downloads in UTC, download a CSV and check current shared choices. [Read the counters](after-deployment.md#review-gallery-activity). |
 | Admin gallery access | An admin can open a published, online protected gallery without entering its visitor password. [Admin guide](admin-guide.md) |
 | Gallery viewing | Responsive photo grid and viewer with progressive image loading. [Public gallery guide](technical/public-gallery.md) |
 | Visitor actions | Configurable downloads and ZIP delivery. Public hearts stay in the browser. Private galleries share hearts, retouch choices and optional notes. A guest can confirm a fixed-size list for the owner to export. [Public gallery guide](technical/public-gallery.md) |
@@ -26,6 +27,7 @@ This catalogue groups product features by area. Many site and gallery settings l
 
 | Feature | Description |
 | --- | --- |
+| [Lightroom Classic (beta)](lightroom.md) | Prepare edited JPEGs locally, review the folder before upload, and turn choices from a protected gallery into a collection of originals. Test in a disposable catalog first. |
 | Browser import | The browser strips EXIF and GPS metadata from prepared copies. Original files can remain in browser storage for interrupted transfers. Quota checks guard new imports. [Browser import guide](technical/browser-import.md) |
 | Responsive variants | Multiple sizes support progressive display on the website, gallery cards, grid, and viewer. [Public gallery guide](technical/public-gallery.md) |
 | Originals and replacement | Optional originals retain the source metadata, including any GPS coordinates. The owner can replace a photo while preserving its gallery record. [Admin guide](admin-guide.md) |

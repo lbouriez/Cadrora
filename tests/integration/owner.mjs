@@ -51,7 +51,8 @@ async function saveCover(owner, gallery) {
 
 async function downloadBatch(owner, start, end) {
   const downloads = owner.locator('.admin-favorites__downloads');
-  const prepare = downloads.getByRole('button', { name: 'Préparer un ZIP des photos ' + start + ' à ' + end, exact: true });
+  const name = start === end ? 'Préparer un ZIP de la photo ' + start : 'Préparer un ZIP des photos ' + start + ' à ' + end;
+  const prepare = downloads.getByRole('button', { name, exact: true });
   await prepare.click();
   const result = downloads.locator('a[download$="-' + start + '-' + end + '.zip"]');
   await result.waitFor({ timeout: 240_000 });

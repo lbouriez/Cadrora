@@ -18,7 +18,7 @@ Git ignore rules do not remove a file that was already committed.
 
 Fork Cadrora into your GitHub account, then **clone your fork** to this computer.
 A ZIP download is not a Git checkout and cannot be used for automatic updates.
-Double-click **Install Cadrora.cmd** in the clone for the bilingual Windows wizard. It starts `setup-ui.ps1` in STA mode. The **Check this PC** button runs diagnostics. The options expose the face search, edit answers, replace token and publish from this PC switches. The WPF window waits for the current operation to finish before allowing a pause. The next run uses the same installation name and Windows account. The installer still requires browser sign-in and explicit approval. Close the extra GitHub window only after authorization finishes.
+Double-click **Install Cadrora.cmd** in the clone for the bilingual Windows wizard. It starts `setup-ui.ps1` in STA mode. The **Check this PC** button runs diagnostics. The welcome screen has the face search checkbox. Expand **Installation options** for the switches to edit answers, replace the token or publish from this PC. The WPF window waits for the current operation to finish before allowing a pause. The next run uses the same installation name and Windows account. The installer still requires browser sign-in and explicit approval. Close the extra GitHub window only after authorization finishes.
 
 For the console, open the cloned folder in PowerShell and run the following command.
 
@@ -250,7 +250,9 @@ changes, private files and symbolic links remain rejected.
 
 Previously published local wizard installations retain their original recovery
 path. `-PublishFromPC` publishes a **live Cloudflare site** from the checkout
-without configuring GitHub. The old `-Local` alias selects the same remote
+without configuring GitHub. The wizard remembers this choice as soon as setup
+records it, even if you pause before publication. A saved GitHub profile or
+repository cannot be switched to PC publication on resume. The old `-Local` alias selects the same remote
 operation and requires explicit hostname confirmation. To try a local site
 on this computer only, use `npm run setup:local`.
 

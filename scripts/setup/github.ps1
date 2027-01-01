@@ -56,7 +56,7 @@ function Confirm-SetupGitHubTools {
             Write-SetupBlock ((Get-SetupText 'githubToolManual') -f $id, $url)
             $answer = (Read-SetupPrompt (Get-SetupText 'stepAction') -Default 'done' -DefaultLabel (Get-SetupText 'continueDefault')).ToLowerInvariant()
             if ($answer -eq 'stop') { return $false }
-            if ($answer -in @('open', 'ouvrir')) { Start-Process $url -WindowStyle Normal; continue }
+            if ($answer -in @('open', 'ouvrir')) { Invoke-SetupWithoutSecrets { Start-Process $url -WindowStyle Normal }; continue }
             $path = Find-SetupGitHubTool $tool
         }
         if ($tool -eq 'git') { $env:CADRORA_GIT_EXE = $path }
@@ -80,7 +80,7 @@ function Confirm-SetupGitHubTools {
         $previousPreference = $ErrorActionPreference
         try {
             $ErrorActionPreference = 'Continue'
-            Invoke-SetupGitHubLogin
+            Invoke-SetupWithoutSecrets { Invoke-SetupGitHubLogin }
         } finally {
             $ErrorActionPreference = $previousPreference
             $env:GIT_CONFIG_GLOBAL = $previousConfig
@@ -97,7 +97,7 @@ function Confirm-SetupGitHubRepository {
     while ($true) {
         try { $repository = Invoke-SetupGitHubHelper $Root $Node 'inspect' @{}; break }
         catch {
-            Write-SetupBlock ((Get-SetupText 'attentionTitle') + "`n" + $_.Exception.Message) -Accent Yellow
+            Write-SetupBlock ((Get-SetupText 'attentionTitle') + "`n" + (Get-SetupFailureMessage $_.Exception)) -Accent Yellow
             $choice = Read-SetupPrompt (Get-SetupText 'githubRetry') -Default '1'
             if ($choice -eq '0' -or $choice -eq 'stop') { return $false }
         }
@@ -177,7 +177,7 @@ function Open-SetupGitHubRun {
     param([string]$Url)
     $repository = Get-SetupAnswer 'githubRepository'
     if ($Url -notmatch ('^https://github\.com/' + [regex]::Escape($repository) + '/actions(?:/runs/[0-9]+(?:/job/[0-9]+)?)?\z')) { throw (Get-SetupText 'githubRunInvalid') }
-    try { Start-Process $Url -WindowStyle Normal } catch { }
+    try { Invoke-SetupWithoutSecrets { Start-Process $Url -WindowStyle Normal } } catch { }
     Write-SetupText $Url -Color Blue
 }
 

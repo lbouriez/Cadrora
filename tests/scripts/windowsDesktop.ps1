@@ -28,6 +28,15 @@ try {
     if ($session.Result -ne 'stopped') { throw 'Setup did not pause cleanly.' }
     Show-DesktopPrompt @{ Text = 'Token'; Mode = 'secret'; Submit = 'OK'; Choices = [ordered]@{ open = 'Open' } }
     if ($ui.Secret.Visibility -ne 'Visible' -or $ui.Field.Visibility -ne 'Collapsed') { throw 'Private field is not masked.' }
+    Show-DesktopPrompt @{ Text = 'Review'; Mode = 'confirm'; Submit = 'Publish'; Choices = [ordered]@{}; Default = ''; ConfirmHost = 'photos.example.com' }
+    foreach ($entry in '', 'https://photos.example.com', 'other.example.com', 'PHOTOS.example.com') {
+        $ui.Field.Text = $entry
+        if ($ui.Submit.IsEnabled) { throw 'Premature publication button.' }
+        Send-DesktopAnswer
+        if (-not $session.Waiting) { throw 'Invalid approval left the review screen.' }
+    }
+    $ui.Field.Text = 'photos.example.com'
+    if (-not $ui.Submit.IsEnabled) { throw 'Exact hostname did not enable publication.' }
     'Windows desktop checks passed'
 } finally {
     if ($session.Running) { $session.Engine.Stop(); $session.Engine.Dispose(); $session.Running = $false }

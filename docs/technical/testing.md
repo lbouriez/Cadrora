@@ -56,7 +56,9 @@ Only use `-- --built` after building this exact Studio revision with the integra
 
 ## Showcase, activity and host integrations
 
+- The showcase browser check opens photo 121 directly in Chromium on desktop and mobile. It holds the fourth page to verify that intermediate grids stay unmounted, then checks the title and progress out of 500 and confirms that only four pages were requested.
 - `npm run test:parks` creates a local media bucket and a 500-photo gallery. It checks paginated delivery, viewer access and initial image loading on desktop and mobile. Allow a few minutes for encoding. For a prebuilt showcase use `npm run test:parks -- --built`.
+- `npm run test -- tests/unit/app/galleryStatistics.test.tsx tests/unit/server/galleryActivity.test.ts --maxWorkers=1` checks activity without a browser build. It covers privacy signals, the UTC window, bounded cleanup, chart peaks, refresh failures and the exact daily CSV fields.
 - `npm run test:photographer` uses the Studio profile. It checks a simulated Lightroom folder import, malformed folders, module packaging, visitor activity, private selection totals, owner access, mobile layout and CSV. Use `-- --built` only after building Studio. `npm run test:selection` also checks the versioned Lightroom receipt.
 - Run `lua tests/lightroom/selection.lua` and `lua tests/lightroom/export.lua` with Lua 5.1. These use a simulated SDK. In Lightroom Classic, also test an edited RAW, a JPEG with the same stem and a virtual copy. Verify the JPEG render, an ambiguous match warning and the collection after filtering to just the RAW.
 - The Windows job exercises `tests/scripts/windowsDesktop.ps1` on STA threads in both Windows PowerShell 5.1 and PowerShell 7. It loads the actual XAML, changes languages, runs diagnostics, starts and pauses at the first input, and checks that private input is masked. The bridge test exercises prompt conversion offline. A real publication requires a separate approved target.

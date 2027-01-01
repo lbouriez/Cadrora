@@ -16,7 +16,9 @@ async function download(page, button) {
 
 async function importFolder(owner, folder) {
   const panel = owner.locator('.admin-import__lightroom');
+  assert.match(await panel.locator('summary').innerText(), /Lightroom Classic .*BÊTA/u);
   await panel.locator('summary').click();
+  assert.match(await panel.locator('button').first().innerText(), /BÊTA/u);
   const archive = await download(owner, panel.locator('button').first());
   assert.equal(archive.name, 'Cadrora-Lightroom-Classic.zip');
   const zip = new ZipReader(new Uint8ArrayReader(archive.data));
@@ -25,6 +27,7 @@ async function importFolder(owner, folder) {
     'Cadrora.lrplugin/Selection.lua','Cadrora.lrplugin/TranslatedStrings_fr.txt','README.txt',
   ]);
   await zip.close();
+  await writeFile(join('.artifacts/photographer', archive.name), archive.data);
   const names = ['Été.jpg', 'Sunset.jpg', 'Lac.jpg'];
   for (const [i, name] of names.entries()) {
     await sharp('demo/seed/parks/00' + (i + 1) + '.webp').resize(640).jpeg().toFile(join(folder, name));
@@ -79,6 +82,16 @@ async function checkStatistics(studio, owner, client, gallery) {
     await owner.locator('.gallery-stats__range button').last().click();
     await owner.locator('.gallery-stats summary').click();
     assert.equal(await owner.locator('.gallery-stats tbody tr').count(), 90);
+    const scroller = owner.locator('.gallery-stats__table');
+    const dateColumn = scroller.locator('tbody th').first();
+    const before = await dateColumn.evaluate(cell => cell.getBoundingClientRect().left);
+    const shift = await scroller.evaluate(table => {
+      table.scrollLeft = table.scrollWidth;
+      return table.scrollLeft;
+    });
+    assert.ok(shift > 0, 'Daily table can scroll on a narrow screen');
+    assert.ok(Math.abs(await dateColumn.evaluate(cell => cell.getBoundingClientRect().left) - before) <= 1,
+      'Date must stay next to the active row while inspecting totals');
     assert.equal(await owner.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await owner.locator('.gallery-stats summary').click();
     await owner.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
@@ -109,8 +122,20 @@ try {
   await owner.goto('/admin/galleries/' + gallery.id + '/selections');
   await owner.locator('.admin-favorites__views button').last().click();
   const exp = owner.locator('.lightroom-export');
+  await owner.getByRole('button', { name: 'Préparer un ZIP de la photo 1', exact: true }).waitFor();
+  if (await owner.evaluate(() => 'showDirectoryPicker' in window)) {
+    await owner.getByRole('button', { name: 'Enregistrer la photo affichée', exact: true }).waitFor();
+  }
+  assert.match(await exp.locator('summary').innerText(), /Lightroom Classic .*BÊTA/u);
   await exp.locator('summary').click();
-  const received = await download(owner, exp.locator('button').first());
+  const snapshot = '/api/v1/admin/galleries/' + gallery.id + '/selections/lightroom?view=favorites';
+  assert.equal((await request(client, snapshot)).status, 401);
+  const [reply, received] = await Promise.all([
+    owner.waitForResponse(r => r.url().endsWith(snapshot)), download(owner, exp.locator('button').first()),
+  ]);
+  assert.equal(reply.status(), 200);
+  assert.match(reply.headers()['cache-control'], /no-store/u);
+  assert.deepEqual((await reply.json()).names, [chosen.filename]);
   assert.ok(received.name.endsWith('-favorites.cadrora'));
   assert.equal(received.data.toString('utf8'), 'CADRORA/1\tfr\t' + gallery.slug + '\tfavorites\t1\n' + chosen.filename + '\n');
   await checkStatistics(studio, owner, client, gallery);

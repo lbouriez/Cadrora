@@ -1,5 +1,6 @@
-"$$$/Cadrora/Import=Importer une sélection Cadrora…"
-"$$$/Cadrora/Export=Préparer des JPEG pour Cadrora…"
+"$$$/Cadrora/Name=Cadrora (BÊTA)"
+"$$$/Cadrora/Import=Importer une sélection Cadrora (BÊTA)…"
+"$$$/Cadrora/Export=Préparer des JPEG pour Cadrora (BÊTA)…"
 "$$$/Cadrora/Failed=Export incomplet. Vérifiez le dossier de destination, l’espace disponible et les originaux avant de réessayer. Aucun fichier envoyé."
 "$$$/Cadrora/Choose=Sélectionnez les originaux retouchés dans la Bibliothèque."
 "$$$/Cadrora/Unique=Sélectionnez des photos originales aux noms distincts. Excluez les vidéos et les copies virtuelles."
@@ -9,3 +10,4 @@
 "$$$/Cadrora/Proceed=Préparer"
 "$$$/Cadrora/Cancel=Annuler"
 "$$$/Cadrora/Ready=Dans l’administration de Cadrora, ouvrez la galerie, choisissez Lightroom Classic puis ce dossier. Vérifiez le nombre de photos avant l’envoi."
+"$$$/Cadrora/Cancelled=Préparation annulée. Les éventuels JPEG restent dans le dossier sans reçu. Relancez le module pour créer un nouveau dossier."

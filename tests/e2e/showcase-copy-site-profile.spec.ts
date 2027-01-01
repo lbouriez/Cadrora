@@ -90,6 +90,12 @@ for (const language of ['fr', 'en'] as const) {
       await expect(page.locator('#installation').getByRole('link', { name: /macOS/ }))
         .toHaveAttribute('href', '/en/guides/deployment/');
       await expect(page.locator('#installation a[href="/en/guides/license/"]')).toBeVisible();
+      const lightroom = page.locator('.product-faq details').filter({ hasText: 'Lightroom Classic' });
+      const beta = french ? /bêta/iu : /beta/iu;
+      await expect(lightroom.locator('summary')).toHaveText(beta);
+      await lightroom.locator('summary').click();
+      await expect(lightroom.getByRole('link', { name: beta })).toHaveAttribute('href', `/${language}/guides/lightroom/`);
+      await assertNoHorizontalOverflow(page);
       const heroLink = page.locator('.site-hero .site-actions .button--primary');
       await expect(heroLink).toHaveAccessibleName(french ? 'Ouvrir la galerie démo' : 'Open demo gallery');
       await expect(heroLink).toHaveAttribute('href', '/e/lumiere-et-promesses');
@@ -150,5 +156,50 @@ for (const language of ['fr', 'en'] as const) {
     await expect(dialog.locator('li')).toHaveText([publicPhoto.filename, 'soirée.jpg', 'soirée.jpg']);
     expect(requests).toEqual([]);
     await assertNoHorizontalOverflow(page);
+  });
+}
+
+if (!atelier) {
+  test('the 500-photo demo shows the published total while only four pages are loaded', async ({ page }) => {
+    const gallery = { ...publicEvent, id: 'demo-parks', slug: 'parcs-500', retentionDays: null,
+      faceSearchEnabled: false, nearbySearchEnabled: false, allowDownloads: false };
+    const api = '**/api/v1/galleries/parcs-500';
+    const offsets: number[] = [];
+    let releasePage = () => {};
+    const lastPage = new Promise<void>(resolve => { releasePage = resolve; });
+    await page.route('**/api/v1/site', route => route.fulfill({ json: settings }));
+    await page.route(api, route => route.fulfill({ json: gallery }));
+    await page.route(api + '/photos**', async route => {
+      const start = Number(new URL(route.request().url()).searchParams.get('cursor'));
+      offsets.push(start);
+      if (start === 120) await lastPage;
+      return route.fulfill({ json: {
+        eventRevision: gallery.revision, nextCursor: start + 40 < 500 ? String(start + 40) : null,
+        ...(start === 0 ? { totalPublished: 500 } : {}),
+        photos: Array.from({ length: Math.min(40, 500 - start) }, (_, i) => {
+          const n = start + i + 1;
+          return { ...publicPhoto, eventId: gallery.id, downloadUrl: null, id: 'photo-' + n,
+            filename: 'park-' + n + '.jpg', sortKey: String(n).padStart(8, '0') };
+        }),
+      } });
+    });
+    await page.route('**/e2e/photo-1.svg', route => route.fulfill({ contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480"/>' }));
+    const fourth = page.waitForRequest(request => request.url().endsWith('/parcs-500/photos?cursor=120'));
+    try {
+      await page.goto('/e/parcs-500/photo/photo-121');
+      await fourth;
+      await expect(page.locator('#gallery-photos .photo-tile')).toHaveCount(0);
+    } finally {
+      releasePage();
+    }
+    const viewer = page.getByRole('dialog');
+    await expect(viewer).toHaveAccessibleName(/^Photo 121 (sur|of) 500$/u, { timeout: 15_000 });
+    const progress = viewer.locator('.photo-viewer__progress');
+    await expect(progress).toHaveAttribute('aria-valuenow', '121');
+    await expect(progress).toHaveAttribute('aria-valuemax', '500');
+    await page.keyboard.press('ArrowRight');
+    await expect(viewer).toHaveAccessibleName(/^Photo 122 (sur|of) 500$/u);
+    expect(offsets).toEqual([0, 40, 80, 120]);
   });
 }

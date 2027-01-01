@@ -50,7 +50,7 @@ All these routes require a manage-capable owner session and return `no-store`; t
 | `GET /galleries/:eventId` | Public or grant | Public event metadata, or `401` for a protected event without access. `eventId` may be the stored ID or slug. |
 | `GET /galleries/:eventId/preview` | Public | The same text and identifiers as a protected card, with optional `sessionDate` and `accessEndsAt` in format 2, including unlisted online galleries. No cover or photo URL. The full gallery still requires its password. |
 | `POST /galleries/:eventId/unlock` | Public + Turnstile | `{ password, turnstileToken }`; on success `{ unlocked: true }` and an event-grant cookie. |
-| `GET /galleries/:eventId/photos?cursor=&limit=` | Public or grant | Published photos, their revisioned derived-source URLs, and a revision-bound cursor. `limit` is 1–100 and defaults to 40. |
+| `GET /galleries/:eventId/photos?cursor=&limit=` | Public or grant | Published photos, their revisioned derived-source URLs, and a revision-bound cursor. `limit` is 1–100 and defaults to 40. The authorized first page in format 2 includes [`totalPublished`](decisions/ADR-092-published-photo-total.md). This count excludes unpublished and replacement staging rows. Older servers may omit it. |
 | `GET /admin/galleries?cursor=&limit=` | Admin | Paginated galleries, including draft, unlisted, offline, and deletion-pending. Returns `{ events, nextCursor }`, ordered by event date and ID. `limit` defaults to 24 and must be 1–48. Each item includes `storageBytes` and `photoCount`; the count excludes photo rows in `deleting` or `deleted` state. |
 | `POST /admin/galleries/:eventId/view` | Owner admin | For a published, online gallery, returns `{ slug }`. For protected galleries it also issues a current gallery-scoped grant cookie, so the owner can open the ordinary viewer without entering the visitor password. Read-only demo sessions cannot use it. |
 | `POST /admin/galleries` | Admin | Creates a gallery; returns `201` with the full internal event record. |
@@ -103,6 +103,8 @@ With `X-Cadrora-Format: 2`, open board responses also report [capacity](decision
 | `GET /admin/galleries/:eventId/selection?version=` | Owner | Omit the query for the current list or specify a positive historical version. Submitted names and notes survive a replacement or removal until gallery deletion. |
 | `PUT /admin/galleries/:eventId/selection` | Owner | `configure` with `quota` from 1 to 200 or `null` for unconstrained choices. `reopen` preserves the dated version and records when editing resumed. |
 | `GET /admin/galleries/:eventId/selections` | Admin | Existing paginated workspace for hearts and retouch requests. The singular endpoint above is the versioned hand-off. |
+| `GET /admin/galleries/:eventId/selections/lightroom?view=` | Owner | [Lightroom Classic beta](decisions/ADR-093-lightroom-selection-snapshot.md). For a protected gallery only, request `favorites` or `retouch` for one consistent snapshot of ordered filenames. Max 10,000 names and 4 MiB per manifest. |
+| `GET /admin/galleries/:eventId/statistics` | Owner | [Gallery activity](decisions/ADR-091-gallery-delivery-and-setup.md) for up to 90 UTC days. Days without recorded activity may be absent. The separate selection summary represents current protected choices. Both owner responses use `no-store`. |
 
 ## Imports and media ingress
 

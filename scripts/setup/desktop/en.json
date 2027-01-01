@@ -42,7 +42,7 @@
   "stopped": "Installation paused",
   "ready": "Your site is live",
   "error": "Check this step",
-  "fallback": "The assistant stopped. Return to the start to resume or use setup.ps1 for diagnostics.",
+  "fallback": "The assistant stopped. Return to the start to check this PC or resume with the same installation name.",
   "windows": "Open Install Cadrora.cmd on Windows.",
   "language": "Language",
   "stage": "STEP {0} OF 5",
@@ -62,7 +62,21 @@
     "turnstileMismatch": "Check your Turnstile keys, exact domain, Managed mode and disabled pre-clearance. You can also enter new keys.",
     "dependenciesLocked": "A file is busy\nClose local previews, tests and applications using the following folder, then check again.\n{0}\\node_modules\n\nYour answers and keys are saved.",
     "dependenciesFailed": "Tool installation interrupted\nCheck your connection and the following folder before retrying. Your answers and keys are saved.\n{0}",
-    "confirm": "Type {0} exactly without https://, then choose “Publish to this domain”. To pause, choose “Resume later”.",
-    "firstLogin": "Sign in to your website\n1. Choose “Open private file” to find your password in the following file.\n{0}\n2. Copy only the value after ADMIN_PASSWORD= and keep it in your password manager. Leave the file unchanged.\n3. Paste the password on your website sign-in page and complete the security check.\n4. Return here once you see the dashboard. If you have trouble signing in, choose “Resume later”."
+    "confirm": "Type {0} exactly without https://, then choose “Publish on this domain”. To pause, choose “Resume later”.",
+    "firstLogin": "Sign in to your website\n1. Choose “Open private file” to find your password in the following file.\n{0}\n2. Copy only the value after ADMIN_PASSWORD= and keep it in your password manager. Leave the file unchanged.\n3. Paste the password on your website sign-in page and complete the security check.\n4. Return here once you see the dashboard. If you have trouble signing in, choose “Resume later”.",
+    "willInstall": "missing or unsupported. The assistant will help install it during setup.",
+    "reserved": "This installation name or hostname is reserved. Choose another name or use Installation options to re-enter the target before publication.",
+    "githubWatching": "GitHub is publishing your website\nThe checks can take several minutes. Copy the link below to follow progress. You can choose “Resume later” at the next question. GitHub will continue in the meantime.",
+    "githubForkRequired": "Create your own GitHub fork, clone it and open Install Cadrora.cmd in that folder.",
+    "githubCheckoutRequired": "Clone your fork, select its branch and open Install Cadrora.cmd in that folder. A ZIP download cannot receive automatic updates.",
+    "githubAuthentication": "GitHub no longer accepts your login. Return to the start and resume with the same installation name to sign in again.",
+    "recoveryHint": "To correct the target before publication or replace the API token, choose “Resume later” and open Installation options on the start screen.",
+    "editTargetLocked": "Publication has already started. Keep this folder and its password. Use a new installation name for a different account or website address. To replace only the API token, use Installation options on the start screen.",
+    "editTargetRestart": "Return to the start and use the same installation name to enter the corrected details.",
+    "rotateAfterSetup": "If the initial token grants Workers Admin, replace it through Installation options on the start screen. Revoke the first token once publication succeeds with reduced permissions.",
+    "dependenciesInvalid": "The installed packages could not be verified. Resume with the same installation name to repair this step.",
+    "commandFailed": "The operation stopped with code {1}. Resume with the same installation name. For details, open this log.\n{0}",
+    "stateWriteFailed": "Windows could not save your progress or keys in this file.\n{0}\nClose programs using this file or its .bak backup. Wait a few seconds and resume with the same name. Keep both files and any temporary file for troubleshooting.\n{1}",
+    "done": "Your website is installed\nhttps://{0}\nYou confirmed sign-in at https://{0}/admin/login. Keep your private password file safe.\n{1}\nOpen Site settings to add your name, contact details and services. Test a protected gallery while signed out before sharing. See docs/after-deployment.md. This installation covers only the specified address. It does not configure www or GitHub updates. Keep this folder and resume with the same installation name."
   }
 }

@@ -36,6 +36,7 @@ async function exportsFor(owner, expected) {
     await download.delete();
   }
   const lightroom = owner.locator('.selection-board__body .lightroom-export').first();
+  assert.match(await lightroom.locator('summary').textContent(), /Lightroom Classic .*B[ÊE]TA/u);
   if (!(await lightroom.evaluate(node => node.open))) await lightroom.locator('summary').click();
   const [manifest] = await Promise.all([
     owner.waitForEvent('download'), lightroom.locator('button').first().click(),

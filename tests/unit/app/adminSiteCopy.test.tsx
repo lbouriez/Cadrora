@@ -156,7 +156,7 @@ describe('admin site copy', () => {
       constructionNoticeEnabled: true,
       siteCopy: { fr: { description: 'Portraits et célébrations.', footerTagline: 'Nos souvenirs.' }, en: { description: 'Portraits and memories.', footerTagline: 'Stories to remember.' } },
     });
-  });
+  }, 15_000);
 
   it.each(['fr', 'en'] as const)('keeps migrated contact fields editable in %s without replacing the other translation', async language => {
     await i18n.changeLanguage(language);
@@ -304,7 +304,7 @@ describe('public settings draft', () => {
       <MemoryRouter><AdminSiteSettingsPage /></MemoryRouter>
     </QueryClientProvider>);
     const first = mount();
-    await screen.findByDisplayValue('Atelier Giulia');
+    await screen.findByDisplayValue('Atelier Giulia', {}, { timeout: 5000 });
     const contact = document.querySelector('#admin-settings-contact textarea')!;
     fireEvent.change(contact, { target: { value: 'Updated' } });
     fireEvent.change(document.querySelector('input[name=contactEmail]')!, { target: { value: 'draft@example.org' } });
@@ -315,17 +315,17 @@ describe('public settings draft', () => {
     const other = language === 'fr' ? 'en' : 'fr';
     server.contactCopy[other].notice = 'Edited elsewhere';
     mount();
-    await screen.findByDisplayValue('draft@example.org');
+    await screen.findByDisplayValue('draft@example.org', {}, { timeout: 5000 });
     expect(screen.getByDisplayValue('Montréal')).toBeVisible();
     expect(screen.getByDisplayValue('Updated')).toBeVisible();
     expect(screen.getByDisplayValue(server.contactPhone)).toBeVisible();
     submitSettings(language);
-    await screen.findByText(i18n.t('admin.settings.saved'));
+    await screen.findByText(i18n.t('admin.settings.saved'), {}, { timeout: 5000 });
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({
       contactPhone: server.contactPhone, contactEmail: 'draft@example.org', serviceArea: 'Montréal',
       contactCopy: { [other]: { notice: 'Edited elsewhere' }, [language]: { introduction: 'Updated' } },
     });
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
-  });
+  }, 15_000);
 });

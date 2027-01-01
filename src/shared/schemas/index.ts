@@ -17,3 +17,4 @@ export * from './workerErrors';
 
 export * from './selection';
 export * from './galleryStatistics';
+export * from './lightroom';

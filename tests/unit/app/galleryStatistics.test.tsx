@@ -4,11 +4,14 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
+import { saveFile } from '../../../src/app/selection/export';
 import { i18n } from '../../../src/app/i18n';
 import { AdminAccessProvider } from '../../../src/app/admin/AdminAccessContext';
 import { activityPeriod } from '../../../src/app/admin/galleryActivity';
 import { GalleryStatisticsPage } from '../../../src/app/admin/GalleryStatisticsPage';
 import { statisticsResources } from '../../../src/app/admin/statisticsResources';
+
+vi.mock('../../../src/app/selection/export', () => ({ saveFile: vi.fn() }));
 
 const stats = { asOf: '2026-03-01T00:00:01Z', slug: 'lac', title: 'Lac', id: 'lake', selection: null, published: 500,
   days: [
@@ -69,4 +72,52 @@ it('rejects statistics that belong to another gallery and permits a retry', asyn
   fireEvent.click(screen.getByText('Réessayer'));
   expect(await screen.findByText(/Aucune activité/u)).toBeVisible();
   expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it('reports a zero peak when only the other metric has activity', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ ...stats, days: stats.days.slice(0, 2) })));
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: /Téléchargements/u }));
+  expect(screen.getByText(/Maximum par jour.*0$/u)).toBeVisible();
+});
+
+it('exports only the selected UTC days and daily counters, and recovers from an export error', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+    ...stats, asOf: '2026-02-28T19:00:01-05:00',
+    selection: { enabled: true, quota: 10, version: 2, favorites: 8, retouch: 6, submittedAt: null },
+  })));
+  vi.mocked(saveFile).mockImplementationOnce(() => { throw new Error('Unavailable'); });
+  mount();
+  fireEvent.click(await screen.findByText('7 jours'));
+  fireEvent.click(screen.getByText('Consulter les chiffres par jour'));
+  const button = screen.getByRole('button', { name: 'Exporter en CSV' });
+  fireEvent.click(button);
+  expect(screen.getByRole('alert')).toHaveTextContent(/CSV/u);
+  fireEvent.click(button);
+  expect(screen.queryByRole('alert')).toBeNull();
+  const [blob, filename] = vi.mocked(saveFile).mock.calls.at(-1)!;
+  expect(filename).toBe('lac-2026-03-01-7d.csv');
+  const content = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(new Error('Cannot read CSV'));
+    reader.readAsText(blob);
+  });
+  expect(content.split('\r\n')).toEqual([
+    'Jour (UTC),Ouvertures,Téléchargements,Dont originaux,Octets',
+    '2026-02-23,1,0,0,0',
+    ...[24, 25, 26, 27, 28].map(day => '2026-02-' + day + ',0,0,0,0'),
+    '2026-03-01,2,1,1,123', '',
+  ]);
+});
+
+it('hides the previous gallery title and figures when a refresh is denied', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json(stats))
+    .mockResolvedValueOnce(new Response(null, { status: 403 })));
+  mount();
+  await screen.findByText('Lac');
+  fireEvent.click(screen.getByText('Actualiser'));
+  await screen.findByRole('alert');
+  expect(screen.queryByText('Lac')).toBeNull();
+  expect(screen.queryByText('Exporter en CSV')).toBeNull();
 });

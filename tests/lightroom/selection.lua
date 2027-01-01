@@ -9,6 +9,7 @@ assert(list.lang == 'fr' and list.slug == 'ecole-2026' and list.kind == 'v2')
 assert(Selection.parse('CADRORA/1\ten\tday\tfavorites\t1\nCafé.jpg\n'))
 for _, bad in ipairs({ '', 'return os.execute("unsafe")', header .. '0\n', example .. 'extra\n',
     header .. '1\n..\\image\n', header .. '1\n/path.jpg\n', header .. '1\nx\0.jpg\n',
+    header .. '1\n\255.jpg\n', header .. '1\n\237\160\128.jpg\n', header .. '1\n' .. string.rep('📷',257) .. '\n',
     header .. '1\n\n', header .. '2\nmissing.jpg\n', header .. '1\na\tb\n', string.rep('a',4194305) }) do
     assert(not Selection.parse(bad))
 end
@@ -22,6 +23,7 @@ assert(#Selection.match({'one.jpg','ONE.png'}, {'one.CR3'}, identity) == 0)
 
 -- Exercise the Lightroom entry point with a mock SDK, including refusal,
 -- virtual copies, a pre-existing collection, and optional source selection.
+candidates[#candidates + 1] = 'missing.mp4'
 local confirm, writes, files, selected, target, prompt = 'cancel', 0, {'sample.cadrora'}, nil, true, nil
 local collection = { addPhotos=function(_,photos) assert(#photos==2); selected=photos end }
 local catalog = {
@@ -31,6 +33,7 @@ local catalog = {
         local result = {}
         for _,photo in ipairs(photos) do result[photo]={path=photo,isVirtualCopy=photo=='x.jpg'} end
         result['x.CR2'].isVirtualCopy = true
+        result['missing.mp4'].fileFormat = 'VIDEO'
         return result
     end,
     withWriteAccessDo=function(_,_,fn) writes=writes+1; fn() end,

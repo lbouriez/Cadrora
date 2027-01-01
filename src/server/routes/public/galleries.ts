@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { PreviousGalleries, PreviousGallery, PreviousPreview } from '../../../shared/schemas/previous';
 import { CURRENT_FORMAT, FORMAT_HEADER } from '../../../shared/responseFormat';
 import { optionalRead } from '../../http/optionalRead';
-import { forReader } from '../../http/responseFormat';
+import { currentFormat, forReader } from '../../http/responseFormat';
 import { ApiException } from '../../../shared/errors/ApiError';
 import type { Event, EventGrant } from '../../../shared/schemas';
 import {
@@ -231,7 +231,8 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       throw await eventAccessError(context, event);
     }
     applyCachePolicy(context, galleryCachePolicy(event));
-    context.header('ETag', `"event-${event.id}-${event.revision}-photos"`);
+    const includeTotal = !query.data.cursor && currentFormat(context);
+    context.header('ETag', `"event-${event.id}-${event.revision}-photos${includeTotal ? '-v2' : ''}"`);
     context.header('X-Cadrora-Revision', String(event.revision));
 
     const cursor = query.data.cursor ? decodePhotoCursor(query.data.cursor) : null;
@@ -239,23 +240,26 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       throw new ApiException('STALE_CURSOR', 'errors.staleCursor', 409);
     }
     const pageSize = query.data.limit;
+    const published = `FROM photos p ${ORDINARY_IMPORT} WHERE p.event_id = ?1 AND p.state = 'published'`;
+    // An uncorrelated scalar count shares the first page's snapshot and keeps the ordered LIMIT.
+    const countColumn = includeTotal ? `, (SELECT COUNT(*) ${published}) AS total_published` : '';
     const idsQuery = cursor
       ? context.env.DB.prepare(
-          `SELECT p.id, p.sort_key FROM photos p ${ORDINARY_IMPORT}
-           WHERE p.event_id = ?1 AND p.state = 'published'
+          `SELECT p.id, p.sort_key ${published}
              AND (p.sort_key > ?2 OR (p.sort_key = ?2 AND p.id > ?3))
            ORDER BY p.sort_key ASC, p.id ASC LIMIT ?4`,
         ).bind(event.id, cursor.sortKey, cursor.id, pageSize + 1)
       : context.env.DB.prepare(
-          `SELECT p.id, p.sort_key FROM photos p ${ORDINARY_IMPORT}
-           WHERE p.event_id = ?1 AND p.state = 'published'
+          `SELECT p.id, p.sort_key${countColumn} ${published}
            ORDER BY p.sort_key ASC, p.id ASC LIMIT ?2`,
         ).bind(event.id, pageSize + 1);
-    const idResult = await idsQuery.all<{ id: string; sort_key: string }>();
+    const idResult = await idsQuery.all<{ id: string; sort_key: string; total_published?: number }>();
+    const totalPublished = includeTotal ? idResult.results[0]?.total_published ?? 0 : undefined;
     const hasMore = idResult.results.length > pageSize;
     const pageRows = idResult.results.slice(0, pageSize);
     if (pageRows.length === 0) {
       return validatedJson(context, PublicPhotoPageSchema, {
+        totalPublished,
         eventRevision: event.revision,
         photos: [],
         nextCursor: null,
@@ -276,6 +280,7 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
       ? encodePhotoCursor({ sortKey: last.sort_key, id: last.id, revision: event.revision })
       : null;
     return validatedJson(context, PublicPhotoPageSchema, {
+      totalPublished,
       eventRevision: event.revision,
       photos,
       nextCursor,

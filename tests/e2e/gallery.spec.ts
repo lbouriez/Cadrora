@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, mockGallery, publicEvent, publicPhoto, test } from './fixtures';
 
 test('demande les photos sans attendre les details de la galerie', async ({ page }) => {
@@ -345,6 +346,85 @@ test('selectionne une plage avec Maj et toutes les photos disponibles avec Ctrl+
   await expect(page.getByText(/2 photos sélectionnées|2 photos selected/i)).toBeVisible();
   await page.getByRole('button', { name: /terminer la sélection|finish selecting/i }).click();
   await expect(page.getByRole('link', { name: 'portrait-au-jardin.jpg' })).toBeVisible();
+});
+
+async function mockPagedPhotos(page: Page, legacy = false) {
+  await page.route('**/api/v1/galleries/mariage-lumiere/photos*', async route => {
+    const first = !new URL(route.request().url()).searchParams.has('cursor');
+    await route.fulfill({ json: {
+      eventRevision: publicEvent.revision,
+      nextCursor: first ? 'next' : null,
+      ...(first && !legacy ? { totalPublished: 5 } : {}),
+      photos: (first ? [1, 2, 3, 4] : [5]).map(n => ({
+        ...publicPhoto, id: `photo-${n}`, filename: `photo-${n}.jpg`, sortKey: String(n),
+      })),
+    } });
+  });
+}
+
+test('garde la position dans les résultats paginés et accepte un lien hors filtre', async ({ page }) => {
+  await mockGallery(page);
+  await page.addInitScript(() => {
+    sessionStorage.setItem('cadrora:face-search:mariage-lumiere', JSON.stringify({
+      photoIds: ['photo-5', 'photo-1'], savedAt: '2026-09-21T18:00:00.000Z',
+    }));
+  });
+  await mockPagedPhotos(page);
+  await page.goto('/e/mariage-lumiere/photo/photo-1?view=matches');
+  await expect(page.getByRole('dialog')).toHaveAccessibleName(/^Photo 2 (sur|of) 2$/u);
+  await expect(page.locator('.photo-viewer__arrow--previous')).toBeEnabled();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page).toHaveURL(/photo-5\?view=matches$/u);
+  await expect(page.getByRole('dialog')).toHaveAccessibleName(/^Photo 1 (sur|of) 2$/u);
+  await page.goto('/e/mariage-lumiere/photo/photo-2?view=matches');
+  await expect(page.getByRole('dialog')).toHaveAccessibleName(/^Photo 2 (sur|of) 5$/u);
+});
+
+test('ne présente pas la taille du lot comme le total avec un ancien serveur', async ({ page }) => {
+  await mockGallery(page);
+  await mockPagedPhotos(page, true);
+  await page.goto('/e/mariage-lumiere/photo/photo-1');
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Photo 1');
+  await expect(page.locator('.photo-viewer__progress')).toHaveCount(0);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('dialog')).toHaveAccessibleName(/^Photo 2 (sur|of) 5$/u);
+});
+
+test('propose une reprise dans la visionneuse après un changement de galerie en cours de lecture', async ({ page }) => {
+  await mockGallery(page);
+  await mockPagedPhotos(page);
+  let attempts = 0;
+  let initial = 0;
+  let offline = true;
+  await page.route('**/api/v1/galleries/mariage-lumiere/photos*', async route => {
+    const hasCursor = new URL(route.request().url()).searchParams.has('cursor');
+    if (!hasCursor && ++initial > 1 && offline) {
+      await route.fulfill({ status: 503, json: { code: 'UNAVAILABLE' } });
+      return;
+    }
+    if (hasCursor && ++attempts === 1) {
+      await route.fulfill({ status: 409, json: { code: 'STALE_CURSOR', message: 'errors.staleCursor', requestId: 'changed' } });
+      return;
+    }
+    await route.fallback();
+  });
+  await page.goto('/e/mariage-lumiere/photo/photo-4');
+  const viewer = page.getByRole('dialog');
+  await expect(viewer).toHaveAccessibleName(/^Photo 4 (sur|of) 5$/u);
+  const retry = viewer.getByRole('button', { name: /réessayer le chargement|retry loading photos/iu });
+  await retry.click();
+  // The refresh and its single automatic retry failed. The visitor can
+  // retry again without the viewer replaying the rejected cursor.
+  await expect.poll(() => initial).toBe(3);
+  await expect(retry).toBeVisible();
+  expect(attempts).toBe(1);
+  offline = false;
+  await retry.click();
+  await expect(viewer.locator('.photo-viewer__arrow--next')).toBeEnabled();
+  expect(initial).toBe(4);
+  expect(attempts).toBe(2);
+  await page.keyboard.press('ArrowRight');
+  await expect(viewer).toHaveAccessibleName(/^Photo 5 (sur|of) 5$/u);
 });
 
 test('conserve les resultats IA dans la session et filtre la galerie', async ({ page }) => {

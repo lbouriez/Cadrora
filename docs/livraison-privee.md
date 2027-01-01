@@ -53,13 +53,10 @@ Les invités utilisent la coche, puis **Relire les choix et ajouter des notes**.
 
 Le studio peut **Copier pour Lightroom** pour filtrer les noms sans extension dans Lightroom Classic. Contrôlez le nombre de résultats. Le fichier TXT contient les noms exacts, le fichier JSON distingue les doublons et contient la date, les identifiants et les notes. **Rouvrir la sélection** permet une nouvelle remise et conserve la version précédente dans l’historique. Un nom et une note déjà remis peuvent y rester après retrait du cliché, jusqu’à la suppression de la galerie. Évitez toute information sensible.
 
-## Utiliser le module Lightroom Classic
+<a id="utiliser-le-module-lightroom-classic"></a>
+## Utiliser le module Lightroom Classic (bêta)
 
-1. Dans l’import de la galerie, ouvrez **Importer depuis Lightroom Classic** et téléchargez le module. Décompressez le ZIP dans un emplacement permanent. Dans Lightroom Classic, ouvrez **Fichier → Gestionnaire de modules externes → Ajouter** et sélectionnez `Cadrora.lrplugin`.
-2. Dans la bibliothèque, sélectionnez les originaux de la séance. Dans les modules externes, choisissez **Préparer des JPEG pour Cadrora**. Gardez ensemble les JPEG et `Cadrora.txt` dans le nouveau dossier. Choisissez ce dossier dans Cadrora. Vérifiez le nombre et la galerie avant l’envoi. Publiez séparément.
-3. Après les choix des clients, ouvrez **Sélections** et exportez le fichier `.cadrora` de la version validée ou de la liste actuelle. Dans Lightroom Classic, sélectionnez les originaux de la séance puis lancez **Importer une sélection Cadrora**. Vérifiez le bilan et confirmez la création de la collection.
-
-`IMG_42.jpg` peut retrouver `IMG_42.CR3`. Conservez les noms des fichiers et filtrez sur les RAW si vous avez aussi des JPEG. Le module ignore les copies virtuelles et écarte les correspondances ambiguës. Les RAW et les retouches restent sur votre ordinateur. Protégez les listes de noms comme vos autres fichiers clients.
+Le [guide du module Lightroom Classic (bêta)](lightroom-fr.md) explique comment installer le ZIP disponible dans l’import, préparer les JPEG et retrouver les choix des clients dans une collection. Le module reste à valider dans l’application Adobe. Faites l’essai avec trois photos avant toute livraison client.
 
 ## Suivre une livraison
 

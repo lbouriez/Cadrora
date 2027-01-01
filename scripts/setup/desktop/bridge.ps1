@@ -5,6 +5,20 @@ $script:Menu = [ordered]@{}
 $script:GitHubLogin = $false
 $script:Installed = $false
 
+function Get-SetupFailureMessage {
+    param([Exception]$Exception)
+    # Untranslated errors may contain native command output or request data.
+    # A familiar prefix alone is not proof that a message came from setup.
+    if ($Exception.Data['CadroraFormattedMessage'] -eq $true) { return $Exception.Message }
+    $github = Get-Content -LiteralPath (Join-Path $PSScriptRoot "../messages.github.$($script:SetupText.languageCode).json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($catalog in @($script:SetupText, $github, $Labels.guidance)) {
+        foreach ($entry in $catalog.PSObject.Properties) {
+            if ($Exception.Message -ceq $entry.Value) { return $entry.Value }
+        }
+    }
+    return $Labels.fallback
+}
+
 function Send-SetupCard {
     param([string]$Text, [string]$Tone = 'Gray', [bool]$Heading = $false)
     $Events.Add(@{ Kind = 'Card'; Text = $Text.Trim(); Tone = $Tone; Heading = $Heading; Phase = $script:Phase })
@@ -38,6 +52,9 @@ function Write-SetupText {
 
 function Write-SetupBlock {
     param([string]$Text, [ConsoleColor]$Accent = 'Cyan')
+    if ($Text -eq (Get-SetupText 'profileChoose') -or $Text -eq (Get-SetupText 'githubTools')) {
+        & $script:SetupProgressObserver 'github-repository'
+    }
     if ($Text.StartsWith((Get-SetupText 'title')) -and -not $Options.Diagnose) { return }
     $script:Menu = [ordered]@{}
     $script:GitHubLogin = $Text -eq (Get-SetupText 'githubLogin')
@@ -64,17 +81,20 @@ function Write-SetupNotice {
 function Invoke-SetupGitHubLogin {
     # gh needs a real console for its device code and Enter key. Do not capture that code.
     Send-SetupCard $Labels.github 'Cyan' $true
-    Start-Process -FilePath $env:CADRORA_GH_EXE -ArgumentList @(
+    $login = Start-Process -FilePath $env:CADRORA_GH_EXE -ArgumentList @(
         'auth','login','--hostname','github.com','--git-protocol','https','--web','--scopes','repo,workflow'
-    ) -WindowStyle Normal -Wait -ErrorAction Stop
+    ) -WindowStyle Normal -PassThru -ErrorAction Stop
+    # Start-Process -Wait also waits for descendants, including a newly opened browser.
+    try { $login.WaitForExit() } finally { $login.Dispose() }
 }
 
 function Read-SetupPrompt {
-    param([string]$Text, [string]$Default = '', [string]$DefaultLabel = '', [switch]$AsSecureString)
+    param([string]$Text, [string]$Default = '', [string]$DefaultLabel = '', [switch]$AsSecureString, [string]$ConfirmHost = '')
     $prompt = @{ Kind = 'Prompt'; Text = ($Text -split '\r?\n')[0]; Default = $Default; Phase = $script:Phase
         Mode = 'text'; Choices = [ordered]@{}; Submit = $Labels.next }
     $choices = $prompt.Choices
-    if ($DefaultLabel -and $DefaultLabel -ceq (Get-SetupText 'githubPublishDefault')) {
+    if ($ConfirmHost) {
+        $prompt.ConfirmHost = $ConfirmHost
         $prompt.Mode = 'confirm'
         $prompt.Default = ''
         $prompt.Submit = $Labels.publish
@@ -129,7 +149,6 @@ function Read-SetupPrompt {
         }
         throw [InvalidOperationException]::new()
     }
-    if ($Text -eq (Get-SetupText 'instance')) { & $script:SetupProgressObserver 'github-repository' }
     $value = ([string]$reply.Value).Trim()
     if (-not $value -and $prompt.Mode -ne 'confirm') { return $Default }
     return $value

@@ -42,7 +42,7 @@ function Confirm-SetupPublication {
     $resourceState = Get-SetupText ('plan_' + $Matches[2])
     $modelState = Get-SetupText ('plan_faces_' + $Matches[3])
     Write-SetupBlock ((Get-SetupText 'publicationPlan') -f $Hostname, $Account, $Instance, $hostState, $resourceState, $modelState) -Accent Yellow
-    $inputValue = Read-SetupPrompt ((Get-SetupText 'confirm') -f $Hostname) -DefaultLabel (Get-SetupText 'githubPublishDefault')
+    $inputValue = Read-SetupPrompt ((Get-SetupText 'confirm') -f $Hostname) -DefaultLabel (Get-SetupText 'githubPublishDefault') -ConfirmHost $Hostname
     if ($inputValue -cne $Hostname) {
         Write-SetupText (Get-SetupText 'paused')
         return $false
@@ -77,6 +77,7 @@ function Invoke-SetupCommand {
         Write-SetupNotice ((Get-SetupText 'commandLogFailure') -f $log) 'Warning'
         $failure = [Exception]::new(((Get-SetupText 'commandFailed') -f $log, $exitCode))
         $failure.Data['ExitCode'] = $exitCode
+        $failure.Data['CadroraFormattedMessage'] = $true
         throw $failure
     }
     Write-SetupNotice (Get-SetupText 'commandComplete') 'Success'
@@ -183,6 +184,22 @@ function Set-SetupSecret {
     finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
 }
 
+# On Windows child processes inherit the process environment. Browser and
+# editor windows launched during publication must not inherit deployment keys.
+function Invoke-SetupWithoutSecrets {
+    param([scriptblock]$Action)
+    $savedKeys = @{}
+    try {
+        foreach ($key in 'CLOUDFLARE_API_TOKEN','CLOUDFLARE_API_KEY','TURNSTILE_SECRET_KEY','ADMIN_SECRET_HASH','AUTH_PEPPER','ADMIN_PASSWORD') {
+            $savedKeys[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
+            [Environment]::SetEnvironmentVariable($key, $null, 'Process')
+        }
+        & $Action
+    } finally {
+        foreach ($key in $savedKeys.Keys) { [Environment]::SetEnvironmentVariable($key, $savedKeys[$key], 'Process') }
+    }
+}
+
 function Open-SetupPage {
     param([string]$Url)
     # Only Cloudflare and fixed pages on this saved installation may be opened.
@@ -194,7 +211,7 @@ function Open-SetupPage {
     }
     # This is the user's interactive browser step, so the window must be visible.
     try {
-        Start-Process -FilePath $Url -WindowStyle Normal -ErrorAction Stop | Out-Null
+        Invoke-SetupWithoutSecrets { Start-Process -FilePath $Url -WindowStyle Normal -ErrorAction Stop | Out-Null }
         Write-SetupNotice ((Get-SetupText 'browserOpened') -f $address.GetLeftPart([UriPartial]::Path))
     } catch {
         Write-SetupNotice (Get-SetupText 'openFailed') 'Warning'
@@ -688,7 +705,7 @@ function Invoke-CadroraSetup {
     $defaultInstance = if ($savedInstances.Count -eq 1) { $savedInstances[0].Name } else { '' }
     $instance = Read-SetupValue 'instance' '^(?!preview$)[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$' $defaultInstance
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $Root 'sites') -Filter profile.json -Recurse) {
-        $profile = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+        $profile = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($profile.PSObject.Properties.Name -contains 'deployment' -and $profile.deployment.PSObject.Properties.Name -contains 'instance') {
             if ($profile.id -in @('cadrora', 'atelier-giulia') -and $profile.deployment.instance -eq $instance) { throw (Get-SetupText 'reserved') }
         }
@@ -710,9 +727,7 @@ function Invoke-CadroraSetup {
             Set-SetupAnswer 'faceSearch' $FaceSearch.IsPresent.ToString().ToLowerInvariant()
         }
         if ($FaceSearch -and (Get-SetupAnswer 'faceSearch') -eq 'false') { throw (Get-SetupText 'targetChanged') }
-        # Old local publications retain their recovery path. New installations
-        # always use the user's fork and Actions unless -PublishFromPC is explicit.
-        $useGitHub = -not $PublishFromPC -and ((Get-SetupAnswer 'githubRepository') -or $script:SetupSession.State.publication.Count -eq 0)
+        $useGitHub = Resolve-SetupGitHubMode $directory $PublishFromPC.IsPresent
         if (-not $useGitHub) { Write-SetupBlock (Get-SetupText 'pcWarning') -Accent Yellow }
         if ($useGitHub) {
             if (-not $node) { $node = Install-SetupNode $Root $minimums }
@@ -861,8 +876,12 @@ function Invoke-CadroraSetup {
             foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
             Pop-Location
         }
+    } catch [OperationCanceledException] {
+        # A desktop pause is not a failed check. Stop-SetupSession closes a running step.
+        throw
     } catch {
-        if (-not $script:SetupSession.ContainsKey('WriteFailed') -and $script:SetupSession.State.currentStep) {
+        $state = $script:SetupSession.State
+        if (-not $script:SetupSession.ContainsKey('WriteFailed') -and $state.currentStep -and $state.steps[$state.currentStep].status -eq 'running') {
             Set-SetupStep $script:SetupSession.State.currentStep 'failed' 'operation-failed-see-terminal'
         }
         throw

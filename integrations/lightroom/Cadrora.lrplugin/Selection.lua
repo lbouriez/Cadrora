@@ -1,6 +1,31 @@
 -- Pure Lua 5.1. The input is data, never a Lua chunk or a path to a photo.
 local M = {}
 
+-- Lua 5.1 has no utf8 library. Reject malformed strings before passing
+-- them to Lightroom dialogs. Count UTF-16 units like the filename schema.
+local function validName(name)
+    if name == '' or #name > 2048 or name == '.' or name == '..' or name:find('[%c/\\]') then return false end
+    local i, units = 1, 0
+    while i <= #name do
+        local a, b = name:byte(i, i+1)
+        local width = 1
+        if a >= 128 then
+            if not b or a < 194 or a > 244 then return false end
+            if (a == 194 and b < 160) or (a == 224 and b < 160) or (a == 237 and b >= 160)
+                or (a == 240 and b < 144) or (a == 244 and b > 143) then return false end
+            width = a < 224 and 2 or a < 240 and 3 or 4
+            for j = i+1, i+width-1 do
+                local c = name:byte(j)
+                if not c or c < 128 or c > 191 then return false end
+            end
+        end
+        units = units + (width == 4 and 2 or 1)
+        if units > 512 then return false end
+        i = i + width
+    end
+    return true
+end
+
 function M.parse(bytes)
     if type(bytes) ~= 'string' or #bytes > 4194304 or string.find(bytes, '%z') then return nil end
     local data = bytes:gsub('\r\n', '\n')
@@ -14,8 +39,7 @@ function M.parse(bytes)
     if count < 1 or count > 10000 then return nil end
     local names = {}
     for name in data:sub(first + 1):gmatch('([^\n]*)\n') do
-        if #name == 0 or #name > 2048 or name == '.' or name == '..'
-            or name:find('[%c/\\]') or #names >= count then return nil end
+        if #names >= count or not validName(name) then return nil end
         names[#names + 1] = name
     end
     if #names ~= count then return nil end
