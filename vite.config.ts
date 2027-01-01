@@ -1,8 +1,10 @@
 import { cloudflare } from '@cloudflare/vite-plugin';
 import react from '@vitejs/plugin-react';
+import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig, type ViteDevServer } from 'vite';
 import { serveGuides } from './scripts/build/guides.mjs';
+import { buildVersion } from './scripts/build/version.mjs';
 import { prepareLocalProfile, previewProfile } from './scripts/sites/localProfile.mjs';
 
 const escapeHtml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -13,6 +15,9 @@ export default defineConfig(async ({ command, isPreview }) => {
   const local = await previewProfile(process.env, isPreview);
   const { profile: site, metadata } = local;
   const siteId = site.id;
+  // A preview serves the original compiled identifier, even in another month.
+  const release = isPreview ? null : buildVersion();
+  const publicVersion = site.showFooterVersion ? release?.display ?? null : null;
   if (showcaseDemo && site.allowShowcase !== true) throw new Error('This site profile does not allow the showcase demo.');
   if (command === 'serve' && !process.env.CADRORA_E2E_STATE) await prepareLocalProfile(local);
   return {
@@ -41,6 +46,7 @@ export default defineConfig(async ({ command, isPreview }) => {
       },
     },
     define: {
+      __CADRORA_PUBLIC_VERSION__: JSON.stringify(publicVersion),
       __CADRORA_SHOWCASE_DEMO__: JSON.stringify(showcaseDemo),
       __CADRORA_BUILD_METADATA__: JSON.stringify(metadata),
       __CADRORA_SITE_ID__: JSON.stringify(siteId),
@@ -54,11 +60,17 @@ export default defineConfig(async ({ command, isPreview }) => {
       },
       {
         name: 'cadrora-site-document',
+        async writeBundle() {
+          if (this.environment.name !== 'client' || !release) return;
+          // Keep branch, revision and dates outside the published asset directory.
+          await writeFile('dist/build-info.json', JSON.stringify(release, null, 2) + '\n');
+        },
         transformIndexHtml: { order: 'pre', handler(html: string) {
           const icon = site.document.icon;
           const iconType = icon?.endsWith('.svg') ? 'image/svg+xml' : 'image/png';
           const documentHtml = html
             .replace('<html lang="fr">', `<html lang="${site.defaultLanguage ?? 'fr'}" data-site="${siteId}">`)
+            .replace('</head>', publicVersion ? `<meta name="generator" content="Cadrora ${publicVersion}">\n  </head>` : '</head>')
             .replace(/<title>[^<]*<\/title>/u, () => `<title>${escapeHtml(site.name)}</title>`)
             .replace(/(<meta\s+name="description"\s+content=")[^"]*("\s*\/>)/u, (_, start: string, end: string) => start + escapeHtml(site.document.description) + end)
             .replace(/(<meta name="theme-color" content=")[^"]*(" \/>)/u, `$1${site.document.themeColor}$2`)

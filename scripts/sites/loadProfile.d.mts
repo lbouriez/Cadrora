@@ -5,6 +5,7 @@ export interface SiteManifest {
   document: { description: string; themeColor: string; icon?: string | null; fonts?: readonly string[] };
   defaultLanguage?: 'fr' | 'en';
   allowShowcase?: boolean;
+  showFooterVersion?: boolean;
   startupPresentation?: 'media';
   homeImagePreload?: 'full-width';
   deployment?: { instance: string; hostname: string; initialSettingsSql?: string };

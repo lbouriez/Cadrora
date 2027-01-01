@@ -1,6 +1,7 @@
 {
   "id": "atelier-giulia",
   "name": "Atelier Giulia",
+  "showFooterVersion": true,
   "heroImageUrl": "/brand/demo-hero.webp",
   "startupPresentation": "media",
   "document": {

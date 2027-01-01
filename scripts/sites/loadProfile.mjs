@@ -33,6 +33,9 @@ export function loadSiteProfile(siteId, workspace = process.cwd()) {
   if (profile.startupPresentation !== undefined && profile.startupPresentation !== 'media') {
     throw new Error(`Invalid startupPresentation for site profile: ${siteId}`);
   }
+  if (profile.showFooterVersion !== undefined && typeof profile.showFooterVersion !== 'boolean') {
+    throw new Error(`Invalid showFooterVersion for site profile: ${siteId}`);
+  }
   if (profile.homeImagePreload !== undefined && profile.homeImagePreload !== 'full-width') {
     throw new Error(`Invalid homeImagePreload for site profile: ${siteId}`);
   }

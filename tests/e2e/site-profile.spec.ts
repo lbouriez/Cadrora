@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { assertNoHorizontalOverflow, expect, test } from './fixtures';
+import { assertNoHorizontalOverflow, expect, expectFooterVersion, test } from './fixtures';
 
 test.skip(process.env.CADRORA_SITE !== 'atelier-giulia', 'Run with CADRORA_SITE=atelier-giulia.');
 
@@ -84,7 +84,8 @@ test('Atelier Giulia inherits the shared site without demo journeys or invented 
   await expect(page.locator('.public-footer')).toContainText('Des images pleines de vie.');
   const credit = page.locator('.public-footer__credit');
   await expect(credit).toHaveAttribute('href', 'https://cadrora.com/');
-  await expect(credit).toHaveText('par Cadrora');
+  const version = await expectFooterVersion(page, 'credit');
+  await expect(credit).toHaveText('par Cadrora ' + version);
   await expect(credit.locator('img')).toHaveAttribute('src', '/brand/cadrora-credit.webp');
   const signatureAlignment = () => page.locator('.public-footer__signature').evaluate((signature) => {
     const label = signature.querySelector('p');
@@ -170,7 +171,8 @@ test('owner-edited brand copy updates both languages without changing the design
   await expect(page).toHaveTitle('Studio Boréal');
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Portraits du Québec.');
   await expect(page.locator('.public-footer')).toContainText('© Studio Boréal · Des histoires à garder.');
-  await expect(page.locator('.public-footer__credit')).toHaveText('par Cadrora');
+  const version = await expectFooterVersion(page, 'credit');
+  await expect(page.locator('.public-footer__credit')).toHaveText('par Cadrora ' + version);
   await expect(page.locator('.public-construction-notice')).toHaveText('Notre site est en préparation. Merci de votre patience.');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Mariages');
 
@@ -178,7 +180,7 @@ test('owner-edited brand copy updates both languages without changing the design
   await page.locator('.public-header__language').click();
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Portraits from Québec.');
   await expect(page.locator('.public-footer')).toContainText('© Studio Boréal · Stories to keep.');
-  await expect(page.locator('.public-footer__credit')).toHaveText('by Cadrora');
+  await expect(page.locator('.public-footer__credit')).toHaveText('by Cadrora ' + version);
   await expect(page.locator('.public-construction-notice')).toHaveText('Our site is in progress. Thank you for your patience.');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Weddings');
   await page.setViewportSize({ width: 390, height: 844 });

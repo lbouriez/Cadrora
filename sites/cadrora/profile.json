@@ -1,6 +1,7 @@
 {
   "id": "cadrora",
   "name": "Cadrora",
+  "showFooterVersion": true,
   "heroImageUrl": "/brand/demo-hero.webp",
   "homeImagePreload": "full-width",
   "document": {

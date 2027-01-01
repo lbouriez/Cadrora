@@ -189,6 +189,9 @@ describe('public photographer website', () => {
 
     await completeHomePhoto();
     await waitFor(() => expect(screen.getByText('© Studio Boréal · Des histoires à garder.')).toBeTruthy());
+    const release = document.querySelector('.public-footer__credit data');
+    expect(release?.getAttribute('value')).toBe('27.01.1-12250');
+    expect(release?.textContent).toBe('v27.01.1-12250');
     expect(document.querySelector('.public-construction-notice')?.textContent).toBe('Notre site est en préparation. Merci de votre patience.');
     expect(screen.getByText('© Studio Boréal · Des histoires à garder.')).toBeTruthy();
     expect(document.title).toBe('Studio Boréal');
