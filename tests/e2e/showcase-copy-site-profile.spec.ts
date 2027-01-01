@@ -210,11 +210,11 @@ if (!atelier) {
     await expect(viewer).toHaveAccessibleName(/^Photo 121 (sur|of) 500$/u, { timeout: 15_000 });
     await expect.poll(() => page.evaluate(() => performance.getEntriesByType('mark')
       .find(entry => entry.name.startsWith('viewer-start-'))?.name)).toBe('viewer-start-aligned');
-    const progress = viewer.locator('.photo-viewer__progress');
-    await expect(progress).toHaveAttribute('aria-valuenow', '121');
-    await expect(progress).toHaveAttribute('aria-valuemax', '500');
+    await expect(viewer.getByRole('progressbar')).toHaveCount(0);
+    await expect(viewer.locator('.photo-viewer__counter')).toHaveText('121 / 500');
     await page.keyboard.press('ArrowRight');
     await expect(viewer).toHaveAccessibleName(/^Photo 122 (sur|of) 500$/u);
+    await expect(viewer.locator('.photo-viewer__counter')).toHaveText('122 / 500');
     expect(offsets).toEqual([0, 40, 80, 120]);
   });
 }

@@ -12,7 +12,7 @@ export { InfoTooltip } from './InfoTooltip';
 export type { InfoTooltipProps } from './InfoTooltip';
 export type { CarouselProps } from './Carousel';
 export type { VerticalStorySlide, VerticalStorySliderProps } from './VerticalStorySlider';
-export { ChevronLeftIcon, ChevronRightIcon, CloseIcon, DownloadIcon, HeartIcon, InfoIcon, LanguageIcon, RetouchIcon } from './Icons';
+export { ChevronLeftIcon, ChevronRightIcon, CloseIcon, DownloadIcon, HeartIcon, InfoIcon, LanguageIcon, RetouchIcon, ZoomIcon } from './Icons';
 export { FavoriteButton } from './FavoriteButton';
 export { RetouchButton } from './RetouchButton';
 export type { FavoriteButtonProps } from './FavoriteButton';

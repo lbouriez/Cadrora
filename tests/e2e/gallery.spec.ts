@@ -118,6 +118,8 @@ test('la visionneuse montre la petite photo puis charge directement la taille ad
   await expect(selected.locator('.progressive-photo')).toHaveClass(/progressive-photo--ready/u);
   expect(photoRequests.some((url) => url.includes('photo-38-1600.svg'))).toBe(false);
   expect(photoRequests.filter((url) => url.includes('-480.svg')).length).toBeLessThan(25);
+  await expect(page.locator('.photo-viewer__rail button')).toHaveCount(0);
+  await page.locator('.photo-viewer__counter').click();
   await page.locator('.photo-viewer__rail button').last().scrollIntoViewIfNeeded();
   await expect(page.locator('.photo-viewer__rail button').last().locator('.progressive-photo__preview')).toHaveJSProperty('naturalWidth', 1600);
 });
@@ -138,14 +140,12 @@ test('ouvre une galerie publique et sa visionneuse', async ({ page }, testInfo) 
   await expect(page.locator('.photo-grid .progressive-photo img')).toHaveCount(0);
   await expect(dialog.getByRole('link', { name: /télécharger|download/i })).toHaveAttribute('href', '/media/event-1/photo-1/2/download');
   await dialog.evaluate(async (element) => Promise.all(element.getAnimations().map(async (animation) => animation.finished)));
-  const desktopDialogBox = await dialog.boundingBox();
-  expect(desktopDialogBox?.x).toBeGreaterThan(16);
-  expect(desktopDialogBox?.y).toBeGreaterThan(16);
-  expect(desktopDialogBox?.width).toBeLessThan(1_440);
-  expect(desktopDialogBox?.height).toBeLessThan(900);
-  expect((desktopDialogBox?.width ?? 0) / (desktopDialogBox?.height ?? 1)).toBeCloseTo(1.5, 2);
-  await expect(dialog).not.toHaveCSS('border-radius', '0px');
-  await expect(page.locator('.modal-backdrop--photo-viewer')).not.toHaveCSS('backdrop-filter', 'none');
+  const image = dialog.locator('.photo-viewer__slide[aria-hidden="false"] .photo-viewer__image');
+  expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, width: 1_440, height: 900 });
+  expect(await image.boundingBox()).toEqual({ x: 45, y: 0, width: 1_350, height: 900 });
+  await expect(dialog).toHaveCSS('border-radius', '0px');
+  await expect(dialog).toHaveCSS('background-color', 'rgb(16, 16, 18)');
+  await expect(page.locator('.modal-backdrop--photo-viewer')).toHaveCSS('backdrop-filter', 'none');
   await expect(dialog.locator('.photo-viewer__slide[aria-hidden="false"] .progressive-photo__preview')).toHaveCSS('object-fit', 'contain');
   await page.screenshot({ path: testInfo.outputPath('viewer-landscape.png') });
   const closeButton = page.getByRole('button', { name: /fermer la visionneuse|close viewer/i });
@@ -168,13 +168,7 @@ test('ouvre une galerie publique et sa visionneuse', async ({ page }, testInfo) 
   await expect(page).toHaveURL(/\/photo\/photo-2$/);
   const portrait = dialog.locator('.photo-viewer__slide').filter({ has: page.locator('img[alt="portrait-au-jardin.jpg"]') });
   await expect(portrait.locator('.progressive-photo__preview')).toHaveCSS('object-fit', 'contain');
-  await expect.poll(async () => {
-    const box = await dialog.boundingBox();
-    return (box?.width ?? 0) / (box?.height ?? 1);
-  }).toBeCloseTo(2 / 3, 2);
-  const portraitDialogBox = await dialog.boundingBox();
-  expect((portraitDialogBox?.width ?? 0) / (portraitDialogBox?.height ?? 1)).toBeCloseTo(2 / 3, 2);
-  expect(portraitDialogBox?.width).toBeLessThan(desktopDialogBox?.width ?? 0);
+  await expect.poll(() => image.boundingBox()).toEqual({ x: 420, y: 0, width: 600, height: 900 });
   await expect(portrait.locator('.photo-viewer__image')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await page.screenshot({ path: testInfo.outputPath('viewer-portrait.png') });
   await page.getByRole('button', { name: /photo précédente|previous photo/i }).click();
@@ -184,18 +178,18 @@ test('ouvre une galerie publique et sa visionneuse', async ({ page }, testInfo) 
   const capturedAt = dialog.locator('dt', { hasText: /prise de vue|captured/i }).locator('..').locator('dd');
   await expect(capturedAt).toContainText(/20.*2026.*12:00:00.*(?:UTC.?4|EDT)/i);
   await expect(page.getByText('1800 × 1200 px')).toBeVisible();
+  await dialog.locator('.photo-viewer__counter').click();
+  await expect(dialog.locator('.photo-viewer__metadata')).toBeHidden();
   await dialog.locator('.photo-viewer__rail button').first().click();
+  await expect(dialog.locator('.photo-viewer__rail')).toBeHidden();
   await page.setViewportSize({ height: 844, width: 390 });
   await expect(dialog.locator('.photo-viewer__slide[aria-hidden="false"] .progressive-photo__preview')).toHaveCSS('object-fit', 'contain');
-  const mobileDialogBox = await dialog.boundingBox();
-  expect(mobileDialogBox).toEqual({ height: 260, width: 390, x: 0, y: 292 });
+  expect(await dialog.boundingBox()).toEqual({ height: 844, width: 390, x: 0, y: 0 });
+  await expect.poll(() => image.boundingBox()).toEqual({ height: 260, width: 390, x: 0, y: 292 });
   await expect(dialog).toHaveCSS('border-radius', '0px');
   await page.keyboard.press('ArrowRight');
   await expect(page).toHaveURL(/\/photo\/photo-2$/);
-  await expect.poll(async () => {
-    const box = await dialog.boundingBox();
-    return (box?.width ?? 0) / (box?.height ?? 1);
-  }).toBeCloseTo(2 / 3, 2);
+  await expect.poll(() => image.boundingBox()).toEqual({ x: 0, y: 129.5, width: 390, height: 585 });
   await expect(page.getByRole('button', { name: /fermer la visionneuse|close viewer/i })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('viewer-mobile-portrait.png') });
   await page.keyboard.press('Escape');
@@ -385,7 +379,8 @@ test('ne présente pas la taille du lot comme le total avec un ancien serveur', 
   await mockPagedPhotos(page, true);
   await page.goto('/e/mariage-lumiere/photo/photo-1');
   await expect(page.getByRole('dialog')).toHaveAccessibleName('Photo 1');
-  await expect(page.locator('.photo-viewer__progress')).toHaveCount(0);
+  await expect(page.locator('.photo-viewer__counter')).toHaveText('1');
+  await expect(page.getByRole('dialog').getByRole('progressbar')).toHaveCount(0);
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('dialog')).toHaveAccessibleName(/^Photo 2 (sur|of) 5$/u);
 });
@@ -548,13 +543,21 @@ test('garde la sélection retouche distincte du coeur sur téléphone', async ({
   await expect(tile.locator('.favorite-button')).toHaveAttribute('aria-pressed', 'false');
   await tile.getByRole('link', { name: 'danse-au-coucher-du-soleil.jpg' }).click();
   await expect(page.getByRole('dialog').locator('.retouch-button')).toHaveAttribute('aria-pressed', 'true');
-  const viewer = await page.getByRole('dialog').boundingBox();
-  // ADR-042 keeps the whole photo and sizes the frame to its aspect ratio on phones too.
+  const viewer = await page.locator('.photo-viewer__slide[aria-hidden="false"] .photo-viewer__image').boundingBox();
   expect(viewer?.width).toBe(390);
   expect(viewer?.height).toBeCloseTo(260, 0);
   expect(viewer?.y).toBeCloseTo((844 - 260) / 2, 0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('retouch-viewer-mobile.png') });
+  await page.addStyleTag({ content: ':root { font-size: 125% !important; }' });
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('.modal__close')).toBeInViewport({ ratio: 1 });
+  await expect(dialog.locator('.photo-viewer__zoom')).toBeInViewport({ ratio: 1 });
+  await expect(dialog.locator('.photo-viewer__download')).toBeInViewport({ ratio: 1 });
+  await dialog.locator('.photo-viewer__info').click();
+  const header = await dialog.locator('.modal__header').boundingBox();
+  const metadata = await dialog.locator('.photo-viewer__metadata').boundingBox();
+  expect(metadata?.y).toBeGreaterThan((header?.y ?? 0) + (header?.height ?? 0));
 });
 
 test('masque la sélection retouche fermée et garde les coeurs privés', async ({ page }) => {

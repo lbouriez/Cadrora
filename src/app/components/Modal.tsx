@@ -15,13 +15,15 @@ export interface ModalProps {
   children: ReactNode;
   className?: string;
   closeLabel: string;
+  /** Custom header actions keep the accessible title and initial focus on Close. */
+  headerContent?: ReactNode;
   onClose: () => void;
   open: boolean;
   style?: CSSProperties;
   title: string;
 }
 
-export function Modal({ backdropClassName = '', children, className = '', closeLabel, onClose, open, style, title }: ModalProps) {
+export function Modal({ backdropClassName = '', children, className = '', closeLabel, headerContent, onClose, open, style, title }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -80,10 +82,11 @@ export function Modal({ backdropClassName = '', children, className = '', closeL
         tabIndex={-1}
       >
         <div className="modal__header">
-          <h2 id={titleId}>{title}</h2>
-          <IconButton aria-label={closeLabel} onClick={onClose}>
+          <h2 className={headerContent ? 'visually-hidden' : undefined} id={titleId}>{title}</h2>
+          <IconButton aria-label={closeLabel} className="modal__close" onClick={onClose}>
             <CloseIcon />
           </IconButton>
+          {headerContent}
         </div>
         {children}
       </div>

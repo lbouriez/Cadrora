@@ -23,6 +23,16 @@ export function ChevronRightIcon(props: IconProps) {
   return <svg {...iconProps(props)}><path d="m9 18 6-6-6-6" /></svg>;
 }
 
+export function ZoomIcon({ zoomed, ...props }: IconProps & { zoomed: boolean }) {
+  return (
+    <svg {...iconProps(props)}>
+      <circle cx="10" cy="10" r="7" />
+      <path d="m15 15 6 6M7 10h6" />
+      {zoomed ? null : <path d="M10 7v6" />}
+    </svg>
+  );
+}
+
 export function InfoIcon(props: IconProps) {
   return (
     <svg {...iconProps(props)}>

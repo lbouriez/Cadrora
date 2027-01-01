@@ -26,7 +26,7 @@ Dans une même copie, lancer les profils l’un après l’autre. Vite verrouill
 
 Vite ignore `.artifacts/`, `test-results*/` et `playwright-report/` pour éviter tout rechargement déclenché par une trace HTML. Pour un autre dossier de résultats, utiliser `--output` hors du dépôt.
 
-La suite `compact-header-site-profile.spec.ts` couvre le header compact sur les slides et les pages ordinaires, le retour en haut, le paysage, les textes longs agrandis, le defilement tactile/clavier et la reprise apres un chargement bloque. Les attentes de placement des seances suivent ADR-047 ; la visionneuse telephone conserve le ratio de la photo suivant ADR-042.
+La suite `compact-header-site-profile.spec.ts` couvre le header compact sur les slides et les pages ordinaires, le retour en haut, le paysage, les textes longs agrandis, le defilement tactile/clavier et la reprise apres un chargement bloque. Les attentes de placement des séances suivent ADR-047. La suite `photo-viewer.spec.ts` vérifie le cadrage intégral, les commandes, la rotation, le zoom et les gestes tactiles selon [ADR-094](../decisions/ADR-094-immersive-photo-viewer.md).
 
 ## Couverture actuelle
 

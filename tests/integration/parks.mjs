@@ -47,6 +47,57 @@ async function install({ bucket, db }) {
   assert.equal(writes, 1501);
 }
 
+async function checkViewerSizes(site) {
+  const sizes = [
+    ['phone', 416, 762], ['rotated', 762, 416], ['fold', 884, 829],
+    ['tablet', 820, 1180], ['tablet-wide', 1180, 820], ['laptop', 1366, 768],
+  ];
+  const page = await site.newPage(416, 762, 'fr');
+  await page.goto('/e/parcs-500');
+  for (const number of ['019', '003']) {
+    await page.locator(`a.photo-tile[href*="/photo/park-${number}-"]`).click();
+    const frame = page.locator('.photo-viewer__slide[aria-hidden=false] .progressive-photo--ready');
+    await frame.locator('.progressive-photo__optimized').waitFor();
+    const ratio = await frame.evaluate(element => {
+      const image = element.querySelector('img');
+      return Number(image.getAttribute('width')) / Number(image.getAttribute('height'));
+    });
+    assert.ok(number === '019' ? ratio > 1 : ratio < 1);
+    for (const [device, width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => {
+        const slide = document.querySelector('.photo-viewer__slide[aria-hidden=false]');
+        const image = slide?.querySelector('.progressive-photo__optimized');
+        return image?.complete && image.naturalWidth > 0 && parseFloat(image.sizes) === image.clientWidth
+          && Math.abs(slide.getBoundingClientRect().left) < 1;
+      });
+      await frame.locator('.progressive-photo__optimized').evaluate(image => image.decode());
+      const box = await frame.boundingBox();
+      const message = JSON.stringify({ number, device, width, height, box });
+      assert.ok(Math.abs(box.width - Math.min(width, height * ratio)) < 1, message);
+      assert.ok(Math.abs(box.height - Math.min(height, width / ratio)) < 1, message);
+      assert.ok(Math.abs(box.x * 2 + box.width - width) < 1, message);
+      assert.ok(Math.abs(box.y * 2 + box.height - height) < 1, message);
+      await page.screenshot({ path: `.artifacts/parks/${device}-${number}.png`, animations: 'disabled' });
+      if (device === 'phone') {
+        // The seeded parks have thumb, small and medium variants. Magnification
+        // can request the largest display variant, never a download or an original.
+        await page.locator('.photo-viewer__zoom').click();
+        await page.waitForFunction(() => {
+          const image = document.querySelector('.photo-viewer__slide[aria-hidden=false] .progressive-photo__optimized');
+          return image?.complete && image.naturalWidth > 0 && image.currentSrc.endsWith('/medium');
+        });
+        assert.ok((await frame.boundingBox()).width > box.width);
+        await page.locator('.photo-viewer__zoom').click();
+        assert.deepEqual(await frame.boundingBox(), box);
+      }
+    }
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+  }
+  await page.context().close();
+}
+
 async function exercise(site, width, height, language) {
   const page = await site.newPage(width, height, language);
   const errors = [];
@@ -80,10 +131,8 @@ async function exercise(site, width, height, language) {
     const label = language === 'fr' ? `Photo ${number} sur 500` : `Photo ${number} of 500`;
     await page.getByRole('dialog', { name: label, exact: true }).waitFor();
     assert.equal(await page.locator('.photo-viewer__rail').getAttribute('aria-label'), label);
-    const bar = page.getByRole('progressbar', { name: label });
-    assert.equal(await bar.getAttribute('aria-valuenow'), String(number));
-    assert.equal(await bar.getAttribute('aria-valuemax'), '500');
-    assert.ok(Math.abs(await bar.locator('span').evaluate(span => parseFloat(span.style.width)) - number / 5) < 0.01);
+    assert.equal(await page.locator('.photo-viewer__counter').textContent(), `${number} / 500`);
+    assert.equal(await page.getByRole('dialog').getByRole('progressbar').count(), 0);
     await page.waitForURL(url => url.pathname.includes('/photo/park-' + String(number).padStart(3, '0') + '-'));
     await page.waitForFunction(n => {
       const slide = document.querySelector('.photo-viewer__slide[aria-hidden=false]');
@@ -95,12 +144,15 @@ async function exercise(site, width, height, language) {
     }, number);
     await page.locator('.photo-viewer__slide[aria-hidden=false] .progressive-photo__optimized').evaluate(image => image.decode());
     if (width >= 1024) {
+      await page.locator('.photo-viewer__counter').click();
       await page.waitForFunction(() => {
         const active = document.querySelector('.photo-viewer__rail [aria-current=true]');
+        if (!active) return false;
         const rail = active.parentElement.getBoundingClientRect();
         const tile = active.getBoundingClientRect();
         return tile.width > 0 && tile.left >= rail.left - 1 && tile.right <= rail.right + 1;
       });
+      await page.locator('.photo-viewer__counter').click();
     }
   }
   await grid.first().click();
@@ -124,7 +176,7 @@ async function exercise(site, width, height, language) {
   await checkPosition(121);
   assert.equal(await grid.count(), 160);
   await page.screenshot({ path: '.artifacts/parks/' + language + '-bear.png', animations: 'disabled' });
-  const viewer = page.locator('.photo-viewer');
+  const viewer = page.getByRole('dialog');
   await viewer.locator('.photo-viewer__favorite').click();
   await viewer.locator('.photo-viewer__favorite[aria-pressed=true]').waitFor();
   await page.reload();
@@ -132,6 +184,7 @@ async function exercise(site, width, height, language) {
   await viewer.locator('.photo-viewer__favorite[aria-pressed=true]').waitFor();
   assert.equal(await grid.count(), 160);
   if (width >= 1024) {
+    await page.locator('.photo-viewer__counter').click();
     const rail = viewer.locator('.photo-viewer__rail');
     await rail.evaluate(element => { element.scrollLeft = element.scrollWidth; });
     await rail.locator('button').nth(199).waitFor({ state: 'attached' });
@@ -170,6 +223,7 @@ try {
   await mkdir('.artifacts/parks', { recursive: true });
   await seedMedia(site);
   await install(site);
+  await checkViewerSizes(site);
   await exercise(site, 1440, 900, 'fr');
   await exercise(site, 390, 844, 'en');
   assert.deepEqual(site.errors, []);

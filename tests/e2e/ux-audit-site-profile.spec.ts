@@ -23,12 +23,13 @@ test('narrow photo viewer traps keyboard focus without its hidden thumbnail rail
   await expect(page.locator('.photo-viewer__rail')).toBeHidden();
   await expect(page.locator('#root')).toHaveAttribute('inert', '');
   const close = dialog.getByRole('button', { name: 'Close photo viewer' });
-  const download = dialog.getByRole('link', { name: 'Download' });
-  await download.focus();
+  await expect(dialog.getByRole('link', { name: 'Download' })).toBeVisible();
+  const next = dialog.getByRole('button', { name: 'Next photo' });
+  await next.focus();
   await page.keyboard.press('Tab');
   await expect(close).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(download).toBeFocused();
+  await expect(next).toBeFocused();
   await page.screenshot({ path: testInfo.outputPath('narrow-viewer-focus.png') });
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
