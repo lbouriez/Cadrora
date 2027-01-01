@@ -30,6 +30,18 @@ beforeEach(() => {
 });
 afterEach(() => data.sqlite.close());
 
+// SQLite triggers timestamp new queue entries using their own wall clock.
+// A same-tick Node clock on Windows can still precede available_at. Exercise
+// the next scheduled run, including jobs repaired by the runner itself.
+async function nextMaintenanceTick(env: CloudflareBindings) {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 });
+  try {
+    return await runMaintenance(env);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 function application(access: 'manage' | 'read-only' = 'manage', grant = true) {
   const app = new Hono<AppEnv>();
   app.use('*', requestId);
@@ -139,8 +151,8 @@ describe('upgrading galleries delivered on schema 049', () => {
       sqlite.exec("DELETE FROM maintenance_jobs WHERE idempotency_key = 'delete-photo:unfinished'");
       const remove = vi.fn().mockResolvedValue(undefined);
       const env = { DB: db, MEDIA_BUCKET: { delete: remove } } as unknown as CloudflareBindings;
-      expect(await runMaintenance(env)).toBe(2);
-      expect(await runMaintenance(env)).toBe(0);
+      expect(await nextMaintenanceTick(env)).toBe(2);
+      expect(await nextMaintenanceTick(env)).toBe(0);
       expect(remove).toHaveBeenCalledTimes(2);
       expect(cover()).toEqual(expected);
       expect(sqlite.prepare("SELECT DISTINCT photo_id FROM photo_variants").all()).toEqual([{ photo_id: 'photo-1' }]);
@@ -251,7 +263,7 @@ describe('upgrading galleries delivered on schema 049', () => {
     const remove = vi.fn().mockResolvedValue(undefined);
     const env = { DB: db, MEDIA_BUCKET: { delete: remove }, FACE_INDEX: { deleteByIds } } as unknown as CloudflareBindings;
     sqlite.exec('UPDATE maintenance_jobs SET available_at = created_at');
-    expect(await runMaintenance(env)).toBe(action === 'apply' ? 2 : 1);
+    expect(await nextMaintenanceTick(env)).toBe(action === 'apply' ? 2 : 1);
     expect(remove).toHaveBeenCalledTimes(1);
     expect(remove).toHaveBeenCalledWith(expect.arrayContaining([
       'events/event-1/photos/' + (action === 'apply' ? 'photo-1' : 'copy') + '/1/original.jpg',
