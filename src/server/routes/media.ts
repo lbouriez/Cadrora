@@ -3,6 +3,7 @@ import type { Hono } from 'hono';
 
 import { ApiException } from '../../shared/errors/ApiError';
 import { MediaParamsSchema } from '../../shared/schemas';
+import { recordGalleryActivity } from '../repositories/galleryActivity';
 import { D1MediaRepository } from '../repositories/mediaRepository';
 import type { MediaRecord, MediaRepository } from '../repositories/mediaRepository';
 import { R2StorageService } from '../services/storage';
@@ -99,6 +100,10 @@ export function registerMediaRoutes(
       headers.set('Content-Disposition', `attachment; filename="${downloadName(media.filename, media.contentType)}"`);
     }
 
-    return new Response(object.body, { headers });
+    const response = new Response(object.body, { headers });
+    if (isDownload) recordGalleryActivity(context, parsed.data.eventId, {
+      bytes: object.contentLength, original: parsed.data.variant === 'original',
+    });
+    return response;
   });
 }

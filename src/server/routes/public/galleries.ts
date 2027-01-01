@@ -32,6 +32,7 @@ import { currentAccessVersion, hasCurrentEventAccess } from './access';
 import { isShowcasePrivateEventPassword, verifyEventPasswordDetailed } from './credentials';
 import { galleryOpenSql, photoUpdatedAtSql } from '../../repositories/galleryLifecycle';
 import { ORDINARY_IMPORT } from '../../repositories/publicationSummarySql';
+import { recordGalleryActivity } from '../../repositories/galleryActivity';
 import { activeFaceIndex } from '../../repositories/activeFaceIndex';
 import { faceSearchConfigured, faceSearchProvider } from '../../services/faceCapability';
 import { eventFromRow, findEvent, isEventAvailable, photosFromRows, toProtectedPreview, toPublicEvent } from './data';
@@ -184,7 +185,9 @@ export function createPublicEventRoutes(services: PublicRouteServices = {}): Hon
         if (index.expires_at) detail.faceSearchExpiresAt = index.expires_at;
       }
     }
-    return validatedJson(context, PublicEventSchema, detail, PreviousGallery);
+    const response = validatedJson(context, PublicEventSchema, detail, PreviousGallery);
+    recordGalleryActivity(context, event.id);
+    return response;
   });
 
   routes.post('/galleries/:eventId/unlock', async (context) => {

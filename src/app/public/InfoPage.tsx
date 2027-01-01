@@ -50,6 +50,7 @@ export function DefaultPrivacyPage() {
                 <p>{t(section === 'overview' && siteProfile.demo.enabled
                   ? 'gallery.privacyPage.overview.demoBody'
                   : `gallery.privacyPage.${section}.body`, { siteName: settings.data?.siteName ?? siteProfile.siteName })}</p>
+                {section === 'gallery' ? <p>{t('gallery.privacyPage.gallery.counters')}</p> : null}
               </section>
             ))}
           </div>

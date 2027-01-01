@@ -17,9 +17,9 @@ const sections = {
   workflow: prefix('workflow', ['eyebrow', 'title',
     ...['present', 'share', 'select'].flatMap(key => prefix(key, ['title', 'body']))]),
   faq: ['stack.openGallery', 'stack.readGuide', ...prefix('faq', ['title',
-    ...['hosting', 'search', 'editing', 'updates'].flatMap(key => prefix(key, ['question', 'answer']))])],
-  demo: prefix('demo', ['eyebrow', 'sectionTitle', 'sectionLead', 'aiVisualLabel',
-    ...['public', 'private', 'admin', 'ai'].flatMap(item => ['Eyebrow', 'Title', 'Body', 'Action'].map(key => item + key))]),
+    ...['hosting', 'lightroom', 'statistics', 'search', 'editing', 'updates'].flatMap(key => prefix(key, ['question', 'answer']))])],
+  demo: prefix('demo', ['eyebrow', 'sectionTitle', 'sectionLead', 'aiVisualLabel', 'parksCredits', 'parksCount',
+    ...['public', 'private', 'admin', 'ai', 'parks'].flatMap(item => ['Eyebrow', 'Title', 'Body', 'Action'].map(key => item + key))]),
 };
 
 export function requiredProfileKeys(site) {

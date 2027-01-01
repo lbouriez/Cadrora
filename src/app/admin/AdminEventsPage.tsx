@@ -105,6 +105,8 @@ export function AdminEventsPage() {
                 </Link> : null}
                 {!readOnly && !event.deletingAt ? <Link className="button button--primary" to={`/admin/galleries/${event.id}/import`}>{t('admin.events.import')}</Link> : null}
                 {event.access === 'protected' && !event.deletingAt ? <Link className="button button--secondary" to={`/admin/galleries/${event.id}/selections`}>{t('admin.favorites.open')}</Link> : null}
+                {!readOnly && !event.deletingAt ? <Link className="button button--secondary"
+                  to={`/admin/galleries/${encodeURIComponent(event.id)}/statistics`}>{t('admin.stats.title')}</Link> : null}
                 {isGalleryAvailable(event, now) ? <ViewGalleryButton event={event} readOnly={readOnly} /> : null}
               </div>
             </article>;

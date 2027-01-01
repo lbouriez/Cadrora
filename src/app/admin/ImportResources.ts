@@ -3,6 +3,15 @@ export const adminImportResources = {
   en: {
     translation: {
       adminImport: {
+        lightroom: {
+          title: 'Import from Lightroom Classic',
+          how: 'Unzip the plug-in and add Cadrora.lrplugin in Plug-in Manager. Select originals in the Library and run “Prepare JPEGs for Cadrora” from Plug-in Extras. Choose the resulting folder here. Check the count before sending.',
+          plugin: 'Download plug-in (.zip)', choose: 'Choose Lightroom folder', busy: 'Preparing…',
+          folderError: 'Choose the exact folder created by the plug-in with Cadrora.txt and all JPEGs. If your browser cannot select a folder, add the JPEGs above.',
+          pluginError: 'The plug-in could not be downloaded. Try again.',
+          confirm: 'Send {{count}} JPEGs from “{{folder}}” to “{{gallery}}”? The receipt stays on this device.',
+          send: 'Send photos', cancel: 'Cancel',
+        },
         browserFull: 'This browser does not have room for this batch. Free space or select fewer files and try again.',
         localSaveFailed: 'This browser could not save a local copy for recovery. No photos from this batch were sent. Keep your files and try again in a regular browser window with local storage enabled.',
         prepareSearch: 'Prepare face search',
@@ -95,6 +104,15 @@ export const adminImportResources = {
   fr: {
     translation: {
       adminImport: {
+        lightroom: {
+          title: 'Importer depuis Lightroom Classic',
+          how: 'Décompressez le module et ajoutez Cadrora.lrplugin dans le gestionnaire de modules externes. Dans Bibliothèque, sélectionnez les originaux et lancez « Préparer des JPEG pour Cadrora » dans les modules externes. Choisissez ici le dossier obtenu et vérifiez le nombre de photos.',
+          plugin: 'Télécharger le module (.zip)', choose: 'Choisir le dossier Lightroom', busy: 'Préparation…',
+          folderError: 'Choisissez le dossier créé par le module avec Cadrora.txt et tous les JPEG. Si la sélection de dossier est indisponible, ajoutez les JPEG ci-dessus.',
+          pluginError: 'Téléchargement du module impossible. Réessayez.',
+          confirm: 'Envoyer les {{count}} JPEG du dossier « {{folder}} » vers « {{gallery}} » ? La liste restera sur cet appareil.',
+          send: 'Envoyer les photos', cancel: 'Annuler',
+        },
         browserFull: 'Ce navigateur manque d’espace pour le lot. Libérez de la place ou choisissez moins de fichiers, puis réessayez.',
         localSaveFailed: 'Ce navigateur n’a pas pu enregistrer les copies locales de reprise. Aucune photo de ce lot n’a été envoyée. Gardez vos fichiers et réessayez dans une fenêtre de navigation normale avec le stockage local activé.',
         prepareSearch: 'Préparer la recherche par portrait',

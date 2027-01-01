@@ -9,7 +9,7 @@ export function profilePhotos(site, demo) {
   const photos = [
     site.logoUrl, site.heroImageUrl, site.heroAccentImageUrl, site.mapPreviewUrl, site.privateGalleryCoverUrl,
     ...Object.values(site.serviceImages), shared.about,
-    ...(demo ? shared.portraits.map(({ src }) => src) : [shared.credit]),
+    ...(demo ? [shared.parks, ...shared.portraits.map(({ src }) => src)] : [shared.credit]),
     ...(featured.length ? Object.values(shared.studio) : []),
     ...featured.flatMap(item => [item.logoUrl, item.previewUrl]),
     ...(site.additionalImages ?? []),

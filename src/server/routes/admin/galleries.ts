@@ -1,3 +1,4 @@
+import { galleryStatistics } from '../../repositories/galleryActivity';
 import { cancelImports } from '../../repositories/importLifecycle';
 import { Hono } from 'hono';
 
@@ -173,6 +174,17 @@ export function createAdminEventRoutes(): Hono<AppEnv> {
       .bind(eventId.data).first<AdminEventRow>();
     if (!row) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
     return context.json(forReader(context, adminEventFromRow(row, faceSearchConfigured(context.env)), PreviousAdminGallery));
+  });
+
+  routes.get('/galleries/:eventId/statistics', async (context) => {
+    applyCachePolicy(context, 'admin');
+    requireAdmin(context);
+    if (context.get('auth').admin?.access !== 'manage') throw new ApiException('DEMO_READ_ONLY', 'errors.demoReadOnly', 403);
+    const eventId = IdSchema.safeParse(context.req.param('eventId'));
+    if (!eventId.success) throw new ApiException('INVALID_REQUEST', 'errors.invalidRequest', 400);
+    const stats = await galleryStatistics(context.env.DB, eventId.data);
+    if (!stats) throw new ApiException('EVENT_NOT_FOUND', 'errors.eventNotFound', 404);
+    return context.json(stats);
   });
 
   routes.post('/galleries/:eventId/view', async (context) => {

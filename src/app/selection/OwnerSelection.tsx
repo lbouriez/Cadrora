@@ -5,6 +5,7 @@ import type { Event } from '../../shared/schemas';
 import { Button, ConfirmDialog, Input, Select } from '../components';
 import { selectionFence, useSelection, useSelectionHistory, type SelectionControls } from './api';
 import { saveSelection, selectionExport } from './export';
+import { LightroomExport } from './LightroomExport';
 import { SelectionList } from './SelectionList';
 import { SelectionStatus } from './SelectionStatus';
 
@@ -31,6 +32,7 @@ function Delivery({ board, slug }: { board: SharedSelection; slug: string }) {
         </Button>
       </div>
       <p>{t('selection.lightroom')}</p>
+      <LightroomExport key={board.version} slug={slug} source={{ version: board.version, photos: board.photos }} />
       {copied !== null ? <p role="status">{t(copied ? 'selection.copied' : 'selection.copyError')}</p> : null}
       {data.ambiguous ? <p role="status">{t('selection.ambiguous')}</p> : null}
     </> : null}

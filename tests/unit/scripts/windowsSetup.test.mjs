@@ -39,6 +39,22 @@ describe('Windows guided setup', () => {
     expect(github.githubRepositoryReady).toContain(`GitHub Actions ${scope}`);
     expect(github.githubSummary).toContain('publish-sites.yml');
   });
+  it('keeps the graphical installer bilingual with a local, quoted Windows launcher', () => {
+    const read = language => JSON.parse(readFileSync(`scripts/setup/desktop/${language}.json`, 'utf8'));
+    expect(Object.keys(read('fr')).sort()).toEqual(Object.keys(read('en')).sort());
+    expect(read('fr').steps).toHaveLength(5);
+    for (const language of ['en', 'fr']) {
+      const base = Object.assign({}, ...['', 'github.'].map(scope =>
+        JSON.parse(readFileSync('scripts/setup/messages.' + scope + language + '.json', 'utf8'))));
+      const guidance = read(language).guidance;
+      expect(Object.keys(guidance).sort()).toEqual(Object.keys(read('en').guidance).sort());
+      for (const [key, text] of Object.entries(guidance)) {
+        expect(text.match(/\{\d+\}/gu)).toEqual(base[key].match(/\{\d+\}/gu));
+        expect(text).not.toMatch(/press enter|Entrée/iu);
+      }
+    }
+    expect(readFileSync('Install Cadrora.cmd', 'utf8')).toContain('-STA -ExecutionPolicy Bypass -File "%~dp0setup-ui.ps1"');
+  });
   const shells = [
     ['Windows PowerShell 5.1', join(process.env.SystemRoot ?? 'C:/Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe')],
     ['PowerShell 7', join(process.env.ProgramFiles ?? 'C:/Program Files', 'PowerShell/7/pwsh.exe')],
@@ -46,6 +62,13 @@ describe('Windows guided setup', () => {
   const shellEnv = { ...process.env };
   for (const key of Object.keys(shellEnv)) if (key.toLowerCase() === 'psmodulepath') delete shellEnv[key];
   for (const [name, shell] of shells) {
+    it.skipIf(process.platform !== 'win32' || !existsSync(shell))(`renders the desktop installer and pauses before setup in ${name}`, () => {
+      for (const test of ['windowsDesktopBridge', 'windowsDesktop']) {
+        const output = execFileSync(shell, ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-File', `tests/scripts/${test}.ps1`],
+          { encoding: 'utf8', env: shellEnv, timeout: 110_000 });
+        expect(output).toContain('checks passed');
+      }
+    }, 230_000);
     it.skipIf(process.platform !== 'win32' || !existsSync(shell))(`checks legacy keys before replacing an expired token in ${name}`, () => {
       const output = execFileSync(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'tests/scripts/windowsLegacyKeys.ps1'],
         { encoding: 'utf8', env: shellEnv, timeout: 60_000 });

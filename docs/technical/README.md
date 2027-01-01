@@ -2,7 +2,7 @@
 
 This directory contains enduring implementation rules for humans and coding agents. It is not a product backlog and must not contain secrets or local credential values.
 
-Release guidance reviewed on 2026-12-31.
+For the Windows wizard, Lightroom Classic handoff, gallery counters and 500-photo showcase, see [ADR-091](../decisions/ADR-091-gallery-delivery-and-setup.md).
 
 ## Source-of-truth order
 

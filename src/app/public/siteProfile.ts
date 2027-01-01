@@ -38,6 +38,7 @@ export const siteProfile = {
   },
   mapsEmbedKey: optionalValue(import.meta.env.VITE_GOOGLE_MAPS_EMBED_KEY),
   demo: {
+    parksGallerySlug: 'parcs-500',
     enabled: __CADRORA_SHOWCASE_DEMO__ && activeSite.demo !== null,
     adminPassword: activeSite.demo?.adminPassword ?? '',
     adminUsername: activeSite.demo?.adminUsername ?? '',

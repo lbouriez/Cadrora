@@ -18,6 +18,8 @@
 - Avec un original de 20 Mo en plus des variantes, 500 photos occupent environ 11 Go. Cela dépasse déjà la limite de 9,9 Go configurée par défaut. Le plafond dans Cadrora peut bloquer un import avant facturation. Une galerie hors ligne ou expirée conserve encore ses fichiers.
 - Le grand exemple suppose une hausse volontaire des plafonds de stockage et de visages. Il inclut Workers Paid à 5 $, le stockage R2 à 1,365 $ ou 1,6835 $ et environ 0,0046 $ de Vectorize. La base D1 et les opérations restent dans les quotas supposés. Les écritures D1 et les requêtes Worker ont aussi des limites quotidiennes sur l’offre gratuite. Mesurez une vraie galerie avant de généraliser ces hypothèses.
 
+**Activité des galeries.** Chaque ouverture ou téléchargement comptabilisé peut mettre à jour une ligne D1 par galerie et par jour. Un ZIP de 50 photos peut donc entraîner 50 mises à jour. Prévoyez aussi les écritures d’index et consultez les mesures D1 de votre compte. Les 500 images de démonstration restent sur le site de Cadrora.
+
 [Installer en français](demarrer-fr.md) · [English installation guide](deployment.md)
 
 <a id="budget-en"></a>
@@ -84,6 +86,7 @@ If a real D1 database grows beyond the Paid plan's included **5 GB account-wide*
 
 - **Actual file size.** At $0.015 per GB-month for 50,000 photos, 1 MB/photo plus 0.1 GB models is 50.1 GB-month (~$0.62 R2 storage after free and rounding), while 8 MB/photo plus models is 400.1 GB-month (~$5.87 R2 storage). Originals or larger download variants can dominate this calculation.
 - **Audience activity.** Photo views, downloads, imports, and retries consume R2 operations and Worker requests. R2 has 1 million free Class A writes and 10 million free Class B reads per month, then Standard rates of $4.50/million A and $0.36/million B. Egress from R2 is free, but those operations are not.
+- **Gallery activity.** Each eligible open or file download can update a daily D1 row. A ZIP of 50 images can trigger 50 updates. Allow for index writes and check the account’s D1 metrics. The 500-photo sample gallery is only seeded for the opt-in Cadrora showcase.
 - **Database and search load.** D1 counts rows *read or written*, including scanned rows and index writes, not just SQL calls. Vectorize counts stored and queried dimensions. Check the Cloudflare dashboard after a representative import and a public gallery visit.
 - **Other projects.** Free allowances and the Workers Paid subscription are at account level. Another Worker, bucket, D1 database, or Vectorize index in the same account changes available headroom. Preview resources also use that account's pools.
 - **Time retained.** R2 GB-month is based on storage over the billing period. Deleting a gallery fences access immediately, then asynchronously removes gallery-owned R2 objects and Vectorize records; future storage use falls after cleanup. An *offline* gallery remains stored and continues to count. Deletion does not refund prior storage time and may add D1 write work.

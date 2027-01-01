@@ -12,6 +12,7 @@ const AdminGalleriesRoute = lazy(async () => ({ default: (await import('./admin/
 const AdminEventSettingsRoute = lazy(async () => ({ default: (await import('./admin/AdminRoutes')).AdminEventSettingsRoute }));
 const AdminImportRoute = lazy(async () => ({ default: (await import('./admin/AdminRoutes')).AdminImportRoute }));
 const AdminFavoritesRoute = lazy(async () => ({ default: (await import('./admin/AdminRoutes')).AdminFavoritesRoute }));
+const AdminStatisticsRoute = lazy(async () => ({ default: (await import('./admin/AdminRoutes')).AdminStatisticsRoute }));
 const AdminLoginRoute = lazy(async () => ({ default: (await import('./admin/AdminRoutes')).AdminLoginRoute }));
 const AdminSiteSettingsRoute = lazy(async () => ({ default: (await import('./admin/AdminRoutes')).AdminSiteSettingsRoute }));
 const AdminPortfolioRoute = lazy(async () => ({ default: (await import('./admin/AdminRoutes')).AdminPortfolioRoute }));
@@ -37,6 +38,7 @@ export function App() {
     { path: '/admin/galleries/:eventId', element: adminElement(<AdminEventSettingsRoute />) },
     { path: '/admin/galleries/:eventId/import', element: adminElement(<AdminImportRoute />) },
     { path: '/admin/galleries/:eventId/selections', element: adminElement(<AdminFavoritesRoute />) },
+    { path: '/admin/galleries/:eventId/statistics', element: adminElement(<AdminStatisticsRoute />) },
     ...publicRouteObjects,
     { path: '*', element: <NotFoundPage /> },
   ]);

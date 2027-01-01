@@ -5,8 +5,12 @@
 . (Join-Path $PSScriptRoot 'github.ps1')
 $script:SetupNode = ''
 $script:SetupResourcePlan = ''
+$script:SetupDesktopText = $null
 function Get-SetupText {
     param([string]$Key)
+    if ($script:SetupDesktopText -and $script:SetupDesktopText.PSObject.Properties.Name -contains $Key) {
+        return $script:SetupDesktopText.$Key
+    }
     if ($script:SetupText.PSObject.Properties.Name -contains $Key) { return $script:SetupText.$Key }
     # Keep GitHub guidance separate without changing the shared FR/EN lookup.
     $language = $script:SetupText.languageCode
@@ -195,7 +199,7 @@ function Open-SetupPage {
     } catch {
         Write-SetupNotice (Get-SetupText 'openFailed') 'Warning'
         # Keep the full fallback URL copyable, including the account identifier.
-        Write-Host $Url -ForegroundColor Cyan
+        Write-SetupAddress $Url
     }
 }
 

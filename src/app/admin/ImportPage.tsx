@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import { i18n } from '../i18n';
+import { LightroomImport } from './LightroomImport';
 import { LocalImportCleanup } from './LocalImportCleanup';
 import { RecoverableBatches } from './RecoverableBatches';
 import { Button, Dropzone, ProgressBar } from '../components';
@@ -249,6 +250,8 @@ export function ImportPage({ eventId, onActivityChange, onChunkDeclared, gallery
           onFiles={recoveryMode ? recover : start}
         />
       ) : null}
+      {!replacementPhotoId && !recoveryMode && localJournal && !active && !canResume
+        ? <LightroomImport gallery={galleryTitle} key={eventId} onFiles={start} /> : null}
       {snapshot.state !== 'idle' ? (
         <div className="admin-import__progress">
           <ProgressBar label={t('adminImport.progress')} max={snapshot.totalPhotos} value={snapshot.completedPhotos} valueText={progressText} />

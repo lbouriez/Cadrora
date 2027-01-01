@@ -92,6 +92,9 @@ function Set-SetupStep {
     $state.currentStep = $Name
     $state.steps[$Name] = @{ status = $Status; attempts = $attempts; checkedAt = [DateTime]::UtcNow.ToString('o'); evidence = $Evidence }
     Add-SetupEvent 'step' $Name $Status
+    if ($Status -eq 'running' -and (Get-Variable -Name SetupProgressObserver -Scope Script -ErrorAction SilentlyContinue)) {
+        & $script:SetupProgressObserver $Name
+    }
 }
 
 function Test-SetupCompleted {
@@ -212,7 +215,7 @@ function Stop-SetupSession {
 function Get-SetupSourceFingerprint {
     param([string]$Root)
     $files = @(Get-ChildItem -LiteralPath $Root -File | Where-Object { $_.Extension -in @('.json', '.jsonc', '.ts', '.js', '.mjs', '.html', '.ps1') })
-    foreach ($folder in @('src', 'scripts', 'tests', 'migrations', 'sites', 'public')) {
+    foreach ($folder in @('src', 'scripts', 'tests', 'migrations', 'sites', 'public', 'integrations')) {
         $path = Join-Path $Root $folder
         if (Test-Path -LiteralPath $path) {
             $files += @(Get-ChildItem -LiteralPath $path -File -Recurse | Where-Object { $_.FullName -notmatch '[\\/]public[\\/]brand[\\/]responsive[\\/]' })

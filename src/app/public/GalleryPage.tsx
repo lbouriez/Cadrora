@@ -12,6 +12,7 @@ import { TurnstileChallenge } from '../security';
 import type { TurnstileChallengeHandle } from '../security';
 import { GalleryApiError, getProtectedGalleryPreview, getPublicEvent, getPublicSiteSettings, setPhotoFavorite, setPhotoRetouchSelection, unlockEvent } from './api';
 import { localizedMarketingPath } from './localizedMarketingPath';
+import { coverPhotoSources } from './coverPhotoSources';
 import { galleryText } from './galleryText';
 import { getPublicGalleryConfiguration } from './config';
 import { galleryUnlockErrorKey, retryPublicGalleryRead } from './galleryErrors';
@@ -68,6 +69,7 @@ function GalleryPhotoGrid({ downloadHelpId, favoritesEnabled, imagesEnabled, ret
           enabled={imagesEnabled}
           height={photo.height}
           immediate={photoIndex === 0}
+          lazyPreview
           priority={columnIndex === 0 && photoIndex === 0}
           key={`${photo.id}:${photo.revision}`}
           sizes="(max-width: 45rem) 100vw, (max-width: 82rem) 50vw, 33vw"
@@ -138,6 +140,8 @@ export function GalleryPage() {
   const backLabel = t(showDirectory ? 'gallery.backGalleries' : links.portfolio ? 'gallery.backPortfolio' : 'gallery.backHome');
   const event = useQuery({ queryKey: ['public-event', slug], queryFn: () => getPublicEvent(slug), enabled: slug.length > 0,
     retry: retryPublicGalleryRead });
+  const parksDemo = siteProfile.demo.enabled && event.data?.id === 'demo-parks'
+    && event.data.slug === siteProfile.demo.parksGallerySlug && event.data.access === 'public';
   const lockedGalleryPreview = useQuery({
     queryKey: ['protected-gallery-preview', slug], queryFn: () => getProtectedGalleryPreview(slug),
     enabled: event.error instanceof GalleryApiError && event.error.status === 401,
@@ -434,14 +438,18 @@ export function GalleryPage() {
     <PublicLayout wide>
       <header className="gallery-heading">
         <BackLink to={backDestination}>{backLabel}</BackLink>
-        <div className="gallery-heading__hero gallery-heading__hero--compact">
+        <div className={`gallery-heading__hero gallery-heading__hero--compact${parksDemo && event.data.coverPhotoUrl ? ' gallery-heading__hero--parks' : ''}`}>
+          {parksDemo && event.data.coverPhotoUrl ? <ProgressivePhoto alt="" className="gallery-heading__park-cover"
+            width={3} height={2} immediate priority sizes="(max-width: 48rem) 100vw, 50vw" sources={coverPhotoSources(event.data.coverPhotoUrl)} /> : null}
           <div className="gallery-heading__copy">
-            <p className="gallery-heading__eyebrow">{t(event.data.access === 'protected' ? 'gallery.headingPrivate' : 'gallery.headingEyebrow')}</p>
+            <p className="gallery-heading__eyebrow">{t(parksDemo ? 'gallery.demo.parksEyebrow' : event.data.access === 'protected' ? 'gallery.headingPrivate' : 'gallery.headingEyebrow')}</p>
              <h1>{eventCopy?.title}</h1>
-            <p className="gallery-heading__date">{galleryDateLabel(event.data, i18n.language)}</p>
+            {!parksDemo ? <p className="gallery-heading__date">{galleryDateLabel(event.data, i18n.language)}</p> : null}
              {eventCopy?.description ? <p className="gallery-heading__description">{eventCopy.description}</p> : null}
             <div className="gallery-heading__actions">
               <a className="button button--primary" href="#gallery-photos">{t('gallery.browsePhotos')}</a>
+              {parksDemo ? <a className="gallery-heading__credits" href="https://github.com/lbouriez/Cadrora/blob/main/demo/seed/parks/CREDITS.md"
+                rel="noopener noreferrer" target="_blank">{t('gallery.demo.parksCredits')}</a> : null}
               {siteProfile.demo.enabled && event.data.access === 'public' && event.data.slug === siteProfile.demo.publicGallerySlug
                 ? <DemoSelections photos={allPhotos} title={eventCopy?.title ?? event.data.title} /> : null}
               {faceSearchActive ? <Link className="button button--secondary" to={`/e/${event.data.slug}/find`}>{t('faceFind.open')}</Link> : null}
@@ -540,6 +548,7 @@ export function GalleryPage() {
         </>
       ) : <GalleryPhotoGrid {...gridFavorites} downloadHelpId={downloadHelpId} onToggleSelection={toggleSelection} onUnavailablePhoto={() => setShowDownloadHelp(true)} photos={allPhotos} selectedIds={selectedIds} selectionMode={selectionMode} slug={event.data.slug} viewerQuery={viewerQuery} />}
       {matchesView && photos.hasNextPage && visiblePhotos.length < foundPhotoIds.length ? <Spinner label={t('gallery.photoFilter.loading')} /> : null}
+      {parksDemo && photos.isSuccess ? <p className="gallery-park-count">{t('gallery.demo.parksCount', { shown: allPhotos.length })}</p> : null}
       {!matchesView ? <InfiniteLoadMore error={isFetchNextPageError} hasMore={Boolean(photos.hasNextPage)}
         loadLabel={t('gallery.loadMore')} loading={photos.isFetchingNextPage} loadingLabel={t('gallery.loading')}
         onLoadMore={() => void photos.fetchNextPage()} /> : null}

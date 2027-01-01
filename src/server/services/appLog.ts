@@ -1,3 +1,4 @@
+import { activityCutoff } from '../repositories/galleryActivity';
 import { APP_LOG_RETENTION_DAYS, AppLogInputSchema, AppLogPageSchema } from '../../shared/schemas/maintenance';
 import type { AppLogInput, AppLogQuerySchema } from '../../shared/schemas/maintenance';
 import type { z } from '../../shared/zod';
@@ -49,6 +50,7 @@ export async function purgeAppHistory(db: D1Database, now = new Date()): Promise
   const cutoff = logCutoff(now);
   await db.batch([
     db.prepare('DELETE FROM worker_errors WHERE id IN (SELECT id FROM worker_errors WHERE occurred_at < ? ORDER BY occurred_at LIMIT 1000)').bind(cutoff),
+    db.prepare('DELETE FROM gallery_activity WHERE rowid IN (SELECT rowid FROM gallery_activity WHERE day < ? ORDER BY day LIMIT 1000)').bind(activityCutoff(now)),
     db.prepare('DELETE FROM maintenance_runs WHERE id IN (SELECT id FROM maintenance_runs WHERE started_at < ? ORDER BY started_at LIMIT 1000)').bind(cutoff),
   ]);
 }

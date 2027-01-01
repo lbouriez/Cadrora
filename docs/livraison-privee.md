@@ -53,6 +53,20 @@ Les invités utilisent la coche, puis **Relire les choix et ajouter des notes**.
 
 Le studio peut **Copier pour Lightroom** pour filtrer les noms sans extension dans Lightroom Classic. Contrôlez le nombre de résultats. Le fichier TXT contient les noms exacts, le fichier JSON distingue les doublons et contient la date, les identifiants et les notes. **Rouvrir la sélection** permet une nouvelle remise et conserve la version précédente dans l’historique. Un nom et une note déjà remis peuvent y rester après retrait du cliché, jusqu’à la suppression de la galerie. Évitez toute information sensible.
 
+## Utiliser le module Lightroom Classic
+
+1. Dans l’import de la galerie, ouvrez **Importer depuis Lightroom Classic** et téléchargez le module. Décompressez le ZIP dans un emplacement permanent. Dans Lightroom Classic, ouvrez **Fichier → Gestionnaire de modules externes → Ajouter** et sélectionnez `Cadrora.lrplugin`.
+2. Dans la bibliothèque, sélectionnez les originaux de la séance. Dans les modules externes, choisissez **Préparer des JPEG pour Cadrora**. Gardez ensemble les JPEG et `Cadrora.txt` dans le nouveau dossier. Choisissez ce dossier dans Cadrora. Vérifiez le nombre et la galerie avant l’envoi. Publiez séparément.
+3. Après les choix des clients, ouvrez **Sélections** et exportez le fichier `.cadrora` de la version validée ou de la liste actuelle. Dans Lightroom Classic, sélectionnez les originaux de la séance puis lancez **Importer une sélection Cadrora**. Vérifiez le bilan et confirmez la création de la collection.
+
+`IMG_42.jpg` peut retrouver `IMG_42.CR3`. Conservez les noms des fichiers et filtrez sur les RAW si vous avez aussi des JPEG. Le module ignore les copies virtuelles et écarte les correspondances ambiguës. Les RAW et les retouches restent sur votre ordinateur. Protégez les listes de noms comme vos autres fichiers clients.
+
+## Suivre une livraison
+
+Dans **Galeries**, cliquez sur **Statistiques**. Choisissez 7, 30 ou 90 jours et touchez **Ouvertures** ou **Téléchargements** pour changer le graphique. Ouvrez le détail quotidien pour exporter le CSV. Les jours suivent l’heure UTC. Les données commencent à la mise à jour du site.
+
+Une actualisation peut produire une autre ouverture. Un ZIP de 12 photos peut compter 12 téléchargements. Le volume correspond aux fichiers servis, sans confirmation de l’enregistrement sur l’appareil. Les chiffres sont approximatifs. Le panneau **État actuel** affiche les choix à cet instant, quelle que soit la période du graphique. Les coups de cœur publics restent dans le navigateur.
+
 ## Arrêter la diffusion et choisir quoi conserver
 
 - Une durée limitée correspond à la date et l’heure de la séance plus le nombre de jours de 24 heures. Pour une nouvelle date saisie, le point de départ est midi dans le fuseau utilisé à la saisie. **Vérifiez l’heure de fin affichée**, surtout pour une séance passée ou un changement d’heure. La durée commence à la séance, même si vous publiez plus tard. Sans limite, prévoyez un retrait manuel.

@@ -22,6 +22,11 @@ function Split-SetupLines {
     }
 }
 
+function Write-SetupAddress {
+    param([string]$Url)
+    Write-Host $Url -ForegroundColor Cyan
+}
+
 function Write-SetupText {
     param([string]$Text, [ConsoleColor]$Color = 'Gray')
     foreach ($line in @(Split-SetupLines $Text ((Get-SetupConsoleWidth) - 2))) {

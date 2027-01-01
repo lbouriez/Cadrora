@@ -39,6 +39,8 @@
     "test:pilot": "node tests/integration/worksheet.mjs && node --experimental-strip-types tests/integration/pilot.mjs",
     "test:backup": "node --experimental-strip-types tests/integration/backup.mjs",
     "test:selection": "node --experimental-strip-types tests/integration/selection.mjs",
+    "test:parks": "node --experimental-strip-types tests/integration/parks.mjs",
+    "test:photographer": "node --experimental-strip-types tests/integration/photographer.mjs",
     "test:showcase": "node --experimental-strip-types tests/integration/showcase.mjs",
     "test:recovery": "node --experimental-strip-types tests/integration/recovery.mjs",
     "test:volume": "node --experimental-strip-types tests/integration/volume.mjs",

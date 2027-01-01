@@ -1,0 +1,14 @@
+# ADR-091 · Gallery delivery and guided setup
+
+This additive change keeps existing clients, delivery policies, file layouts and installation state compatible. It uses the current dependencies, the Windows desktop framework and the Lightroom Classic SDK supplied by the host.
+
+## Decisions
+
+1. The opt-in showcase serves 500 photographs through the standard gallery API and private media bucket. A checked-in [source inventory](../../demo/seed/parks/CREDITS.md) identifies public-domain National Park Service photographs. The release checks distinct sources and SHA-256 values before deriving two smaller variants with Sharp. It verifies the sizes of all 1,500 objects before a D1 file import publishes the gallery. The first install is resumable. A subsequent install uses the recorded objects and repairs missing objects only when their size and checksum are reproducible. Owner changes that affect publication or the expected inventory prevent a fresh insert over that gallery. Localized copy and cover selection belong to the gallery. The showcase homepage has a separate build-time teaser image.
+2. The WPF wizard presents the same decisions as the PowerShell entry point. An STA UI thread handles controls. A separate runspace executes the existing setup engine. Private inputs use a password box and are excluded from displayed history. The existing engine keeps ownership of credentials, resumption, branch review and exact-host publication approval. The wizard asks for the host and an explicit click at the publication step.
+3. Lightroom Classic works offline. The photographer renders edited JPEGs and chooses one completed folder in the authenticated import page. The browser compares filenames and counts with the local receipt before submitting JPEGs to the usual upload queue. In the other direction, a bounded UTF-8 file contains a version marker, UI language, gallery slug, list kind, count and filenames. The plug-in works only on selected originals, reports missing and ambiguous matches, and asks before creating a new collection. No token or catalog service is needed.
+4. The Worker records aggregate gallery activity in D1. It schedules a best-effort write after an eligible request. The dashboard combines up to 90 UTC days with a separate current snapshot. A protected gallery can report shared choices. Public hearts remain on the visitor’s device. Rates, unique visitors and completed transfers cannot be inferred from these counters.
+
+## Verification
+
+See [test instructions](../technical/testing.md), the [showcase release](../technical/showcase-release.md), and [route inventory](../technical/routes.md). For host acceptance, check both PowerShell runtimes on Windows and confirm an actual export and return trip on a disposable Lightroom Classic catalog before relying on it for a client delivery.

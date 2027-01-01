@@ -34,7 +34,9 @@ Already use Git? Clone your fork as usual and open its folder.
 
 ## 3. Run the assistant
 
-Open the cloned folder in **File Explorer**. Click the address bar, type `powershell`, then press **Enter**. In the window that opens, paste:
+Open the cloned folder in **File Explorer**. Double-click **Install Cadrora.cmd** and choose English. **Check this PC** checks prerequisites without starting the installation. Choose **Start or resume** when ready. Complete any GitHub and Cloudflare steps in the browser and return to the assistant.
+
+For the command line, click the folder address bar, type `powershell`, then press **Enter**. Run this command in the window that opens.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Language en
@@ -43,7 +45,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Language en
 For French, use the same command with **`-Language fr`**. These are the two supported languages.
 
 Face search is off by default. To provision optional face search, review the
-privacy requirements first and append `-FaceSearch` to the initial command.
+privacy requirements first and enable it under **Installation options** before starting, or append `-FaceSearch` to the initial command.
 `-PublishFromPC` publishes live on Cloudflare from this computer. To try
 Cadrora locally only, use `npm run setup:local`.
 
@@ -52,7 +54,7 @@ Follow the instructions in the window. The assistant will:
 - Install missing tools and help you sign in to GitHub.
 - Create your profile from the **Studio** template, or let you choose an existing personal profile. A profile is the folder containing your site's design and starting content.
 - Open the relevant Cloudflare pages and explain how to connect your domain, create an API token, enable storage and obtain the Turnstile keys.
-- Show a summary and ask before publishing. **Type the exact hostname to publish. Enter saves your progress and pauses.**
+- Show a summary and ask before publishing. **Type the exact hostname and choose Publish to this domain.** Choose **Resume later** to pause. In the console, press Enter at the empty confirmation prompt to save and pause.
 - After approval, enable GitHub Actions **for the entire repository** if needed and enable the **Publication des sites** workflow (`publish-sites.yml`). The assistant configures automatic publication from your fork, checks the website and guides your first administrator sign-in.
 
 The first setup needs Workers Admin to create a Worker. Use a short expiry and
@@ -76,7 +78,7 @@ Changes made in the administration area are saved directly. Changes to your prof
 
 ## Stopped or something went wrong?
 
-Run the **same command**, from the **same folder**, and enter the **same installation name**. The assistant checks what is already done before continuing. Keep `.artifacts/instances/`: it contains your progress and private installation files. Do not share or commit that folder.
+Reopen the assistant from the **same folder** and enter the **same installation name**. The assistant checks what is already done before continuing. Keep `.artifacts/instances/`: it contains your progress and private installation files. Do not share or commit that folder.
 
 If it cannot continue, follow the displayed message and note the log-file location. The [installer reference](guided-windows-setup.md) covers recovery and account restrictions.
 

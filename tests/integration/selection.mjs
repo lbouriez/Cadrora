@@ -35,6 +35,16 @@ async function exportsFor(owner, expected) {
     else assert.deepEqual(content.trimEnd().split('\r\n'), expected.photos.map((photo) => photo.filename));
     await download.delete();
   }
+  const lightroom = owner.locator('.selection-board__body .lightroom-export').first();
+  if (!(await lightroom.evaluate(node => node.open))) await lightroom.locator('summary').click();
+  const [manifest] = await Promise.all([
+    owner.waitForEvent('download'), lightroom.locator('button').first().click(),
+  ]);
+  assert.ok(manifest.suggestedFilename().endsWith('-v' + expected.version + '.cadrora'));
+  const [header, ...names] = (await readFile(await manifest.path(), 'utf8')).trimEnd().split('\n');
+  assert.equal(header.split('\t')[3], 'v' + expected.version);
+  assert.deepEqual(names, expected.photos.map(photo => photo.filename));
+  await manifest.delete();
 }
 
 async function submit(page, checkDialog) {

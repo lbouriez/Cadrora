@@ -31,6 +31,10 @@ function Find-SetupGitHubTool {
     return ''
 }
 
+function Invoke-SetupGitHubLogin {
+    & $env:CADRORA_GH_EXE auth login --hostname github.com --git-protocol https --web --scopes repo,workflow 2>&1 | ForEach-Object { Write-Host $_.ToString() }
+}
+
 function Confirm-SetupGitHubTools {
     param([string]$Node)
     $script:SetupNode = $Node
@@ -76,7 +80,7 @@ function Confirm-SetupGitHubTools {
         $previousPreference = $ErrorActionPreference
         try {
             $ErrorActionPreference = 'Continue'
-            & $env:CADRORA_GH_EXE auth login --hostname github.com --git-protocol https --web --scopes repo,workflow 2>&1 | ForEach-Object { Write-Host $_.ToString() }
+            Invoke-SetupGitHubLogin
         } finally {
             $ErrorActionPreference = $previousPreference
             $env:GIT_CONFIG_GLOBAL = $previousConfig

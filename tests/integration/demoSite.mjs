@@ -9,7 +9,7 @@ import { openDemoSite } from './studio.mjs';
 
 // Rehearse the checked-in showcase only. Neither the remote seed procedure nor
 // the model and portrait-index preparation runs in this disposable environment.
-async function seedMedia({ db, bucket }) {
+export async function seedMedia({ db, bucket }) {
   const directory = 'demo/seed/media';
   const files = demoMediaUploads(await readdir(directory)).map(({ file, key }) => [key, join(directory, file)]);
   const portfolio = await buildPortfolioSeed();

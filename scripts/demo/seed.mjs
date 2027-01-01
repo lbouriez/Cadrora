@@ -5,6 +5,8 @@ import { join } from 'node:path';
 
 import { runWrangler } from '../release/target.mjs';
 import { buildDemoFaceIndex } from './faceVectors.mjs';
+import { seedParkGallery } from './parks.mjs';
+import { parkCredentials, synchronizeParks } from './parkStorage.mjs';
 import { seedPortfolioDemo } from './portfolioSeed.mjs';
 
 const mediaDirectory = 'demo/seed/media';
@@ -184,4 +186,9 @@ export async function seedDemoContent(target, configPath, environment = process.
   ], environment);
   await seedPortfolioDemo({ bucketName, configPath, environment, target, upload: putDemoObject });
   await seedFaceSearchDemo(target, configPath, environment);
+  const configArgs = ['--config', configPath, ...target.migrationArgs];
+  await seedParkGallery({
+    execute: args => runWrangler(['d1', 'execute', 'DB', '--remote', ...configArgs, ...args], environment),
+    synchronize: (catalog, variants) => synchronizeParks(parkCredentials(environment, configArgs), bucketName, catalog, variants),
+  });
 }

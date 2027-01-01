@@ -50,6 +50,7 @@ export const routeContracts = {
   'GET /api/v1/admin/galleries/:eventId': [['IdSchema'], ['AdminEventSchema']],
   'PATCH /api/v1/admin/galleries/:eventId': [['UpdateEventRequestSchema'], ['EventSchema']],
   'DELETE /api/v1/admin/galleries/:eventId': [['DeleteGalleryRequestSchema'], ['DeleteGalleryResponseSchema']],
+  'GET /api/v1/admin/galleries/:eventId/statistics': [['IdSchema'], ['GalleryStatisticsSchema']],
   'POST /api/v1/admin/galleries/:eventId/view': [['IdSchema'], ['AdminGalleryViewResponseSchema']],
   'GET /api/v1/admin/galleries/:eventId/originals': [['IdSchema'], ['AdminOriginalsStatusSchema']],
   'POST /api/v1/admin/galleries/:eventId/originals/cleanup': [['IdSchema'], ['AdminOriginalsStatusSchema']],

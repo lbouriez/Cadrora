@@ -51,6 +51,18 @@ If an upload is interrupted, use the existing **Resume** or **Finish unfinished 
    Guests use check marks, review shared notes, save each edit and confirm a complete list. After a conflict, refresh and check other guests' changes. The dated list locks until the owner reopens it. The owner can copy a Lightroom Classic filename filter, download a UTF-8 list with extensions or use JSON for identifiers, dates and notes. Verify the match count, especially for duplicate names. Prior versions keep names and notes until the gallery is deleted, even after a photo is removed.
 7. A time limit runs from the session start plus the chosen number of 24-hour days. New dates start at local noon. Check the displayed end time, including daylight saving changes and past sessions. Expiry stops new reads even for an unlocked guest. To stop access immediately, open the gallery settings. Under **Visitor availability**, select **Offline**. Click **Take gallery offline** and confirm. Retry the gallery and a media link in the unlocked browser and a fresh private window. Existing downloads stay with the recipient. Offline and expired galleries retain stored files. Index purge and permanent deletion are separate operations. Back up first and verify cleanup in Maintenance.
 
+## Use the Lightroom Classic plug-in
+
+1. In gallery import, expand **Import from Lightroom Classic**, download and unzip the plug-in into a permanent folder. In Lightroom Classic, open **File → Plug-in Manager → Add** and choose `Cadrora.lrplugin`.
+2. Select session originals, then **Library → Plug-in Extras → Prepare JPEGs for Cadrora**. Select the new folder containing the rendered JPEGs and `Cadrora.txt` in Cadrora. Check the count and gallery before uploading. Publish separately.
+3. From a protected gallery’s selections, download the `.cadrora` file for a submitted version or current list. Select the session originals in the catalog, then **Library → Plug-in Extras → Import a Cadrora selection**. Review matches and confirm to create a new collection.
+
+Keep filenames intact. `IMG_42.jpg` can match `IMG_42.CR3`. Filter to RAW if JPEG copies exist. Virtual copies and ambiguous matches are skipped. RAW files and edits stay local. Protect filename lists as client data.
+
+## Review gallery activity
+
+From **Galleries**, open **Statistics**. Choose 7, 30 or 90 days and select opens or downloads for the chart. Expand daily figures for CSV export. Days use UTC and records begin with this update. Refreshes can add opens. A ZIP can count one download per photo. Transfer totals reflect files served and cannot confirm saves. Counts are approximate. Current choices are independent of the date range. Public hearts remain local to the visitor.
+
 ## Cloudflare domain checks
 
 For a studio at `photos.example.org`, verify the exact hostname and HTTPS certificate, home page, contact page, private link and administrator sign-in. Check that the existing main website and mail still work. Preserve the apex, `www`, nameservers, mail and zone-wide security settings. If a DNS move is required, first ask the domain operator to compare all records and prepare a rollback. Keep photo storage private and confirm that maintenance is running.

@@ -12,6 +12,8 @@ import { installPublicResources } from '../public/i18n';
 import { ImportPage } from './Import';
 import { adminImportResources } from './ImportResources';
 import { AdminEventsPage, AdminEventSettingsPage } from './AdminEventsPage';
+import { GalleryStatisticsPage } from './GalleryStatisticsPage';
+import { statisticsResources } from './statisticsResources';
 import { AdminFavoritesPage } from './AdminFavoritesPage';
 import { AdminAccessProvider, useAdminAccess } from './AdminAccessContext';
 import { getAdminEvent } from './adminEventsApi';
@@ -38,6 +40,7 @@ import './admin.css';
 installPublicResources(i18n);
 
 for (const language of ['en', 'fr'] as const) {
+  i18n.addResourceBundle(language, 'translation', statisticsResources[language], true, true);
   i18n.addResourceBundle(language, 'translation', adminResourceFragment[language], true, true);
   i18n.addResourceBundle(language, 'translation', adminImportResources[language].translation, true, true);
   i18n.addResourceBundle(language, 'translation', serviceEditorResources[language], true, true);
@@ -198,6 +201,11 @@ function AdminFavoritesContent({ eventId }: { eventId: string }) {
   const gallery = event.data;
   if (event.isError || !gallery || gallery.access !== 'protected' || gallery.deletingAt) return <p role="alert">{i18n.t('admin.events.notFound')}</p>;
   return <AdminFavoritesPage event={gallery} />;
+}
+
+export function AdminStatisticsRoute() {
+  const { eventId = '' } = useParams<{ eventId: string }>();
+  return <AdminFrame><GalleryStatisticsPage key={eventId} eventId={eventId} /></AdminFrame>;
 }
 
 export function AdminFavoritesRoute() {

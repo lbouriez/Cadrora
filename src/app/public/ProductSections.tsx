@@ -79,7 +79,7 @@ export function ProductFaq({ gallery }: { gallery: string | null }) {
   const { t } = useTranslation();
   return <MotionReveal as="section" className="site-section product-faq" labelledBy="product-faq-title">
     <h2 id="product-faq-title">{t('gallery.faq.title')}</h2>
-    <div>{(['hosting', 'search', 'editing', 'updates'] as const).map(key => <details key={key}>
+    <div>{(['hosting', 'lightroom', 'statistics', 'search', 'editing', 'updates'] as const).map(key => <details key={key}>
       <summary>{t(`gallery.faq.${key}.question`)}<span aria-hidden="true">+</span></summary>
       <p>{t(`gallery.faq.${key}.answer`)}</p>
     </details>)}

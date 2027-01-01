@@ -18,7 +18,9 @@ Git ignore rules do not remove a file that was already committed.
 
 Fork Cadrora into your GitHub account, then **clone your fork** to this computer.
 A ZIP download is not a Git checkout and cannot be used for automatic updates.
-Open the cloned folder in PowerShell and run:
+Double-click **Install Cadrora.cmd** in the clone for the bilingual Windows wizard. It starts `setup-ui.ps1` in STA mode. The **Check this PC** button runs diagnostics. The options expose the face search, edit answers, replace token and publish from this PC switches. The WPF window waits for the current operation to finish before allowing a pause. The next run uses the same installation name and Windows account. The installer still requires browser sign-in and explicit approval. Close the extra GitHub window only after authorization finishes.
+
+For the console, open the cloned folder in PowerShell and run the following command.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Language fr

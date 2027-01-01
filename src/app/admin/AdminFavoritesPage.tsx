@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import type { AdminFavoritePhoto, Event } from '../../shared/schemas';
 import { BackLink, Button, Spinner } from '../components';
 import { choosePhotoDirectory, createPhotoZip, MAX_ZIP_PHOTOS, photoZipFilename, savePhotosSeparately, supportsSeparatePhotoDownloads } from '../public/downloadPhotos';
+import { LightroomExport } from '../selection/LightroomExport';
 import { OwnerSelection } from '../selection/OwnerSelection';
 import { useAdminAccess } from './AdminAccessContext';
 import { ReviewReplacement } from './ReviewReplacement';
@@ -103,6 +104,8 @@ export function AdminFavoritesPage({ event }: { event: Event }) {
         {zipResult ? <a className="button button--primary" download={zipResult.filename} href={zipResult.url}>{t('admin.favorites.downloadZip')}</a> : null}
         {downloadError ? <p role="alert">{t('admin.favorites.downloadError')}</p> : null}
       </div> : null}
+      {favorites.isSuccess && total > 0 && !readOnly ? <LightroomExport
+        key={event.id + view + total} source={{ view, eventId: event.id, total }} slug={event.slug} /> : null}
       <div className="admin-favorites__grid">
         {photos.map((photo) => <article className="admin-favorites__photo" key={photo.id}>
           <img alt="" loading="lazy" src={photo.thumbnailUrl} />

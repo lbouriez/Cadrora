@@ -34,6 +34,19 @@ export function DemoExperienceCards() {
           {t('gallery.demo.adminAction')}
         </Link>
       </MotionReveal>
+      <MotionReveal as="article" className="demo-experience-card demo-experience-card--parks demo-experience-card--feature" effect="scale">
+        <div className="demo-experience-card__visual">
+          <BrandPhoto alt="" className="demo-experience-card__photo" lazyPreview sizes="(max-width: 48rem) 100vw, 320px" src={siteImages.parks} />
+        </div>
+        <div className="demo-experience-card__copy">
+          <p className="site-eyebrow">{t('gallery.demo.parksEyebrow')}</p>
+          <h3>{t('gallery.demo.parksTitle')}</h3>
+          <p>{t('gallery.demo.parksBody')}</p>
+          <Link className="button button--secondary" data-marketing-action="demo_public" to={`/e/${siteProfile.demo.parksGallerySlug}`}>
+            {t('gallery.demo.parksAction')}
+          </Link>
+        </div>
+      </MotionReveal>
       <MotionReveal as="article" className="demo-experience-card demo-experience-card--ai demo-experience-card--feature" effect="scale">
         <div className="demo-experience-card__visual">
           <BrandPhoto alt="" className="demo-experience-card__photo" sizes="(max-width: 48rem) 100vw, 240px" src={siteImages.portraits[0]!.src} />

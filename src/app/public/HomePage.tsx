@@ -60,7 +60,7 @@ export function DefaultHomePage() {
   const events = useQuery({ queryKey: ['public-events'], queryFn: getPublicEvents, enabled: !settings.isPending && showHomeGalleries });
   const { publicGalleries } = useAvailableGalleries(events.data ?? []);
   const stories = publicGalleries.filter(event => !product || !siteProfile.demo.enabled ||
-    ![siteProfile.demo.publicGallerySlug, siteProfile.demo.privateGallerySlug, 'find-your-photos'].includes(event.slug));
+    ![siteProfile.demo.publicGallerySlug, siteProfile.demo.privateGallerySlug, siteProfile.demo.parksGallerySlug, 'find-your-photos'].includes(event.slug));
   const displayStories = showHomeGalleries && (!product || !siteProfile.demo.enabled || Boolean(stories.length) || events.isError);
   const eligibleServices = services.cards.filter((card) => card.showOnHome);
   // Never truncate Home-only offers, custom sessions or the sole available list.

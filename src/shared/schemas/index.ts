@@ -16,3 +16,4 @@ export * from './services';
 export * from './workerErrors';
 
 export * from './selection';
+export * from './galleryStatistics';

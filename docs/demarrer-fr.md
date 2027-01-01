@@ -18,7 +18,11 @@ Le **fork** est votre copie sur GitHub. Le **clone** est le dossier de travail r
 
 ## 2. Lancer l’assistant en français
 
-Dans l’Explorateur de fichiers, ouvrez le dossier cloné qui contient `setup.ps1`. Dans la barre d’adresse, tapez `powershell` et appuyez sur Entrée. Examinez le [script](../setup.ps1) de la version choisie puis copiez cette commande dans la fenêtre.
+Dans l’Explorateur de fichiers, ouvrez le dossier cloné et double-cliquez sur **Install Cadrora.cmd**. Choisissez **Français**. Vous pouvez d’abord cliquer sur **Vérifier ce PC** pour contrôler les prérequis sans lancer l’installation.
+
+Cliquez sur **Commencer ou reprendre**. L’assistant affiche une question à la fois. Quand GitHub ou Cloudflare s’ouvre dans le navigateur, terminez l’étape puis revenez à l’assistant.
+
+Pour utiliser la console, tapez `powershell` dans la barre d’adresse du dossier et appuyez sur Entrée. Examinez le [script](../setup.ps1) puis copiez cette commande dans la fenêtre.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Language fr
@@ -27,7 +31,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Language fr
 - L’assistant vérifie les outils, propose d’installer ceux qui manquent et vous guide pour la connexion à GitHub. La connexion de la ligne de commande reste active sur ce PC.
 - Choisissez un nom d’installation durable, par exemple `luna`. Gardez-le pour toute reprise. Créez votre profil à partir de **Studio** ou choisissez votre profil personnel. Le profil regroupe le design et le contenu de départ.
 - Suivez les écrans Cloudflare pour vérifier le domaine, créer un jeton API, activer R2 et préparer les clés de Turnstile, qui protège les formulaires. Saisissez les secrets uniquement aux invites prévues. La première création du Worker demande le droit **Workers Admin**. Limitez sa durée puis réduisez les droits après installation. La vérification Turnstile avec un jeton de compte demande aussi un jeton utilisateur temporaire. [Détail des autorisations](deployment-advanced.md#cloudflare-permissions).
-- **La recherche par portrait est désactivée par défaut.** Elle demande une décision initiale séparée (`-FaceSearch`), des ressources supplémentaires et un accord adapté par galerie. Le portrait de recherche reste sur l’appareil, sa représentation numérique est envoyée au serveur. [Lire les précautions avant activation](livraison-privee.md#donnees).
+- **La recherche par portrait est désactivée par défaut.** Elle s’active dans **Options de l’installation** avant de commencer (`-FaceSearch` en console). Prévoyez des ressources supplémentaires et un accord adapté par galerie. Le portrait de recherche reste sur l’appareil, sa représentation numérique est envoyée au serveur. [Lire les précautions avant activation](livraison-privee.md#donnees).
 
 Vous pouvez visualiser les écrans fictifs hors ligne en ajoutant `-Preview` à la commande. **`-PublishFromPC` publie réellement sur Cloudflare** depuis ce PC. Gardez la commande ci-dessus pour la publication automatique depuis votre copie GitHub.
 
@@ -37,10 +41,10 @@ Relisez l’adresse complète, le compte, le dépôt, la branche, le profil, l�
 
 | À la confirmation finale | Effet |
 | --- | --- |
-| Appuyer sur **Entrée** sans rien écrire | Le plan est sauvegardé localement et la publication est suspendue. Les actions que vous avez déjà effectuées chez les fournisseurs, par exemple l’activation de R2, restent en place. |
-| Saisir exactement `photos.exemple.fr` pour cet exemple, sans `https://` | L’assistant configure les variables et secrets de l’environnement GitHub. Il active GitHub Actions **pour tout le dépôt** si nécessaire, active le workflow **Publication des sites** (`publish-sites.yml`) puis envoie les fichiers indiqués. Il suit la publication qui prépare la base, le stockage et le Worker, relie le domaine puis vérifie le site en HTTPS. |
+| Cliquer sur **Reprendre plus tard** ou appuyer sur **Entrée** sans rien écrire en console | Le plan est sauvegardé localement et la publication est suspendue. Les actions que vous avez déjà effectuées chez les fournisseurs, par exemple l’activation de R2, restent en place. |
+| Saisir exactement votre domaine, par exemple `photos.exemple.fr`, sans `https://`, puis cliquer sur **Publier sur ce domaine** ou valider en console | L’assistant configure les variables et secrets de l’environnement GitHub. Il active GitHub Actions **pour tout le dépôt** si nécessaire, active le workflow **Publication des sites** (`publish-sites.yml`) puis envoie les fichiers indiqués. Il suit la publication qui prépare la base, le stockage et le Worker, relie le domaine puis vérifie le site en HTTPS. |
 
-**Pour reprendre**, revenez dans le même dossier avec le même compte Windows, relancez la même commande et donnez le même nom d’installation. Gardez le dossier privé `.artifacts/instances/`. Certaines valeurs sont chiffrées pour votre identité Windows. Un nouveau clone ne suffit pas à les récupérer. Si la branche a changé, comparez les versions avant de continuer. Fermer PowerShell n’annule pas une publication GitHub déjà lancée.
+**Pour reprendre**, revenez dans le même dossier avec le même compte Windows, rouvrez l’assistant et donnez le même nom d’installation. Gardez le dossier privé `.artifacts/instances/`. Certaines valeurs sont chiffrées pour votre identité Windows. Un nouveau clone ne suffit pas à les récupérer. Si la branche a changé, comparez les versions avant de continuer. Fermer l’assistant n’annule pas une publication GitHub déjà lancée.
 
 ## 4. Se connecter et livrer
 

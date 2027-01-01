@@ -18,10 +18,14 @@ export function selectionExport(board: SharedSelection) {
 
 export function saveSelection(contents: string, slug: string, version: number, kind: 'txt' | 'json') {
   const type = kind === 'json' ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8';
+  saveFile(new Blob([contents], { type }), slug + '-selection-v' + version + '.' + kind);
+}
+
+export function saveFile(blob: Blob, filename: string) {
   const download = document.createElement('a');
-  const url = URL.createObjectURL(new Blob([contents], { type }));
+  const url = URL.createObjectURL(blob);
   download.href = url;
-  download.download = slug + '-selection-v' + version + '.' + kind;
+  download.download = filename;
   document.body.append(download);
   download.click();
   download.remove();

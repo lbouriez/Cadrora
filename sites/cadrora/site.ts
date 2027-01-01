@@ -98,7 +98,7 @@ export const cadroraSite = {
         local: 'These choices are examples. Hearts you tap in this public gallery stay in your browser.',
         aiBody: 'Use a sample portrait to try this indexed gallery. The portrait stays on your device. With your consent, a face embedding is sent for comparison within this gallery.',
         sectionTitle: 'From delivery to retouching.',
-        sectionLead: 'Open the wedding gallery, then switch to the photographer’s view. All people and choices in these examples are fictional.',
+        sectionLead: 'Explore 500 landscapes and wildlife photos or see a wedding delivery from both sides. The wedding guests and their selections are fictional.',
         publicBody: 'Browse the pictures, then see a sample of the favorites and retouching choices a photographer receives in private.',
       },
       featuredSites: {
@@ -156,7 +156,7 @@ export const cadroraSite = {
         local: 'Ces choix sont fictifs. Dans cette galerie publique, les cœurs que vous ajoutez restent dans votre navigateur.',
         aiBody: 'Essayez un portrait d’exemple dans cette galerie indexée. Le portrait reste sur votre appareil. Avec votre accord, une empreinte du visage est transmise pour la comparaison dans cette galerie.',
         sectionTitle: 'De la livraison aux retouches.',
-        sectionLead: 'Ouvrez le reportage de mariage, puis passez côté photographe. Les personnes et les choix présentés ici sont fictifs.',
+        sectionLead: 'Parcourez 500 photos de nature ou découvrez une livraison de mariage côté client et côté photographe. Les invités et leurs choix sont fictifs.',
         publicBody: 'Parcourez le reportage, puis découvrez un exemple de favoris et de demandes de retouche reçus en privé.',
       },
       featuredSites: {

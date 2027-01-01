@@ -845,3 +845,11 @@
 .studio-crop--short .studio-crop__frame { aspect-ratio: var(--home-photo-short-ratio); }
 .studio-crop .progressive-photo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: var(--radius-sm); }
 .studio-crop .progressive-photo img { object-position: var(--phone-position); }
+
+.admin-import__lightroom {
+  border-block: 1px solid var(--color-border);
+  padding-block: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.admin-import__lightroom summary { cursor: pointer; color: var(--color-primary); font-weight: 700; }
+.admin-import__lightroom p { margin: var(--space-3) 0; line-height: 1.55; }

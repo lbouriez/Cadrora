@@ -39,8 +39,8 @@ export async function deleteGalleryPhoto(photoId: string): Promise<void> {
   if (!response.ok) throw new Error(`Photo deletion returned ${response.status}`);
 }
 
-export async function getFavoritePhotos(eventId: string, offset: number, view: 'retouch' | 'favorites') {
-  const response = await apiFetch(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}/selections?offset=${offset}&view=${view}`, { credentials: 'same-origin' });
+export async function getFavoritePhotos(eventId: string, offset: number, view: 'retouch' | 'favorites', signal?: AbortSignal) {
+  const response = await apiFetch(`/api/v1/admin/galleries/${encodeURIComponent(eventId)}/selections?offset=${offset}&view=${view}`, { credentials: 'same-origin', signal: signal ?? null });
   if (!response.ok) throw new Error(`Favorite photos returned ${response.status}`);
   return AdminFavoritePhotosSchema.parse(await response.json());
 }
