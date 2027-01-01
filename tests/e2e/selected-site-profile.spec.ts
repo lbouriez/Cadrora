@@ -70,10 +70,16 @@ for (const language of ['fr', 'en']) {
     await expect(page.locator('.public-brand')).toContainText(profile.name);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.locator('.site-startup')).toHaveCount(0);
+    // A failed catalog can remove the pending services section. Resolve that
+    // layout before indexing blocks, so scrolling and assertions target the same one.
+    await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+    await page.evaluate(async () => { await document.fonts.ready; });
+    if (profile.id === 'studio') await expect(page.locator('.site-statement')).toHaveCount(1);
     // Visit the complete page as a reader would: reveals and lazy photos must
     // settle before capturing the design, including the below-fold sections.
     for (const block of await page.locator('.motion-reveal').all()) {
-      await block.scrollIntoViewIfNeeded();
+      await block.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await expect(block).toBeInViewport();
       await expect(block).toHaveClass(/motion-reveal--visible/u);
     }
     await page.evaluate(() => window.scrollTo(0, 0));

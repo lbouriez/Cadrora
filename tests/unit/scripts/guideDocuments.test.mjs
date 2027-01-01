@@ -78,6 +78,7 @@ describe('showcase reading guides', () => {
           expect(page.querySelector(`nav a[href="${paths.lightroom[lang]}"]`)?.textContent).toMatch(beta);
         }
         expect(delivery.querySelector(`article a[href="${paths.lightroom[lang]}"]`)?.textContent).toMatch(beta);
+        expect(delivery.querySelector('article').textContent).toContain('.cadrora');
         expect(lightroom.querySelector('h1')?.textContent).toMatch(beta);
         expect(lightroom.querySelector('blockquote')?.textContent).toMatch(beta);
         expect(lightroom.querySelector('nav [aria-current=page]')?.pathname).toBe(paths.lightroom[lang]);

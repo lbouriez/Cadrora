@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,6 +11,7 @@ import {
   IconButton,
   InfoTooltip,
   InfiniteLoadMore,
+  MotionReveal,
   MultiSelect,
   Pagination,
   Select,
@@ -57,9 +58,23 @@ function MultiSelectHarness() {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('shared components', () => {
+  it('reveals a section when scrolling into view is batched with its initial offscreen observation', () => {
+    type Changes = Array<{ isIntersecting: boolean }>;
+    let notify: (changes: Changes) => void;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: (changes: Changes) => void) { notify = callback; }
+      observe = vi.fn();
+      disconnect = vi.fn();
+    });
+    const { container } = render(<MotionReveal>Studio</MotionReveal>);
+    expect(container.querySelector('.motion-reveal--pending')).toBeTruthy();
+    act(() => notify([{ isIntersecting: false }, { isIntersecting: true }]));
+    expect(container.querySelector('.motion-reveal--visible')).toBeTruthy();
+  });
+
   it('shows contextual help on hover or click and closes it with Escape', () => {
     render(<InfoTooltip text="Direct gallery links remain available" />);
     const trigger = screen.getByRole('button', { name: 'Direct gallery links remain available' });

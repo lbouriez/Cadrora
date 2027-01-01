@@ -54,7 +54,9 @@ If an upload is interrupted, use the existing **Resume** or **Finish unfinished 
 <a id="use-the-lightroom-classic-plug-in"></a>
 ## Use the Lightroom Classic plug-in (beta)
 
-The [Lightroom Classic beta guide](lightroom.md) explains how to install the ZIP from gallery import, prepare JPEGs and turn client choices into a collection. The plug-in still needs verification in the Adobe application. Try the three-photo example before client delivery.
+The [Lightroom Classic beta guide](lightroom.md) explains how to install the ZIP from gallery import and prepare JPEGs. Once the client has made their choices, download the `.cadrora` file from **Selections**. In Lightroom Classic, select the session originals and import that file with the plug-in to create a collection.
+
+The plug-in still needs verification in the Adobe application. Try the three-photo example before client delivery.
 
 ## Review gallery activity
 

@@ -20,8 +20,9 @@ export function MotionReveal({ as = 'div', children, className, delay = 0, effec
 
   useEffect(() => {
     if (visible || !element.current || !('IntersectionObserver' in window)) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting) {
+    const observer = new IntersectionObserver((entries) => {
+      // Initial layout and a scroll into view can arrive in the same batch.
+      if (entries.some(entry => entry.isIntersecting)) {
         setVisible(true);
         observer.disconnect();
       }

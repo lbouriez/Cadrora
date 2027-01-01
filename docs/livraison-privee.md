@@ -56,7 +56,9 @@ Le studio peut **Copier pour Lightroom** pour filtrer les noms sans extension da
 <a id="utiliser-le-module-lightroom-classic"></a>
 ## Utiliser le module Lightroom Classic (bêta)
 
-Le [guide du module Lightroom Classic (bêta)](lightroom-fr.md) explique comment installer le ZIP disponible dans l’import, préparer les JPEG et retrouver les choix des clients dans une collection. Le module reste à valider dans l’application Adobe. Faites l’essai avec trois photos avant toute livraison client.
+Le [guide du module Lightroom Classic (bêta)](lightroom-fr.md) explique comment installer le ZIP disponible dans l’import et préparer les JPEG. Une fois les choix du client reçus, téléchargez le fichier `.cadrora` dans **Sélections**. Dans Lightroom Classic, sélectionnez les originaux de la séance puis importez ce fichier avec le module pour créer une collection.
+
+Le module reste à valider dans l’application Adobe. Faites l’essai avec trois photos avant toute livraison client.
 
 ## Suivre une livraison
 
