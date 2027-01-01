@@ -216,7 +216,10 @@ function Show-DesktopPrompt {
         $caption.Text = $action.Value
         $button.Content = $caption
         [Windows.Automation.AutomationProperties]::SetName($button, $caption.Text)
-        if ($action.Key -ceq $Message.Default -and $Message.Mode -eq 'choices') { $button.Style = $window.FindResource('Primary') }
+        # A private prompt can offer a secondary action without a default.
+        if ($Message.Mode -eq 'choices' -and $action.Key -ceq $Message['Default']) {
+            $button.Style = $window.FindResource('Primary')
+        }
         $button.Add_Click({ param($sender,$e) Send-DesktopAnswer -Choice $sender.Tag })
         [void]$ui.Choices.Children.Add($button)
     }

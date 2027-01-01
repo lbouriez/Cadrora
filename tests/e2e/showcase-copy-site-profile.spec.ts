@@ -65,7 +65,16 @@ for (const language of ['fr', 'en'] as const) {
         ? ['Démo', 'Exemple de site', 'Coûts', 'Installation'] : ['Demo', 'Example website', 'Costs', 'Setup']);
       expect(await page.locator('#demo, #examples, #hosting, #installation, #services').evaluateAll(
         items => items.map(item => item.id))).toEqual(['demo', 'examples', 'hosting', 'installation', 'services']);
-      await expect(page.locator('#demo a')).toHaveCount(4);
+      const destinations = [
+        '/e/lumiere-et-promesses', '/e/instants-en-famille', '/admin/login?demo=1',
+        '/e/parcs-500', '/e/find-your-photos/find',
+      ];
+      const demos = page.locator('#demo a');
+      await expect(demos).toHaveCount(destinations.length);
+      expect(await demos.evaluateAll(links => links.map(link => link.getAttribute('href')))).toEqual(destinations);
+      await expect(page.locator('#demo a[href="/e/parcs-500"]')).toHaveAccessibleName(
+        french ? 'Explorer les 500 photos' : 'Explore all 500 photos',
+      );
       const preview = page.getByRole('link', { name: french ? /Agrandir la capture/ : /Enlarge the Studio/ });
       await expect(preview).toHaveAttribute('href', `/brand/studio-preview-${language}.webp`);
       await preview.scrollIntoViewIfNeeded();
